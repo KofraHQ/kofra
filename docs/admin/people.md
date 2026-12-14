@@ -9,7 +9,7 @@ were last active, and whether their access is active.
 | --- | --- |
 | **Member** | Browse, download, rate, review and like apps |
 | **Publisher** | Everything a member can, plus create apps, upload releases, screenshots and icons, use API tokens, use AI writing help, and see their own apps' Insights |
-| **Admin** | Everything, plus review releases, feature apps, manage every app, manage people, change settings and see store-wide statistics. Admins' own releases skip review |
+| **Admin** | Everything, plus review releases, feature apps, post announcements, manage every app, manage people, change settings and see store-wide statistics. Admins' own releases skip review |
 
 ## Adding people
 

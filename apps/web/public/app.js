@@ -1,3 +1,4 @@
+import { showAnnouncements } from "/assets/announce.js";
 import { ApiError, api, desktop, emptyState, esc, icon, sidebarHTML, toast, topbarHTML } from "/assets/ui.js";
 
 /*
@@ -19,6 +20,7 @@ const ROUTES = [
   [/^\/admin\/review$/, "admin-review", "admin"],
   [/^\/admin\/users$/, "admin-users", "admin"],
   [/^\/admin\/settings$/, "admin-settings", "admin"],
+  [/^\/admin\/announcements$/, "admin-announcements", "admin"],
   [/^\/account$/, "account", "member"],
 ];
 const RANK = { member: 0, publisher: 1, admin: 2 };
@@ -161,4 +163,8 @@ document.addEventListener("keydown", (e) => {
 });
 
 ctx.refreshCounts();
-route();
+await route();
+// News from the store's admins. Kofra Desktop windows stay open for days, so check again later.
+const announce = () => !document.querySelector("dialog.announce") && showAnnouncements({ signedIn: !!user });
+announce();
+setInterval(() => document.visibilityState === "visible" && announce(), 30 * 60 * 1000);

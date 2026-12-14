@@ -88,6 +88,8 @@ Kofra gives you an app store of your own:
 - Roles: member, publisher, admin
 - Store-wide statistics: installs per day, per platform, top apps
 - Feature apps in the Discover banner
+- **Announcements**: news and app updates that pop up once for each person, with scheduling
+  and audiences
 - **AI store insights** (optional): what's growing, what's crashing, what needs attention
 
 </td>
@@ -220,7 +222,7 @@ The full documentation is at **[vineetjk.github.io/kofra](https://vineetjk.githu
 | [Publishing](https://vineetjk.github.io/kofra/publish/) | Browser, GitHub Actions and other CI, platform detection, tokens |
 | [Telemetry](https://vineetjk.github.io/kofra/telemetry/) | JavaScript and Python SDKs, the HTTP API, examples for .NET, C++, Go and firmware, the Insights console |
 | [Kofra Desktop](https://vineetjk.github.io/kofra/use/desktop) | Installing apps in one click, updates, deployment |
-| [Administration](https://vineetjk.github.io/kofra/admin/people) | People and roles, the review queue, featuring apps, settings, AI insights |
+| [Administration](https://vineetjk.github.io/kofra/admin/people) | People and roles, the review queue, featuring apps, announcements, settings, AI insights |
 | [REST API](https://vineetjk.github.io/kofra/reference/api) | Every endpoint, authentication, errors |
 
 The site is built from [`docs/`](docs) with VitePress: `npm run docs:dev` previews it locally.

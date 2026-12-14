@@ -28,6 +28,7 @@
 **Clients**
 - [x] Kofra Desktop for Windows, Linux and macOS: one-click installs with checksum checks, update checks, tray
 - [x] Featured apps in a Discover banner carousel; shelves of new, popular and top-rated apps
+- [x] Announcements: scheduled popups for news and app updates, by audience, shown once per person
 
 **Running Kofra**
 - [x] Built-in database (embedded PostgreSQL) or an external PostgreSQL server

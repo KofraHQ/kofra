@@ -100,6 +100,17 @@ App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `
 | PUT / DELETE | `/api/v1/apps/:slug/like` | signed in | Like / unlike |
 | GET | `/api/v1/stats` | admin | Totals, installs per day (30 days), by platform, top apps |
 
+## Announcements
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/announcements/current` | viewer | Live announcements for your role that you haven't seen, important first, at most 5 |
+| POST | `/api/v1/announcements/:id/read` | signed in | Mark as seen → `204` |
+| GET | `/api/v1/announcements` | admin | All, with `status` (`live`, `scheduled`, `ended`), `reads`, `createdBy`, and `people` per audience |
+| POST | `/api/v1/announcements` | admin | `{ title, kind?: "news" \| "update" \| "important", body?, app?: slug, ctaLabel?, ctaUrl?, audience?: "everyone" \| "publishers" \| "admins", startsAt?, endsAt? }` → `201 { id }`. Button text and link go together; links start with `https://` or `/` |
+| PATCH | `/api/v1/announcements/:id` | admin | Any of the fields above. `endsAt: <now>` ends it |
+| DELETE | `/api/v1/announcements/:id` | admin | |
+
 ## AI assistant
 
 All return `409` when the assistant isn't connected. See [AI assistant](/configure/ai).

@@ -4,6 +4,7 @@ import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { aiRoutes } from "./ai.js";
+import { announcementRoutes } from "./announcements.js";
 import { authRoutes, installAuth } from "./auth.js";
 import { catalogueRoutes } from "./catalogue.js";
 import type { Config } from "./config.js";
@@ -33,7 +34,7 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/settings", "/account", "/desktop", "/installed"];
+export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/settings", "/admin/announcements", "/account", "/desktop", "/installed"];
 
 export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object }): KofraApi {
   const { db, config } = opts;
@@ -70,6 +71,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   catalogueRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);
+  announcementRoutes(app, ctx);
 
   /* ---------- web UI ---------- */
   const sendFile = async (reply: FastifyReply, name: string, cache = "no-cache") => {

@@ -43,7 +43,8 @@ export async function render(view, ctx, [slug]) {
         ${app.canManage || ctx.user?.role === "admin" ? `<div class="detail-tools" aria-label="Publisher tools">
           ${app.canManage ? `<a class="btn btn-secondary btn-sm" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>
             <a class="btn btn-secondary btn-sm" href="/insights/${esc(app.slug)}" data-link>${icon("chart-column")}<span>Insights</span></a>` : ""}
-          ${ctx.user?.role === "admin" ? `<button class="btn btn-secondary btn-sm" type="button" data-action="promote">${icon("megaphone")}<span>${app.promoted?.p ? "Featured" : "Feature"}</span></button>` : ""}
+          ${ctx.user?.role === "admin" ? `<button class="btn btn-secondary btn-sm" type="button" data-action="promote">${icon("megaphone")}<span>${app.promoted?.p ? "Featured" : "Feature"}</span></button>
+            <a class="btn btn-secondary btn-sm" href="/admin/announcements?app=${esc(app.slug)}" data-link>${icon("bell")}<span>Announce</span></a>` : ""}
         </div>` : ""}
       </header>
 

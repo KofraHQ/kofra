@@ -113,6 +113,7 @@ export default defineConfig({
           { text: "People and roles", link: "/admin/people" },
           { text: "Review queue", link: "/admin/review" },
           { text: "Featuring apps", link: "/admin/featuring" },
+          { text: "Announcements", link: "/admin/announcements" },
           { text: "Store settings and branding", link: "/admin/settings" },
           { text: "Overview and AI insights", link: "/admin/overview" },
         ],

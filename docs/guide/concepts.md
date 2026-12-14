@@ -76,3 +76,8 @@ it all on the app's **Insights** page. See [Telemetry](/telemetry/).
 
 Admins can **feature** an app. Featured apps lead the banner carousel at the top of Discover,
 with an optional headline and colour. See [Featuring apps](/admin/featuring).
+
+## Announcements
+
+Admins can post **announcements**: news or app updates that pop up once for each person, in
+the browser and in Kofra Desktop. See [Announcements](/admin/announcements).

@@ -176,6 +176,7 @@ export function sidebarHTML({ storeName, path = "/", user, counts = {} }) {
         ${link("/admin", "Overview", "chart-column")}
         ${link("/admin/review", "Review queue", "clipboard-check", counts.review)}
         ${link("/admin/users", "People", "users")}
+        ${link("/admin/announcements", "Announcements", "bell")}
         ${link("/admin/settings", "Settings", "settings")}
       </nav>` : "";
   return `
