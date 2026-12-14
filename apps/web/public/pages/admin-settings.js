@@ -14,6 +14,10 @@ export async function render(view, ctx) {
         <div class="field"><label class="label" for="support">Support email</label><input class="input" id="support" name="supportEmail" type="email" value="${esc(s.supportEmail ?? "")}"></div>
         <div class="field"><label class="check"><input type="checkbox" name="poweredByFooter" ${s.poweredByFooter === false ? "" : "checked"}><span>Show "Built with love by Kofra" in the footer</span></label></div>
       </section>
+      <section class="card panel"><div class="panel-head"><h2>File storage</h2></div>
+        <p>${s.storage?.kind === "s3" ? `Release files are kept in the S3 bucket <b>${esc(s.storage.bucket)}</b>${s.storage.endpoint ? ` at ${esc(s.storage.endpoint)}` : ""}.` : "Release files are kept on this server's disk."}</p>
+        <p class="help">This is set in the settings file. See <a href="https://vineetjk.github.io/kofra/configure/storage" target="_blank" rel="noopener">File storage</a> for S3, MinIO and other S3-compatible services.</p>
+      </section>
       <section class="card panel" id="logo-card"><div class="panel-head"><h2>Logo</h2></div>
         <div class="logo-field">
           <div class="logo-preview" id="logo-preview"></div>

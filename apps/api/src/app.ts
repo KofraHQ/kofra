@@ -15,6 +15,7 @@ import { type Fetch, updateRoutes } from "./updates.js";
 import { type Ctx, HttpError, installErrorHandler, type StoreRow } from "./http.js";
 import { newToken } from "./passwords.js";
 import { Secrets } from "./secrets.js";
+import { S3Storage } from "./s3.js";
 import { LocalStorage } from "./storage.js";
 import { oidcRoutes } from "./oidc.js";
 import { passwordRoutes } from "./password.js";
@@ -42,7 +43,7 @@ const MIME: Record<string, string> = {
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
 export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/announcements", "/account", "/desktop", "/installed"];
 
-export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; mailTransport?: import("./mail.js").TransportFactory }): KofraApi {
+export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; s3Fetch?: Fetch; storage?: import("./storage.js").Storage; mailTransport?: import("./mail.js").TransportFactory }): KofraApi {
   const { db, config } = opts;
   const setupToken = config.setupToken ?? newToken();
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: true });
@@ -54,7 +55,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
     fetch: opts.fetch,
     db,
     config,
-    storage: new LocalStorage(config.filesDir),
+    storage: opts.storage ?? (config.s3 ? new S3Storage(config.s3, { tmpDir: join(config.dataDir, "tmp"), fetch: opts.s3Fetch, fallback: new LocalStorage(config.filesDir) }) : new LocalStorage(config.filesDir)),
     secrets: new Secrets({ secret: config.secret, keyFile: join(config.dataDir, "secret.key") }),
     async store() {
       if (!cached) cached = await db.one<StoreRow>("SELECT id, slug, name, domain, settings, theme, policy FROM stores ORDER BY created_at LIMIT 1");

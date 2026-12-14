@@ -44,6 +44,7 @@
 **Running Kofra**
 - [x] Updates from GitHub releases: one strip shows admins a new version, **Update** downloads, checks and installs it with a backup
 - [x] Moves the built-in database to PostgreSQL by itself when `DATABASE_URL` is set
+- [x] File storage in any S3-compatible bucket (Amazon S3, MinIO, R2, B2), optional, with a command to copy existing files
 - [x] Built-in database (embedded PostgreSQL) or an external PostgreSQL server
 - [x] Automatic migrations; `.deb` with systemd and pre-upgrade backup; `.msi` with a Windows service;
       Docker image and Compose
@@ -58,6 +59,6 @@
 | Sign-in | SAML single sign-on |
 | Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |
 | Native installs | winget source, PyPI index, Open VSX for VS Code, APT/RPM repositories, F-Droid |
-| Scale | S3-compatible file storage, multi-store mode, search with typo tolerance |
+| Scale | Multi-store mode, search with typo tolerance |
 | Clients | Signed Kofra Desktop builds, silent updates for MSI apps, uninstall from Kofra Desktop |
 | Telemetry | Retention settings, alerts when a new issue appears, release health per version, .NET and C++ SDKs |

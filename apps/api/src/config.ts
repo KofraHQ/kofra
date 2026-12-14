@@ -17,6 +17,16 @@ export interface OidcConfig {
   allowedDomains: string[];
 }
 
+export interface S3Settings {
+  bucket: string;
+  region: string;
+  accessKey: string;
+  secretKey: string;
+  endpoint?: string;
+  prefix: string;
+  pathStyle: boolean;
+}
+
 export interface LdapConfig {
   url: string;
   bindDn?: string;
@@ -50,6 +60,8 @@ export interface Config {
   demo: boolean;
   ldap?: LdapConfig;
   oidc?: OidcConfig;
+  /** Set to keep release files in an S3-compatible bucket instead of on the local disk. */
+  s3?: S3Settings;
   logLevel: string;
   /** Encrypts stored secrets; defaults to a random key in <data dir>/secret.key. */
   secret?: string;
@@ -103,6 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   const ldapUrl = get("KOFRA_LDAP_URL");
   const oidcIssuer = get("KOFRA_OIDC_ISSUER");
+  const s3Bucket = get("KOFRA_S3_BUCKET");
   return {
     host: get("KOFRA_HOST") ?? "0.0.0.0",
     port: Number(get("KOFRA_PORT") ?? 8080),
@@ -122,6 +135,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     updateCheck: bool("KOFRA_UPDATE_CHECK", true),
     importBuiltIn: bool("KOFRA_IMPORT_BUILTIN", true),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test(get("KOFRA_UPDATE_REPO") ?? "") ? get("KOFRA_UPDATE_REPO")! : "vineetjk/kofra",
+    s3: s3Bucket && get("KOFRA_S3_ACCESS_KEY") && get("KOFRA_S3_SECRET_KEY")
+      ? {
+          bucket: s3Bucket,
+          region: get("KOFRA_S3_REGION") ?? "us-east-1",
+          accessKey: get("KOFRA_S3_ACCESS_KEY")!,
+          secretKey: get("KOFRA_S3_SECRET_KEY")!,
+          endpoint: get("KOFRA_S3_ENDPOINT") || undefined,
+          prefix: get("KOFRA_S3_PREFIX") ?? "",
+          pathStyle: bool("KOFRA_S3_PATH_STYLE", !!get("KOFRA_S3_ENDPOINT")),
+        }
+      : undefined,
     oidc: oidcIssuer && get("KOFRA_OIDC_CLIENT_ID") && get("KOFRA_OIDC_CLIENT_SECRET")
       ? {
           issuer: oidcIssuer.replace(/\/+$/, ""),

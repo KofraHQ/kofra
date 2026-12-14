@@ -150,7 +150,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
   app.get("/api/v1/store/settings", async (req) => {
     requireUser(req, "admin");
     const store = (await ctx.store())!;
-    return { ...publicStore(store), policy: policyOf(store), ldapEnabled: !!ctx.config.ldap, signInForced: !!ctx.config.ldap || !!ctx.config.oidc, database: ctx.db.kind };
+    return { ...publicStore(store), policy: policyOf(store), storage: ctx.config.s3 ? { kind: "s3", bucket: ctx.config.s3.bucket, endpoint: ctx.config.s3.endpoint ?? null } : { kind: "local" }, ldapEnabled: !!ctx.config.ldap, signInForced: !!ctx.config.ldap || !!ctx.config.oidc, database: ctx.db.kind };
   });
 
   app.patch("/api/v1/store", async (req) => {

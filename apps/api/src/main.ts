@@ -6,6 +6,8 @@ import { migrate, openDb } from "./db.js";
 import { cleanImportWork, importBuiltIn } from "./import-builtin.js";
 import { seedDemo } from "./demo.js";
 import { hashPassword, newToken } from "./passwords.js";
+import { S3Storage } from "./s3.js";
+import { LocalStorage } from "./storage.js";
 import { applyUpdate } from "./updater.js";
 import { VERSION } from "./version.js";
 
@@ -17,6 +19,7 @@ Usage: kofra [command]
   serve                       Start the server (default)
   migrate                     Apply database migrations and exit
   reset-password <email>      Set a new random password for a local account
+  copy-files-to-s3            Upload the files stored on this server to the S3 bucket
   apply-update                Install the update an admin requested (run by the system updater)
   version                     Print the version
 
@@ -45,6 +48,19 @@ async function main() {
 
   if (command === "migrate") {
     console.log(applied.length ? `Applied: ${applied.join(", ")}` : "Database is up to date.");
+    return db.close();
+  }
+
+  if (command === "copy-files-to-s3") {
+    if (!config.s3) throw new Error("Set KOFRA_S3_BUCKET, KOFRA_S3_ACCESS_KEY and KOFRA_S3_SECRET_KEY first");
+    const target = new S3Storage(config.s3, { tmpDir: join(config.dataDir, "tmp") });
+    await target.check();
+    let copied = 0;
+    for await (const { key, path } of new LocalStorage(config.filesDir).keys()) {
+      await target.uploadFile(key, path);
+      if (++copied % 25 === 0) console.log(`${copied} files copied...`);
+    }
+    console.log(`Done: ${copied} files are in the bucket. They are still in ${config.filesDir}; delete that folder when you are happy.`);
     return db.close();
   }
 

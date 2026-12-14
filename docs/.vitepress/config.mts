@@ -65,6 +65,7 @@ export default defineConfig({
           { text: "Single sign-on (OIDC)", link: "/configure/sso" },
           { text: "HTTPS and reverse proxies", link: "/configure/https" },
           { text: "External PostgreSQL", link: "/configure/database" },
+          { text: "File storage (S3)", link: "/configure/storage" },
           { text: "Email (SMTP)", link: "/configure/email" },
           { text: "AI assistant", link: "/configure/ai" },
         ],

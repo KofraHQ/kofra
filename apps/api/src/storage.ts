@@ -11,6 +11,12 @@ export interface StoredFile {
   sha256: string;
 }
 
+/** What the app needs from file storage. Local disk and S3-compatible services both provide it. */
+export interface Storage {
+  put(stream: Readable, maxBytes: number): Promise<StoredFile>;
+  open(key: string): Promise<{ stream: Readable; size: number }>;
+}
+
 export class FileTooLargeError extends Error {
   constructor(public readonly limit: number) {
     super(`file is larger than ${limit} bytes`);
@@ -21,8 +27,17 @@ export class FileTooLargeError extends Error {
  * Content-addressed local storage. Files are written to a temporary name, hashed while they
  * stream in, then moved to `<sha256[0..2]>/<sha256>` so identical uploads share one file.
  */
-export class LocalStorage {
+export class LocalStorage implements Storage {
   constructor(private readonly root: string) {}
+
+  /** Every stored file, for copying to another storage. */
+  async *keys(): AsyncGenerator<{ key: string; path: string }> {
+    const { readdir } = await import("node:fs/promises");
+    for (const dir of await readdir(this.root).catch(() => [])) {
+      if (!/^[a-f0-9]{2}$/.test(dir)) continue;
+      for (const key of await readdir(join(this.root, dir))) if (/^[a-f0-9]{64}$/.test(key)) yield { key, path: join(this.root, dir, key) };
+    }
+  }
 
   private pathFor(key: string): string {
     if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("bad storage key");
