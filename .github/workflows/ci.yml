@@ -15,7 +15,14 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install OpenLDAP for the directory sign-in tests
-        run: sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q slapd && sudo systemctl stop slapd || true
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q slapd
+          sudo systemctl stop slapd || true
+          # Ubuntu's AppArmor profile only lets slapd read /etc/ldap; the tests run it from a temp folder.
+          if [ -f /etc/apparmor.d/usr.sbin.slapd ]; then sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.slapd || true; fi
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+        env:
+          KOFRA_REQUIRE_LDAP_TESTS: "1"

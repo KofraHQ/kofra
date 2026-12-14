@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "ldapts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { escapeLdap, ldapAuthenticate, roleFromGroups } from "../src/auth.js";
 import type { LdapConfig } from "../src/config.js";
 import { Agent, freshApp, setupStore } from "./helpers.js";
@@ -17,6 +17,8 @@ const SLAPD = ["/usr/sbin/slapd", "/usr/local/libexec/slapd", "/opt/homebrew/opt
 const SUFFIX = "dc=acme,dc=test";
 let proc: ChildProcess | undefined;
 let url = "";
+let ready = false;
+const REQUIRED = process.env.KOFRA_REQUIRE_LDAP_TESTS === "1";
 
 async function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -50,15 +52,23 @@ access to * by users read by * none
 `);
   const port = await freePort();
   url = `ldap://127.0.0.1:${port}`;
-  proc = spawn(SLAPD, ["-f", join(dir, "slapd.conf"), "-h", `${url}/`, "-d", "0"], { stdio: "ignore" });
+  proc = spawn(SLAPD, ["-f", join(dir, "slapd.conf"), "-h", `${url}/`, "-d", "0"], { stdio: ["ignore", "ignore", "pipe"] });
+  let stderr = "";
+  proc.stderr?.on("data", (d) => { stderr += String(d); });
   const root = new Client({ url });
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 50 && !ready; i++) {
     try {
       await root.bind(`cn=root,${SUFFIX}`, "root-secret");
-      break;
+      ready = true;
     } catch {
       await new Promise((r) => setTimeout(r, 100));
     }
+  }
+  if (!ready) {
+    const why = `slapd did not start (on Ubuntu, AppArmor may block it: see .github/workflows/ci.yml). ${stderr.slice(-400)}`;
+    if (REQUIRED) throw new Error(why);
+    console.warn(`Skipping LDAP tests: ${why}`);
+    return;
   }
   const add = (dn: string, attrs: Record<string, string | string[]>) => root.add(dn, attrs);
   await add(SUFFIX, { objectClass: ["top", "dcObject", "organization"], dc: "acme", o: "Acme" });
@@ -98,6 +108,7 @@ describe("LDAP filter escaping", () => {
 });
 
 describe.skipIf(!SLAPD)("LDAP against OpenLDAP", () => {
+  beforeEach((c) => { if (!ready) c.skip(); });
   it("authenticates with search-then-bind and maps groups to roles", async () => {
     const id = await ldapAuthenticate(cfg(), "jdoe", "jdoe-secret-pass");
     expect(id).toMatchObject({ email: "john.doe@acme.test", name: "John Doe" });
