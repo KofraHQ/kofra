@@ -242,4 +242,24 @@ function compareVersions(a, b) {
   return 0;
 }
 
-module.exports = { Desktop, compareVersions };
+/**
+ * Decides which pages may open inside the app window. The store's own pages always may. Signing in
+ * through a single sign-on provider sends the window to that provider and back, so from the moment
+ * it starts until the window is back on the store, https pages are allowed too.
+ */
+function navigationGuard(getStoreUrl) {
+  let signingIn = false;
+  return (url) => {
+    if (url.startsWith("file:")) return true;
+    let u;
+    try { u = new URL(url); } catch { return false; }
+    const s = getStoreUrl();
+    if (s && u.origin === new URL(s).origin) {
+      signingIn = u.pathname === "/api/v1/auth/oidc/start";
+      return true;
+    }
+    return signingIn && u.protocol === "https:";
+  };
+}
+
+module.exports = { Desktop, compareVersions, navigationGuard };

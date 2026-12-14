@@ -2,6 +2,21 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Single sign-on through any OpenID Connect provider (Microsoft Entra ID, Google, Okta, Keycloak...). */
+export interface OidcConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  label: string;
+  scopes: string;
+  /** Claim that lists the person's groups, when the provider sends one. */
+  groupsClaim: string;
+  adminGroup?: string;
+  publisherGroup?: string;
+  /** Only these email domains may sign in; empty allows any the provider vouches for. */
+  allowedDomains: string[];
+}
+
 export interface LdapConfig {
   url: string;
   bindDn?: string;
@@ -34,6 +49,7 @@ export interface Config {
   sessionDays: number;
   demo: boolean;
   ldap?: LdapConfig;
+  oidc?: OidcConfig;
   logLevel: string;
   /** Encrypts stored secrets; defaults to a random key in <data dir>/secret.key. */
   secret?: string;
@@ -86,6 +102,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const bool = (k: string, d: boolean) => (get(k) === undefined ? d : /^(1|true|yes|on)$/i.test(get(k)!));
 
   const ldapUrl = get("KOFRA_LDAP_URL");
+  const oidcIssuer = get("KOFRA_OIDC_ISSUER");
   return {
     host: get("KOFRA_HOST") ?? "0.0.0.0",
     port: Number(get("KOFRA_PORT") ?? 8080),
@@ -105,6 +122,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     updateCheck: bool("KOFRA_UPDATE_CHECK", true),
     importBuiltIn: bool("KOFRA_IMPORT_BUILTIN", true),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test(get("KOFRA_UPDATE_REPO") ?? "") ? get("KOFRA_UPDATE_REPO")! : "vineetjk/kofra",
+    oidc: oidcIssuer && get("KOFRA_OIDC_CLIENT_ID") && get("KOFRA_OIDC_CLIENT_SECRET")
+      ? {
+          issuer: oidcIssuer.replace(/\/+$/, ""),
+          clientId: get("KOFRA_OIDC_CLIENT_ID")!,
+          clientSecret: get("KOFRA_OIDC_CLIENT_SECRET")!,
+          label: get("KOFRA_OIDC_LABEL") ?? "Single sign-on",
+          scopes: get("KOFRA_OIDC_SCOPES") ?? "openid email profile",
+          groupsClaim: get("KOFRA_OIDC_GROUPS_CLAIM") ?? "groups",
+          adminGroup: get("KOFRA_OIDC_ADMIN_GROUP") || undefined,
+          publisherGroup: get("KOFRA_OIDC_PUBLISHER_GROUP") || undefined,
+          allowedDomains: (get("KOFRA_OIDC_ALLOWED_DOMAINS") ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean),
+        }
+      : undefined,
     ldap: ldapUrl
       ? {
           url: ldapUrl,

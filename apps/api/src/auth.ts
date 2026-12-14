@@ -181,6 +181,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     password: true,
     passwordReset: await resetAvailable(ctx),
     ldap: ctx.config.ldap ? { label: ctx.config.ldap.label } : null,
+    oidc: ctx.config.oidc ? { label: ctx.config.oidc.label } : null,
   }));
 
   app.post("/api/v1/auth/login", async (req, reply) => {

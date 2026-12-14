@@ -62,6 +62,7 @@ export default defineConfig({
         items: [
           { text: "Settings reference", link: "/configure/settings" },
           { text: "LDAP and Active Directory", link: "/configure/ldap" },
+          { text: "Single sign-on (OIDC)", link: "/configure/sso" },
           { text: "HTTPS and reverse proxies", link: "/configure/https" },
           { text: "External PostgreSQL", link: "/configure/database" },
           { text: "Email (SMTP)", link: "/configure/email" },

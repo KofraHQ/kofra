@@ -16,6 +16,7 @@ import { type Ctx, HttpError, installErrorHandler, type StoreRow } from "./http.
 import { newToken } from "./passwords.js";
 import { Secrets } from "./secrets.js";
 import { LocalStorage } from "./storage.js";
+import { oidcRoutes } from "./oidc.js";
 import { passwordRoutes } from "./password.js";
 import { storeRoutes } from "./store.js";
 import { telemetryRoutes } from "./telemetry.js";
@@ -49,6 +50,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   const ctx: Ctx = {
     log: app.log,
     mailTransport: opts.mailTransport,
+    fetch: opts.fetch,
     db,
     config,
     storage: new LocalStorage(config.filesDir),
@@ -75,6 +77,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   storeRoutes(app, ctx, setupToken);
   authRoutes(app, ctx);
   passwordRoutes(app, ctx);
+  oidcRoutes(app, ctx);
   catalogueRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);

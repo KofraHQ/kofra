@@ -1086,3 +1086,7 @@ td .select-sm { min-width: 120px; }
 /* Light/dark switch */
 .theme-toggle { flex: none; }
 .theme-corner { position: fixed; top: var(--s-4); right: var(--s-4); z-index: 30; }
+
+.sso-btn { margin-top: 0; text-decoration: none; }
+.or-line { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-4) 0; color: var(--kofra-color-subtle); font-size: var(--fs-xs); }
+.or-line::before, .or-line::after { content: ""; flex: 1; height: 1px; background: var(--kofra-color-border); }

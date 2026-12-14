@@ -64,7 +64,7 @@ function sniffLogo(b: Buffer): string | null {
 
 /* With a directory (AD/LDAP) connected, everyone signs in, so each download and install is tied to a person for the stats. */
 export function mustSignIn(ctx: Ctx, store: StoreRow | undefined): boolean {
-  return !!ctx.config.ldap || policyOf(store).requireSignIn;
+  return !!ctx.config.ldap || !!ctx.config.oidc || policyOf(store).requireSignIn;
 }
 
 export function publicStore(s: StoreRow) {
@@ -150,7 +150,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
   app.get("/api/v1/store/settings", async (req) => {
     requireUser(req, "admin");
     const store = (await ctx.store())!;
-    return { ...publicStore(store), policy: policyOf(store), ldapEnabled: !!ctx.config.ldap, signInForced: !!ctx.config.ldap, database: ctx.db.kind };
+    return { ...publicStore(store), policy: policyOf(store), ldapEnabled: !!ctx.config.ldap, signInForced: !!ctx.config.ldap || !!ctx.config.oidc, database: ctx.db.kind };
   });
 
   app.patch("/api/v1/store", async (req) => {

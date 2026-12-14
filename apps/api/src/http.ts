@@ -39,6 +39,8 @@ export interface Ctx {
   afterSetup?: () => Promise<void>;
   /** Replaces the SMTP client; tests use it to capture email. */
   mailTransport?: import("./mail.js").TransportFactory;
+  /** Replaces fetch for calls to the single sign-on provider; tests use it. */
+  fetch?: typeof fetch;
   log?: { warn(obj: object, msg: string): void };
 }
 

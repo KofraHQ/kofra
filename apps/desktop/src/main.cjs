@@ -3,7 +3,7 @@
 const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { Desktop } = require("./core.cjs");
+const { Desktop, navigationGuard } = require("./core.cjs");
 
 const CHECK_EVERY = 6 * 60 * 60 * 1000;
 let win = null;
@@ -53,10 +53,7 @@ function createWindow() {
   });
 
   // Stay on the store; open everything else in the default browser.
-  const allowed = (url) => {
-    const s = storeUrl();
-    return url.startsWith("file:") || (s && new URL(url).origin === new URL(s).origin);
-  };
+  const allowed = navigationGuard(storeUrl);
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (!allowed(url)) { e.preventDefault(); shell.openExternal(url); } });
   // Plain downloads (e.g. "Other downloads") still go to the Downloads folder with a prompt.

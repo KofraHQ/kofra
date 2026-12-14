@@ -20,13 +20,13 @@ export async function render(view, ctx) {
         <div class="profile"><span class="avatar avatar-lg">${esc(initials(u.name || u.email))}</span>
           <div><b>${esc(u.name || u.email)}</b><span>${esc(u.email)}</span><span class="badge">${esc(u.role[0].toUpperCase() + u.role.slice(1))}</span></div>
           <button class="btn btn-secondary" type="button" data-action="logout">${icon("log-out")}<span>Sign out</span></button></div>
-        <p class="help" style="margin-top:var(--s-4)">${ROLE_TEXT[u.role]} ${u.authSource === "ldap" ? "You sign in with your company directory account." : ""}</p>
+        <p class="help" style="margin-top:var(--s-4)">${ROLE_TEXT[u.role]} ${u.authSource === "ldap" ? "You sign in with your company directory account." : u.authSource === "oidc" ? "You sign in with your company's single sign-on." : ""}</p>
       </section>
       ${u.role === "member" ? `<section class="card panel" style="margin-top:var(--s-6)">
         <div class="panel-head"><h2>Developer access</h2><p>Want to publish apps here? Apply, and an admin will review it.</p></div>
         <a class="btn btn-secondary" href="/developer-access" data-link>${icon("user-check")}<span>Apply for developer access</span></a>
       </section>` : ""}
-      ${u.authSource !== "ldap" ? `<section class="card panel" style="margin-top:var(--s-6)">
+      ${u.authSource === "local" ? `<section class="card panel" style="margin-top:var(--s-6)">
         <div class="panel-head"><h2>Password</h2><p>Changing it signs you out on your other devices.</p></div>
         <form id="pw-form" class="stack-form" novalidate>
           <div class="field"><label class="label" for="pw-cur">Current password</label><input class="input" id="pw-cur" type="password" autocomplete="current-password" required></div>

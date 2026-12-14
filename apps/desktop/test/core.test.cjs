@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
-const { Desktop, compareVersions } = require("../src/core.cjs");
+const { Desktop, compareVersions, navigationGuard } = require("../src/core.cjs");
 
 const body = Buffer.from("pretend installer bytes ".repeat(4000));
 const sha = createHash("sha256").update(body).digest("hex");
@@ -105,4 +105,16 @@ test("installs a .vsix into VS Code through its command line, and hands the file
   await win.install(info);
   assert.equal(winRuns[0][0], "cmd.exe");
   assert.match(winRuns[0][4], /code\.cmd" --install-extension ".*lens-0\.9\.4\.vsix" --force"$/);
+});
+
+test("the window stays on the store, except while signing in through a single sign-on provider", () => {
+  const allow = navigationGuard(() => "https://apps.example.com");
+  assert.equal(allow("https://apps.example.com/browse"), true);
+  assert.equal(allow("https://login.example-idp.com/authorize"), false);
+  assert.equal(allow("https://apps.example.com/api/v1/auth/oidc/start?next=%2F"), true);
+  assert.equal(allow("https://login.example-idp.com/authorize"), true);
+  assert.equal(allow("http://login.example-idp.com/insecure"), false);
+  assert.equal(allow("https://apps.example.com/api/v1/auth/oidc/callback?code=x"), true);
+  assert.equal(allow("https://login.example-idp.com/authorize"), false, "sign-in is over once back on the store");
+  assert.equal(navigationGuard(() => undefined)("https://x.test/"), false);
 });
