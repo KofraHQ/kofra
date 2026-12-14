@@ -1,0 +1,106 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export interface LdapConfig {
+  url: string;
+  bindDn?: string;
+  bindPassword?: string;
+  baseDn: string;
+  /** `{{username}}` is replaced with the escaped login name. */
+  userFilter: string;
+  emailAttribute: string;
+  nameAttribute: string;
+  adminGroup?: string;
+  publisherGroup?: string;
+  /** Text on the sign-in page, e.g. "Company account". */
+  label: string;
+  tlsRejectUnauthorized: boolean;
+}
+
+export interface Config {
+  host: string;
+  port: number;
+  /** postgres:// URL; empty means embedded Postgres in `dataDir`. */
+  databaseUrl?: string;
+  dataDir: string;
+  /** Where uploaded files live. */
+  filesDir: string;
+  webRoot: string;
+  migrationsDir: string;
+  setupToken?: string;
+  /** Public URL, used for secure cookies and links, e.g. https://apps.example.com */
+  publicUrl?: string;
+  sessionDays: number;
+  demo: boolean;
+  ldap?: LdapConfig;
+  logLevel: string;
+}
+
+/**
+ * Resource folders sit next to the server when installed from a package (KOFRA_HOME, or the
+ * bundle's own folder) and in the repository during development.
+ */
+function resourceDir(name: "web" | "migrations"): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    process.env.KOFRA_HOME && join(process.env.KOFRA_HOME, name),
+    join(here, name),
+    name === "web" ? resolve(here, "../../web/public") : resolve(here, "../../../db/migrations"),
+  ].filter(Boolean) as string[];
+  return candidates.find((c) => existsSync(c)) ?? candidates[candidates.length - 1]!;
+}
+
+/** Reads KEY=VALUE lines; used for /etc/kofra/kofra.env and the Windows equivalent. */
+export function parseEnvFile(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const i = line.indexOf("=");
+    if (i < 1) continue;
+    let value = line.slice(i + 1).trim();
+    if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1);
+    out[line.slice(0, i).trim()] = value;
+  }
+  return out;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const file = env.KOFRA_CONFIG;
+  const fromFile = file && existsSync(file) ? parseEnvFile(readFileSync(file, "utf8")) : {};
+  const get = (k: string) => env[k] ?? fromFile[k];
+  const dataDir = resolve(get("KOFRA_DATA_DIR") ?? "./.kofra-data");
+  const bool = (k: string, d: boolean) => (get(k) === undefined ? d : /^(1|true|yes|on)$/i.test(get(k)!));
+
+  const ldapUrl = get("KOFRA_LDAP_URL");
+  return {
+    host: get("KOFRA_HOST") ?? "0.0.0.0",
+    port: Number(get("KOFRA_PORT") ?? 8080),
+    databaseUrl: get("DATABASE_URL") || undefined,
+    dataDir,
+    filesDir: resolve(get("KOFRA_FILES_DIR") ?? join(dataDir, "files")),
+    webRoot: get("KOFRA_WEB_ROOT") ?? resourceDir("web"),
+    migrationsDir: get("KOFRA_MIGRATIONS_DIR") ?? resourceDir("migrations"),
+    setupToken: get("KOFRA_SETUP_TOKEN") || undefined,
+    publicUrl: get("KOFRA_PUBLIC_URL")?.replace(/\/$/, "") || undefined,
+    sessionDays: Number(get("KOFRA_SESSION_DAYS") ?? 14),
+    demo: bool("KOFRA_DEMO", false),
+    logLevel: get("KOFRA_LOG_LEVEL") ?? "info",
+    ldap: ldapUrl
+      ? {
+          url: ldapUrl,
+          bindDn: get("KOFRA_LDAP_BIND_DN") || undefined,
+          bindPassword: get("KOFRA_LDAP_BIND_PASSWORD") || undefined,
+          baseDn: get("KOFRA_LDAP_BASE_DN") ?? "",
+          userFilter: get("KOFRA_LDAP_USER_FILTER") ?? "(|(uid={{username}})(sAMAccountName={{username}})(mail={{username}}))",
+          emailAttribute: get("KOFRA_LDAP_EMAIL_ATTRIBUTE") ?? "mail",
+          nameAttribute: get("KOFRA_LDAP_NAME_ATTRIBUTE") ?? "displayName",
+          adminGroup: get("KOFRA_LDAP_ADMIN_GROUP") || undefined,
+          publisherGroup: get("KOFRA_LDAP_PUBLISHER_GROUP") || undefined,
+          label: get("KOFRA_LDAP_LABEL") ?? "Company account",
+          tlsRejectUnauthorized: bool("KOFRA_LDAP_TLS_VERIFY", true),
+        }
+      : undefined,
+  };
+}

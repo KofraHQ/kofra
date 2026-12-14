@@ -1,0 +1,206 @@
+import type { FastifyInstance } from "fastify";
+import {
+  BUILT_IN_APP_TYPES,
+  DEFAULT_POLICY,
+  DEFAULT_THEME,
+  SetupRequest,
+  StorePolicy,
+  ThemeTokens,
+} from "@kofra/schema";
+import { checkContrast, toCss } from "@kofra/theme";
+import { z } from "zod";
+import { createSession, newLocalUser, publicUser } from "./auth.js";
+import { type Ctx, HttpError, type StoreRow, requireUser } from "./http.js";
+import { hashPassword, safeEqual } from "./passwords.js";
+
+function slugify(name: string): string {
+  const s = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return s.length >= 2 ? s : "store";
+}
+
+function defined<T extends object>(o: T | undefined): { [K in keyof T]-?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as never;
+}
+
+export function mergeTheme(partial: SetupRequest["theme"], base: ThemeTokens = DEFAULT_THEME): ThemeTokens {
+  return ThemeTokens.parse({
+    ...base,
+    ...(partial?.radius !== undefined && { radius: partial.radius }),
+    ...(partial?.density && { density: partial.density }),
+    ...(partial?.mode && { mode: partial.mode }),
+    colors: { ...base.colors, ...defined(partial?.colors) },
+    fonts: { ...base.fonts, ...defined(partial?.fonts) },
+  });
+}
+
+export function themeOf(store: StoreRow | undefined): ThemeTokens {
+  const t = ThemeTokens.safeParse(store?.theme);
+  return t.success ? t.data : DEFAULT_THEME;
+}
+
+export function policyOf(store: StoreRow | undefined): StorePolicy {
+  return StorePolicy.parse({ ...DEFAULT_POLICY, ...(store?.policy ?? {}) });
+}
+
+export function publicStore(s: StoreRow) {
+  const settings = s.settings as Record<string, unknown>;
+  const policy = policyOf(s);
+  return {
+    id: s.id,
+    slug: s.slug,
+    name: s.name,
+    domain: s.domain,
+    tagline: settings.tagline ?? null,
+    supportEmail: settings.supportEmail ?? null,
+    enabledAppTypes: (settings.enabledAppTypes as string[] | undefined) ?? [...BUILT_IN_APP_TYPES],
+    poweredByFooter: settings.poweredByFooter ?? true,
+    theme: themeOf(s),
+    requireSignIn: policy.requireSignIn,
+  };
+}
+
+const StorePatch = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  tagline: z.string().trim().max(160).nullable().optional(),
+  supportEmail: z.email().nullable().optional(),
+  theme: SetupRequest.shape.theme,
+  policy: StorePolicy.partial().optional(),
+});
+
+export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) {
+  app.get("/healthz", async () => ({ ok: true, database: ctx.db.kind }));
+
+  app.get("/api/v1/setup/status", async () => ({ setupRequired: !(await ctx.store()) }));
+
+  app.post("/api/v1/setup", async (req, reply) => {
+    if (await ctx.store()) throw new HttpError(409, "Setup is already complete");
+    const token = req.headers["x-setup-token"];
+    if (typeof token !== "string" || !safeEqual(token, setupToken)) {
+      throw new HttpError(401, "Missing or wrong setup token", "Use the link or token printed in the server log on first start.");
+    }
+    const body = SetupRequest.parse(req.body);
+    const theme = mergeTheme(body.theme);
+    const policy = StorePolicy.parse({ ...DEFAULT_POLICY, ...body.policy });
+    const settings = {
+      tagline: body.store.tagline,
+      supportEmail: body.store.supportEmail,
+      locales: body.store.locales ?? ["en"],
+      enabledAppTypes: body.store.enabledAppTypes ?? [...BUILT_IN_APP_TYPES],
+      poweredByFooter: true,
+    };
+    const passwordHash = await hashPassword(body.admin.password);
+
+    const admin = await ctx.db.tx(async (db) => {
+      const existing = await db.one("SELECT id FROM stores LIMIT 1");
+      if (existing) throw new HttpError(409, "Setup is already complete");
+      const store = await db.one<{ id: string }>(
+        `INSERT INTO stores (slug, name, domain, settings, theme, policy, setup_done_at)
+         VALUES ($1, $2, $3, $4, $5, $6, now()) RETURNING id`,
+        [body.store.slug ?? slugify(body.store.name), body.store.name, body.store.domain ?? null, settings, theme, policy],
+      );
+      await db.query("INSERT INTO organizations (store_id, slug, name) VALUES ($1, 'default', $2)", [store!.id, body.store.name]);
+      return db.one<{ id: string; store_id: string; email: string; name: string | null; role: string }>(
+        `INSERT INTO users (store_id, email, name, password_hash, role, auth_source)
+         VALUES ($1, lower($2), $3, $4, 'admin', 'local') RETURNING id, store_id, email, name, role`,
+        [store!.id, body.admin.email, body.admin.name ?? null, passwordHash],
+      );
+    });
+    ctx.invalidateStore();
+    const store = (await ctx.store())!;
+    await createSession(ctx, reply, req, admin!);
+    req.log.info({ storeId: store.id }, "store setup complete");
+    return reply.code(201).send({ store: publicStore(store), user: publicUser(admin!), contrastWarnings: checkContrast(theme.colors) });
+  });
+
+  app.get("/api/v1/store", async () => {
+    const store = await ctx.store();
+    if (!store) throw new HttpError(503, "Store is not set up yet");
+    return publicStore(store);
+  });
+
+  app.get("/api/v1/store/settings", async (req) => {
+    requireUser(req, "admin");
+    const store = (await ctx.store())!;
+    return { ...publicStore(store), policy: policyOf(store), ldapEnabled: !!ctx.config.ldap, database: ctx.db.kind };
+  });
+
+  app.patch("/api/v1/store", async (req) => {
+    requireUser(req, "admin");
+    const store = (await ctx.store())!;
+    const body = StorePatch.parse(req.body);
+    const settings = { ...store.settings };
+    if (body.tagline !== undefined) settings.tagline = body.tagline ?? undefined;
+    if (body.supportEmail !== undefined) settings.supportEmail = body.supportEmail ?? undefined;
+    const theme = body.theme ? mergeTheme(body.theme, themeOf(store)) : themeOf(store);
+    const policy = StorePolicy.parse({ ...policyOf(store), ...body.policy });
+    await ctx.db.query("UPDATE stores SET name = $2, settings = $3, theme = $4, policy = $5 WHERE id = $1", [
+      store.id, body.name ?? store.name, settings, theme, policy,
+    ]);
+    ctx.invalidateStore();
+    return publicStore((await ctx.store())!);
+  });
+
+  const PreviewBody = SetupRequest.shape.theme.unwrap();
+  app.post("/api/v1/theme/preview", async (req) => {
+    const theme = mergeTheme(PreviewBody.parse(req.body ?? {}));
+    return { css: toCss(theme, ".preview-frame"), issues: checkContrast(theme.colors) };
+  });
+
+  app.get("/theme.css", async (_req, reply) => {
+    return reply
+      .type("text/css; charset=utf-8")
+      .header("cache-control", "no-cache")
+      .send(toCss(themeOf(await ctx.store())));
+  });
+
+  /* ---------- people ---------- */
+  const NewUser = z.object({
+    email: z.email(),
+    name: z.string().trim().max(80).optional(),
+    password: z.string().min(12).max(256),
+    role: z.enum(["admin", "publisher", "member"]).default("member"),
+  });
+  const UserPatch = z.object({
+    role: z.enum(["admin", "publisher", "member"]).optional(),
+    status: z.enum(["active", "disabled"]).optional(),
+    password: z.string().min(12).max(256).optional(),
+  });
+
+  app.get("/api/v1/users", async (req) => {
+    const me = requireUser(req, "admin");
+    return {
+      items: await ctx.db.query(
+        `SELECT id, email, name, role, status, auth_source AS "authSource", last_login_at AS "lastLoginAt", created_at AS "createdAt"
+           FROM users WHERE store_id = $1 ORDER BY created_at`,
+        [me.storeId],
+      ),
+    };
+  });
+
+  app.post("/api/v1/users", async (req, reply) => {
+    const me = requireUser(req, "admin");
+    const body = NewUser.parse(req.body);
+    const exists = await ctx.db.one("SELECT 1 FROM users WHERE store_id = $1 AND lower(email) = lower($2)", [me.storeId, body.email]);
+    if (exists) throw new HttpError(409, "A user with that email already exists");
+    const user = await newLocalUser(ctx.db, me.storeId, body);
+    return reply.code(201).send({ user: publicUser(user!) });
+  });
+
+  app.patch<{ Params: { id: string } }>("/api/v1/users/:id", async (req) => {
+    const me = requireUser(req, "admin");
+    const body = UserPatch.parse(req.body);
+    if (req.params.id === me.id && (body.role && body.role !== "admin" || body.status === "disabled")) {
+      throw new HttpError(409, "You can't remove your own admin access");
+    }
+    const target = await ctx.db.one<{ auth_source: string }>("SELECT auth_source FROM users WHERE id = $1 AND store_id = $2", [req.params.id, me.storeId]);
+    if (!target) throw new HttpError(404, "User not found");
+    if (body.password && target.auth_source !== "local") throw new HttpError(409, "This account signs in with LDAP; change the password there");
+    if (body.role) await ctx.db.query("UPDATE users SET role = $2 WHERE id = $1", [req.params.id, body.role]);
+    if (body.status) {
+      await ctx.db.query("UPDATE users SET status = $2 WHERE id = $1", [req.params.id, body.status]);
+      if (body.status === "disabled") await ctx.db.query("DELETE FROM sessions WHERE user_id = $1", [req.params.id]);
+    }
+    if (body.password) await ctx.db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [req.params.id, await hashPassword(body.password)]);
+    return { ok: true };
+  });
+}

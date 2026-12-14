@@ -1,0 +1,93 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "../src/app.js";
+import { type Config, loadConfig } from "../src/config.js";
+import { type Db, migrate, openDb } from "../src/db.js";
+
+export const TOKEN = "test-setup-token";
+export const ORIGIN = "http://localhost:80";
+const MIGRATIONS = fileURLToPath(new URL("../../../db/migrations/", import.meta.url));
+
+let shared: Db | undefined;
+const TABLES = "downloads, likes, reviews, screenshots, sessions, api_tokens, audit_events, check_results, trusted_publishers, artifacts, releases, listings, apps, memberships, organizations, identities, passkeys, users, stores";
+
+/** One embedded database per test file, wiped between tests. */
+export async function freshApp(overrides: Partial<Config> = {}) {
+  if (!shared) {
+    shared = await openDb({ dataDir: "memory://" });
+    await migrate(shared, MIGRATIONS);
+  }
+  await shared.exec(`TRUNCATE ${TABLES} CASCADE`);
+  const config: Config = { ...loadConfig({}), filesDir: mkdtempSync(join(tmpdir(), "kofra-files-")), setupToken: TOKEN, ...overrides };
+  const { app, ctx } = buildApp({ db: shared, config });
+  await app.ready();
+  return { app, ctx, db: shared };
+}
+
+export class Agent {
+  cookie = "";
+  constructor(private app: FastifyInstance) {}
+  async req(method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {
+    const isForm = body instanceof FormData;
+    let payload: string | Buffer | undefined;
+    const h: Record<string, string> = { origin: ORIGIN, host: "localhost:80", ...headers };
+    if (this.cookie) h.cookie = this.cookie;
+    if (isForm) {
+      const r = new Request("http://x/", { method: "POST", body });
+      payload = Buffer.from(await r.arrayBuffer());
+      h["content-type"] = r.headers.get("content-type")!;
+    } else if (body !== undefined) {
+      payload = JSON.stringify(body);
+      h["content-type"] = "application/json";
+    }
+    const res = await this.app.inject({ method: method as "GET", url, payload, headers: h });
+    const set = res.headers["set-cookie"];
+    const c = (Array.isArray(set) ? set : set ? [set] : []).find((x) => x.startsWith("kofra_session="));
+    if (c) {
+      const pair = c.split(";")[0]!;
+      this.cookie = pair.endsWith("=") ? "" : pair;
+    }
+    return res;
+  }
+  get = (u: string, h?: Record<string, string>) => this.req("GET", u, undefined, h);
+  post = (u: string, b?: unknown, h?: Record<string, string>) => this.req("POST", u, b ?? {}, h);
+  put = (u: string, b?: unknown) => this.req("PUT", u, b ?? {});
+  patch = (u: string, b?: unknown) => this.req("PATCH", u, b ?? {});
+  del = (u: string) => this.req("DELETE", u);
+}
+
+export const SETUP = {
+  admin: { email: "admin@example.com", password: "correct horse battery", name: "Ada Admin" },
+  store: { name: "Acme Tools" },
+};
+
+/** Sets up the store and returns an agent signed in as the admin. */
+export async function setupStore(app: FastifyInstance, policy?: Record<string, unknown>) {
+  const admin = new Agent(app);
+  const res = await admin.post("/api/v1/setup", { ...SETUP, policy }, { "x-setup-token": TOKEN });
+  if (res.statusCode !== 201) throw new Error(res.body);
+  return admin;
+}
+
+export async function userAgent(app: FastifyInstance, admin: Agent, email: string, role: "admin" | "publisher" | "member") {
+  const password = "a long enough password";
+  const r = await admin.post("/api/v1/users", { email, password, role });
+  if (r.statusCode !== 201) throw new Error(r.body);
+  const a = new Agent(app);
+  const login = await a.post("/api/v1/auth/login", { username: email, password });
+  if (login.statusCode !== 200) throw new Error(login.body);
+  return a;
+}
+
+export function releaseForm(version: string, files: Record<string, string>, extra: Record<string, string> = {}) {
+  const fd = new FormData();
+  fd.append("version", version);
+  for (const [k, v] of Object.entries(extra)) fd.append(k, v);
+  for (const [name, content] of Object.entries(files)) fd.append("files", new Blob([content]), name);
+  return fd;
+}
+
+export const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000" + "1f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082", "hex");

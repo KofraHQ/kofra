@@ -47,6 +47,8 @@ export const StorePolicy = z.object({
   allowedEmailDomains: z.array(z.string()).default([]),
   maxUploadBytes: z.number().int().positive(),
   requireTwoFactorForPublishers: z.boolean(),
+  /** When true, only signed-in users can browse and download. */
+  requireSignIn: z.boolean().default(true),
 });
 export type StorePolicy = z.infer<typeof StorePolicy>;
 
@@ -55,7 +57,9 @@ export const DEFAULT_POLICY: StorePolicy = {
   whoCanPublish: "invited",
   allowedEmailDomains: [],
   maxUploadBytes: 4 * 1024 ** 3,
-  requireTwoFactorForPublishers: true,
+  // Two-factor sign-in is planned; until it exists this stays off.
+  requireTwoFactorForPublishers: false,
+  requireSignIn: true,
 };
 
 export const StoreSettings = z.object({

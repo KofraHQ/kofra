@@ -1,0 +1,84 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { ZodError, type ZodType } from "zod";
+import type { Config } from "./config.js";
+import type { Db } from "./db.js";
+import type { LocalStorage } from "./storage.js";
+
+export type Role = "admin" | "publisher" | "member";
+
+export interface CurrentUser {
+  id: string;
+  storeId: string;
+  email: string;
+  name: string | null;
+  role: Role;
+  via: "session" | "token";
+  sessionId?: string;
+  scopes?: string[];
+}
+
+export interface StoreRow {
+  id: string;
+  slug: string;
+  name: string;
+  domain: string | null;
+  settings: Record<string, unknown>;
+  theme: Record<string, unknown>;
+  policy: Record<string, unknown>;
+}
+
+export interface Ctx {
+  db: Db;
+  config: Config;
+  storage: LocalStorage;
+  store(): Promise<StoreRow | undefined>;
+  invalidateStore(): void;
+}
+
+declare module "fastify" {
+  interface FastifyRequest {
+    user?: CurrentUser;
+  }
+}
+
+export class HttpError extends Error {
+  constructor(public status: number, public title: string, public detail?: unknown) {
+    super(title);
+  }
+}
+
+export const PROBLEM = "application/problem+json";
+
+export function sendProblem(reply: FastifyReply, status: number, title: string, detail?: unknown) {
+  return reply.code(status).type(PROBLEM).send({ type: "about:blank", title, status, detail });
+}
+
+export function installErrorHandler(app: FastifyInstance) {
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof HttpError) return sendProblem(reply, err.status, err.title, err.detail);
+    if (err instanceof ZodError) return sendProblem(reply, 422, "Invalid request", err.issues);
+    const e = err as { statusCode?: number; code?: string; message: string };
+    if (e.code === "FST_REQ_FILE_TOO_LARGE" || e.code === "FST_FILES_LIMIT") return sendProblem(reply, 413, "File too large");
+    if (e.statusCode && e.statusCode < 500) return sendProblem(reply, e.statusCode, e.message);
+    req.log.error(err);
+    return sendProblem(reply, 500, "Something went wrong");
+  });
+  app.setNotFoundHandler((req, reply) => sendProblem(reply, 404, `No route for ${req.method} ${req.url.split("?")[0]}`));
+}
+
+export function parse<T>(schema: ZodType<T>, value: unknown): T {
+  return schema.parse(value);
+}
+
+const RANK: Record<Role, number> = { member: 0, publisher: 1, admin: 2 };
+
+/** Throws 401 when nobody is signed in, 403 when the role is too low. */
+export function requireUser(req: FastifyRequest, role: Role = "member"): CurrentUser {
+  if (!req.user) throw new HttpError(401, "Sign in required");
+  if (RANK[req.user.role] < RANK[role]) throw new HttpError(403, "You don't have permission to do that");
+  return req.user;
+}
+
+export function requireScope(user: CurrentUser, scope: string) {
+  if (user.via === "token" && !user.scopes?.includes(scope)) throw new HttpError(403, `This token lacks the "${scope}" scope`);
+}

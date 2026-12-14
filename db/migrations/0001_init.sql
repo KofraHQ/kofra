@@ -2,7 +2,7 @@
 -- Every row carries store_id so one deployment can later host many stores, isolated with
 -- row-level security. Published releases and artifacts are immutable.
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- gen_random_uuid() is built into PostgreSQL 13 and later; no extension needed.
 
 CREATE TABLE stores (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
