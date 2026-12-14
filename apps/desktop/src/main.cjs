@@ -121,15 +121,19 @@ ipcMain.handle("kofra:installed", async () => Object.values(await desktop().inst
 ipcMain.handle("kofra:forget", async (_e, slug) => desktop().forget(slug));
 ipcMain.handle("kofra:updates", async () => checkUpdates({ notify: false }));
 ipcMain.handle("kofra:connect", async (_e, url) => {
-  const u = new URL(url);
+  let u;
+  try { u = new URL(url); } catch { throw new Error("That doesn't look like a web address. Try https://apps.example.com"); }
   if (!/^https?:$/.test(u.protocol)) throw new Error("Use an http:// or https:// address");
-  const res = await net.fetch(new URL("/api/v1/store", u.origin).href);
+  const res = await net.fetch(new URL("/api/v1/store", u.origin).href).catch(() => { throw new Error("Couldn't reach that address. Check it and your network connection."); });
   if (!res.ok) throw new Error(`That address didn't answer like a Kofra store (HTTP ${res.status})`);
   const store = await res.json();
-  writeSettings({ ...readSettings(), storeUrl: u.origin });
+  const s = readSettings();
+  const recent = [{ url: u.origin, name: store.name }, ...(s.recent ?? []).filter((r) => r.url !== u.origin)].slice(0, 5);
+  writeSettings({ ...s, storeUrl: u.origin, recent });
   load();
   return store.name;
 });
+ipcMain.handle("kofra:recent", () => (readSettings().recent ?? []).filter((r) => r && typeof r.url === "string"));
 ipcMain.handle("kofra:info", () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, store: storeUrl() ?? null }));
 
 app.whenReady().then(() => {

@@ -160,7 +160,16 @@ export function toast(message, kind = "success") {
 
 /* ---------- shell ---------- */
 
-export function sidebarHTML({ storeName, path = "/", user, counts = {} }) {
+/* A store logo can be any shape. Wide ones replace the name; square-ish and tall ones sit in a box beside it. */
+export const isWideLogo = (logo) => !!logo && logo.width / logo.height >= 1.6;
+export function storeLogoHTML(logo, storeName) {
+  if (!logo) return `<span class="store-logo">${crateMark}</span>`;
+  return isWideLogo(logo)
+    ? `<img class="store-logo-wide" src="${esc(logo.url)}" alt="${esc(storeName)}" width="${logo.width}" height="${logo.height}">`
+    : `<span class="store-logo has-img"><img src="${esc(logo.url)}" alt="" width="${logo.width}" height="${logo.height}"></span>`;
+}
+
+export function sidebarHTML({ storeName, logo = null, path = "/", user, counts = {} }) {
   const role = user?.role ?? "member";
   const link = (href, label, ic, count) => {
     const current = href === "/" || href === "/admin" ? path === href : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
@@ -186,8 +195,8 @@ export function sidebarHTML({ storeName, path = "/", user, counts = {} }) {
       </nav>` : "";
   return `
     <a class="store-switch" href="/" data-link aria-label="${esc(storeName)} home">
-      <span class="store-logo">${crateMark}</span>
-      <span style="min-width:0"><span class="name">${esc(storeName)}</span><span class="sub">App store</span></span>
+      ${storeLogoHTML(logo, storeName)}
+      ${isWideLogo(logo) ? "" : `<span style="min-width:0"><span class="name">${esc(storeName)}</span><span class="sub">App store</span></span>`}
     </a>
     <nav class="nav-group nav" aria-label="Browse">${link("/", "Discover", "compass")}${link("/browse", "All apps", "layout-grid")}${desktop ? link("/installed", "Installed", "package", counts.updates) : ""}</nav>
     ${publishing}

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
   BUILT_IN_APP_TYPES,
@@ -42,6 +43,25 @@ export function policyOf(store: StoreRow | undefined): StorePolicy {
   return StorePolicy.parse({ ...DEFAULT_POLICY, ...(store?.policy ?? {}) });
 }
 
+/* The uploaded logo lives in settings as base64. Only its address and shape go to the browser. */
+type StoredLogo = { mime: string; data: string; hash: string; width: number; height: number };
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+const MAX_LOGO = 512 * 1024;
+
+function logoOf(settings: Record<string, unknown>) {
+  const l = settings.logo as StoredLogo | undefined;
+  return l ? { url: `/brand/logo?v=${l.hash}`, width: l.width, height: l.height } : null;
+}
+
+function sniffLogo(b: Buffer): string | null {
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP") return "image/webp";
+  const head = b.subarray(0, 2048).toString("utf8");
+  if (/<svg[\s>]/i.test(head)) return "image/svg+xml";
+  return null;
+}
+
 export function publicStore(s: StoreRow) {
   const settings = s.settings as Record<string, unknown>;
   const policy = policyOf(s);
@@ -54,6 +74,7 @@ export function publicStore(s: StoreRow) {
     supportEmail: settings.supportEmail ?? null,
     enabledAppTypes: (settings.enabledAppTypes as string[] | undefined) ?? [...BUILT_IN_APP_TYPES],
     poweredByFooter: settings.poweredByFooter ?? true,
+    logo: logoOf(settings),
     theme: themeOf(s),
     requireSignIn: policy.requireSignIn,
     aiEnabled: !!(settings.ai as { baseUrl?: string } | undefined)?.baseUrl,
@@ -64,6 +85,7 @@ const StorePatch = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   tagline: z.string().trim().max(160).nullable().optional(),
   supportEmail: z.email().nullable().optional(),
+  poweredByFooter: z.boolean().optional(),
   theme: SetupRequest.shape.theme,
   policy: StorePolicy.partial().optional(),
 });
@@ -133,6 +155,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
     const settings = { ...store.settings };
     if (body.tagline !== undefined) settings.tagline = body.tagline ?? undefined;
     if (body.supportEmail !== undefined) settings.supportEmail = body.supportEmail ?? undefined;
+    if (body.poweredByFooter !== undefined) settings.poweredByFooter = body.poweredByFooter;
     const theme = body.theme ? mergeTheme(body.theme, themeOf(store)) : themeOf(store);
     const policy = StorePolicy.parse({ ...policyOf(store), ...body.policy });
     await ctx.db.query("UPDATE stores SET name = $2, settings = $3, theme = $4, policy = $5 WHERE id = $1", [
@@ -140,6 +163,52 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
     ]);
     ctx.invalidateStore();
     return publicStore((await ctx.store())!);
+  });
+
+  /* ---------- logo ---------- */
+  app.post("/api/v1/store/logo", async (req) => {
+    requireUser(req, "admin");
+    const store = (await ctx.store())!;
+    const file = await req.file({ limits: { fileSize: MAX_LOGO, files: 1 } });
+    if (!file) throw new HttpError(422, "Attach an image");
+    const buf = await file.toBuffer();
+    if (file.file.truncated) throw new HttpError(413, "The logo can be at most 512 KB");
+    const mime = sniffLogo(buf);
+    if (!mime || !LOGO_TYPES.includes(mime)) throw new HttpError(415, "Use a PNG, JPEG, WebP or SVG image");
+    if (mime === "image/svg+xml" && /<script|\son\w+\s*=|<foreignObject/i.test(buf.toString("utf8"))) {
+      throw new HttpError(422, "That SVG contains scripts", "Export it again as a plain SVG.");
+    }
+    const field = (n: string) => Number((file.fields[n] as { value?: string } | undefined)?.value);
+    const width = Math.round(field("width")), height = Math.round(field("height"));
+    // The browser measured the image; keep only sensible shapes (up to 8:1 either way).
+    if (!(width > 0 && height > 0 && width <= 10000 && height <= 10000 && width / height <= 8 && height / width <= 8)) {
+      throw new HttpError(422, "That image's shape isn't supported", "Use a logo no more than 8 times wider than it is tall.");
+    }
+    const logo: StoredLogo = { mime, data: buf.toString("base64"), hash: createHash("sha256").update(buf).digest("hex").slice(0, 12), width, height };
+    await ctx.db.query("UPDATE stores SET settings = $2 WHERE id = $1", [store.id, { ...store.settings, logo }]);
+    ctx.invalidateStore();
+    return publicStore((await ctx.store())!);
+  });
+
+  app.delete("/api/v1/store/logo", async (req) => {
+    requireUser(req, "admin");
+    const store = (await ctx.store())!;
+    const { logo: _gone, ...rest } = store.settings;
+    await ctx.db.query("UPDATE stores SET settings = $2 WHERE id = $1", [store.id, rest]);
+    ctx.invalidateStore();
+    return publicStore((await ctx.store())!);
+  });
+
+  // Public: the sign-in page shows it too. The version in the address makes it safe to cache for a year.
+  app.get("/brand/logo", async (_req, reply) => {
+    const l = (await ctx.store())?.settings.logo as StoredLogo | undefined;
+    if (!l) throw new HttpError(404, "No logo");
+    return reply
+      .type(l.mime)
+      .header("cache-control", "public, max-age=31536000, immutable")
+      .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      .header("x-content-type-options", "nosniff")
+      .send(Buffer.from(l.data, "base64"));
   });
 
   const PreviewBody = SetupRequest.shape.theme.unwrap();

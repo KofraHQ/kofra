@@ -22,5 +22,6 @@ contextBridge.exposeInMainWorld("kofraDesktop", {
   forget: (slug) => ipcRenderer.invoke("kofra:forget", String(slug)),
   checkUpdates: () => ipcRenderer.invoke("kofra:updates"),
   connect: (url) => ipcRenderer.invoke("kofra:connect", String(url)),
+  recent: () => ipcRenderer.invoke("kofra:recent"),
   info: () => ipcRenderer.invoke("kofra:info"),
 });

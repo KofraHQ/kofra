@@ -12,6 +12,19 @@ export async function render(view, ctx) {
         <div class="field"><label class="label" for="name">Store name</label><input class="input" id="name" name="name" maxlength="80" value="${esc(s.name)}"></div>
         <div class="field"><label class="label" for="tagline">Description</label><input class="input" id="tagline" name="tagline" maxlength="160" value="${esc(s.tagline ?? "")}"></div>
         <div class="field"><label class="label" for="support">Support email</label><input class="input" id="support" name="supportEmail" type="email" value="${esc(s.supportEmail ?? "")}"></div>
+        <div class="field"><label class="check"><input type="checkbox" name="poweredByFooter" ${s.poweredByFooter === false ? "" : "checked"}><span>Show "Built with love by Kofra" in the footer</span></label></div>
+      </section>
+      <section class="card panel" id="logo-card"><div class="panel-head"><h2>Logo</h2></div>
+        <div class="logo-field">
+          <div class="logo-preview" id="logo-preview"></div>
+          <div>
+            <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+            <button class="btn btn-secondary btn-sm" type="button" id="logo-pick">${icon("upload")}<span>Upload logo</span></button>
+            <button class="btn btn-ghost btn-sm" type="button" id="logo-remove" ${s.logo ? "" : "hidden"}>Remove</button>
+          </div>
+        </div>
+        <p class="help">PNG, JPEG, WebP or SVG, up to 512 KB. Any shape works. A square icon sits beside the store name. A wide logo, such as a wordmark, replaces the name. Use a transparent background so it suits light and dark themes.</p>
+        <div id="logo-msg" role="alert"></div>
       </section>
 
       <section class="card panel"><div class="panel-head"><h2>Appearance</h2></div>
@@ -138,6 +151,8 @@ export async function render(view, ctx) {
   });
   if (location.hash === "#ai") aiForm.scrollIntoView();
 
+  mountLogo(view, s);
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(form);
@@ -148,6 +163,7 @@ export async function render(view, ctx) {
           name: f.get("name"),
           tagline: f.get("tagline") || null,
           supportEmail: f.get("supportEmail") || null,
+          poweredByFooter: f.has("poweredByFooter"),
           theme: { colors: { primary: String(f.get("primary")).toUpperCase() }, mode: f.get("mode"), radius: Number(f.get("radius")) },
           policy: { requireSignIn: f.has("requireSignIn"), reviewMode: f.get("reviewMode"), maxUploadBytes: Number(f.get("maxUploadMb")) * 1024 ** 2 },
         },
@@ -203,4 +219,46 @@ function mountSmtp(view, smtp) {
     } catch (err) { msg(false, `${err.message} ${err.detailText}`); }
   });
   if (location.hash === "#email") form.scrollIntoView();
+}
+
+/* Logo upload. The browser measures the image so the store knows whether it is square, wide or tall. */
+function mountLogo(view, s) {
+  const preview = view.querySelector("#logo-preview"), msg = view.querySelector("#logo-msg");
+  const file = view.querySelector("#logo-file"), remove = view.querySelector("#logo-remove");
+  const show = (logo) => {
+    preview.innerHTML = logo ? `<img src="${esc(logo.url)}" alt="Current logo">` : `<span class="text-muted">Using the Kofra mark</span>`;
+    remove.hidden = !logo;
+  };
+  const say = (text, bad) => { msg.innerHTML = text ? `<p class="check-line ${bad ? "bad" : "ok"}">${icon(bad ? "triangle-alert" : "circle-check")}<span></span></p>` : ""; if (text) msg.querySelector("span").textContent = text; };
+  show(s.logo);
+  view.querySelector("#logo-pick").addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    file.value = "";
+    if (!f) return;
+    say("");
+    if (f.size > 512 * 1024) return say("That file is over 512 KB. Export a smaller one.", true);
+    const url = URL.createObjectURL(f);
+    try {
+      const dims = await new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = () => res({ w: img.naturalWidth || 256, h: img.naturalHeight || 256 });
+        img.onerror = () => rej(new Error("That file isn't a readable image."));
+        img.src = url;
+      });
+      const body = new FormData();
+      body.append("width", String(dims.w)); body.append("height", String(dims.h));
+      body.append("file", f);
+      const r = await api("/api/v1/store/logo", { method: "POST", form: body });
+      show(r.logo);
+      say("Logo updated. Reloading…");
+      setTimeout(() => location.reload(), 700);
+    } catch (err) {
+      say(err instanceof ApiError ? `${err.message} ${err.detailText}`.trim() : String(err.message || err), true);
+    } finally { URL.revokeObjectURL(url); }
+  });
+  remove.addEventListener("click", async () => {
+    try { await api("/api/v1/store/logo", { method: "DELETE" }); show(null); say("Logo removed. Reloading…"); setTimeout(() => location.reload(), 700); }
+    catch (err) { say(err instanceof ApiError ? err.message : "Couldn't remove the logo", true); }
+  });
 }

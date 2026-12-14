@@ -1044,3 +1044,21 @@ td .select-sm { min-width: 120px; }
 .guide-step { padding: var(--s-4); counter-increment: step; }
 .guide-step h2::before { content: counter(step) ". "; color: var(--kofra-color-muted); }
 .guide-step img { display: block; max-width: 100%; height: auto; margin-top: var(--s-3); border: 1px solid var(--kofra-color-border); border-radius: 8px; }
+
+/* Footer: one small line. */
+.site-foot { margin-top: auto; padding: var(--s-8) 0 var(--s-5); }
+.site-foot .by { max-width: 1200px; margin: 0 auto; padding-inline: var(--s-8); box-sizing: border-box; font-size: var(--fs-xs); color: var(--kofra-color-subtle); display: flex; align-items: center; gap: 4px; }
+.site-foot .heart { width: 12px; height: 12px; fill: currentColor; stroke: currentColor; color: var(--kofra-color-primary); }
+.site-foot .by a { color: inherit; font-weight: 600; text-decoration: none; }
+.site-foot .by a:hover { color: var(--kofra-color-text); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 900px) { .site-foot .by { padding-inline: var(--s-4); } }
+
+/* Custom store logo: any shape. */
+.store-logo.has-img { background: none; border-radius: 0; width: auto; min-width: 32px; max-width: 48px; }
+.store-logo.has-img img { display: block; max-width: 100%; max-height: 32px; width: auto; height: auto; object-fit: contain; }
+.store-logo-wide { display: block; height: auto; max-height: 34px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
+.wordmark .store-logo.has-img img { max-height: 28px; }
+.wordmark .store-logo-wide { max-height: 36px; max-width: 200px; }
+.logo-field { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; }
+.logo-preview { min-width: 160px; min-height: 64px; padding: var(--s-3); display: grid; place-items: center; border: 1px dashed var(--kofra-color-border); border-radius: var(--kofra-radius-md); background: var(--kofra-color-surface); }
+.logo-preview img { display: block; max-width: 220px; max-height: 56px; object-fit: contain; }

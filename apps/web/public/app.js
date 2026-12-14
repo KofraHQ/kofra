@@ -43,6 +43,14 @@ if (!user && store.requireSignIn) {
   await new Promise(() => {});
 }
 
+// Branding: the store's own logo as the tab icon, and the footer credit if the admin hasn't turned it off.
+if (store.logo) {
+  let link = document.querySelector('link[rel="icon"]');
+  if (!link) { link = document.createElement("link"); link.rel = "icon"; document.head.append(link); }
+  link.href = store.logo.url;
+}
+if (store.poweredByFooter === false) document.getElementById("site-foot")?.remove();
+
 const counts = {};
 const ctx = {
   store,
@@ -63,7 +71,7 @@ const ctx = {
 };
 
 function renderSidebar() {
-  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, path: location.pathname, user, counts });
+  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, logo: store.logo, path: location.pathname, user, counts });
   if (!user) $("sidebar").querySelector(".sidebar-foot").innerHTML = `<a class="btn btn-secondary btn-sm" style="width:100%" href="/login" >${icon("log-in")}<span>Sign in</span></a>`;
 }
 
