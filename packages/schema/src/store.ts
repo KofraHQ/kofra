@@ -1,0 +1,92 @@
+import { z } from "zod";
+import { HexColor, Locale, Slug } from "./common.js";
+
+export const ThemeTokens = z.object({
+  colors: z.object({
+    primary: HexColor,
+    accent: HexColor,
+    background: HexColor,
+    surface: HexColor,
+    text: HexColor,
+    muted: HexColor,
+  }),
+  fonts: z.object({
+    heading: z.string().min(1).max(120),
+    body: z.string().min(1).max(120),
+    mono: z.string().min(1).max(120),
+  }),
+  radius: z.number().int().min(0).max(32),
+  density: z.enum(["compact", "comfortable"]),
+  mode: z.enum(["light", "dark", "system"]),
+});
+export type ThemeTokens = z.infer<typeof ThemeTokens>;
+
+export const DEFAULT_THEME: ThemeTokens = {
+  colors: {
+    primary: "#172033",
+    accent: "#F08C00",
+    background: "#FFFFFF",
+    surface: "#F5F7FA",
+    text: "#172033",
+    muted: "#5B6472",
+  },
+  fonts: { heading: "Space Grotesk", body: "Inter", mono: "JetBrains Mono" },
+  radius: 10,
+  density: "comfortable",
+  mode: "system",
+};
+
+export const ReviewMode = z.enum(["auto", "new-apps", "every-release"]);
+
+export const StorePolicy = z.object({
+  reviewMode: ReviewMode,
+  whoCanPublish: z.enum(["anyone", "invited", "domain-allowlist"]),
+  allowedEmailDomains: z.array(z.string()).default([]),
+  maxUploadBytes: z.number().int().positive(),
+  requireTwoFactorForPublishers: z.boolean(),
+});
+export type StorePolicy = z.infer<typeof StorePolicy>;
+
+export const DEFAULT_POLICY: StorePolicy = {
+  reviewMode: "new-apps",
+  whoCanPublish: "invited",
+  allowedEmailDomains: [],
+  maxUploadBytes: 4 * 1024 ** 3,
+  requireTwoFactorForPublishers: true,
+};
+
+export const StoreSettings = z.object({
+  id: z.uuid(),
+  slug: Slug,
+  name: z.string().min(1).max(80),
+  tagline: z.string().max(160).optional(),
+  domain: z.string().max(253).optional(),
+  supportEmail: z.email().optional(),
+  locales: z.array(Locale).min(1),
+  enabledAppTypes: z.array(z.string()).min(1),
+  theme: ThemeTokens,
+  policy: StorePolicy,
+  poweredByFooter: z.boolean(),
+});
+export type StoreSettings = z.infer<typeof StoreSettings>;
+
+/** Body of POST /api/v1/setup. Everything except the admin and store name has a default. */
+export const SetupRequest = z.object({
+  admin: z.object({
+    email: z.email(),
+    password: z.string().min(12, "use at least 12 characters").max(256),
+    name: z.string().max(80).optional(),
+  }),
+  store: z.object({
+    name: z.string().min(1).max(80),
+    slug: Slug.optional(),
+    tagline: z.string().max(160).optional(),
+    domain: z.string().max(253).optional(),
+    supportEmail: z.email().optional(),
+    locales: z.array(Locale).min(1).optional(),
+    enabledAppTypes: z.array(z.string()).min(1).optional(),
+  }),
+  theme: ThemeTokens.partial().optional(),
+  policy: StorePolicy.partial().optional(),
+});
+export type SetupRequest = z.infer<typeof SetupRequest>;
