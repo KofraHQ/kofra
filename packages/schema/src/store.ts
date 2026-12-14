@@ -23,15 +23,18 @@ export type ThemeTokens = z.infer<typeof ThemeTokens>;
 
 export const DEFAULT_THEME: ThemeTokens = {
   colors: {
-    primary: "#172033",
-    accent: "#D97706",
+    // Kofra amber, dark enough for white button text (5:1).
+    primary: "#B45309",
+    accent: "#0E7490",
+    // Warm stone neutrals.
     background: "#FFFFFF",
-    surface: "#F5F7FA",
-    text: "#172033",
-    muted: "#5B6472",
+    surface: "#FAFAF9",
+    text: "#1C1917",
+    muted: "#57534E",
   },
-  fonts: { heading: "Space Grotesk", body: "Inter", mono: "JetBrains Mono" },
-  radius: 10,
+  // Geist ships with Kofra; nothing is loaded from outside the store.
+  fonts: { heading: "Geist", body: "Geist", mono: "Geist Mono" },
+  radius: 8,
   density: "comfortable",
   mode: "system",
 };

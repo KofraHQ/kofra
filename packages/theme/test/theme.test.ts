@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME } from "@kofra/schema";
-import { checkContrast, contrastRatio, deriveDark, toCss } from "../src/index.js";
+import { checkContrast, contrastRatio, deriveDark, onColor, semanticColors, toCss } from "../src/index.js";
 
 describe("contrast", () => {
   it("matches the WCAG extremes", () => {
@@ -16,34 +16,41 @@ describe("contrast", () => {
     const issues = checkContrast({ ...DEFAULT_THEME.colors, text: "#BBBBBB" });
     expect(issues.map((i) => i.pair)).toContain("text on background");
   });
+
+  it("picks dark button text on a light brand colour", () => {
+    expect(onColor("#FDE047")).toBe("#0C0A09");
+    expect(onColor("#B45309")).toBe("#FFFFFF");
+  });
 });
 
 describe("dark palette", () => {
-  it("keeps text readable on the derived background", () => {
-    const dark = deriveDark(DEFAULT_THEME.colors);
-    expect(contrastRatio(dark.text, dark.background)).toBeGreaterThan(7);
+  it("passes every check for the default and for awkward brand colours", () => {
+    for (const primary of [DEFAULT_THEME.colors.primary, "#1E3A8A", "#4C1D95", "#000000", "#FDE047"]) {
+      const dark = deriveDark({ ...DEFAULT_THEME.colors, primary });
+      expect(checkContrast(dark), primary).toEqual([]);
+    }
+  });
+
+  it("keeps hairline borders visible but quiet", () => {
+    const c = semanticColors(DEFAULT_THEME.colors);
+    const r = contrastRatio(c.border!, c.background!);
+    expect(r).toBeGreaterThan(1.1);
+    expect(r).toBeLessThan(1.6);
   });
 });
 
 describe("css output", () => {
-  it("emits variables and a dark media query in system mode", () => {
+  it("emits semantic variables and a dark media query in system mode", () => {
     const css = toCss(DEFAULT_THEME);
-    expect(css).toContain("--kofra-color-accent: #D97706;");
-    expect(css).toContain('--kofra-font-heading: "Space Grotesk"');
+    expect(css).toContain("--kofra-color-primary: #B45309;");
+    expect(css).toContain("--kofra-color-on-primary: #FFFFFF;");
+    expect(css).toContain("--kofra-font-body: Geist,");
     expect(css).toContain("@media (prefers-color-scheme: dark)");
   });
 
-  it("strips quotes from font names", () => {
+  it("quotes font names with spaces and strips anything that could break out", () => {
     const css = toCss({ ...DEFAULT_THEME, fonts: { ...DEFAULT_THEME.fonts, body: 'Evil"; } body { x' } });
-    expect(css).not.toContain('";');
-  });
-});
-
-describe("text on brand colours", () => {
-  it("keeps button text readable in light and dark", () => {
-    const css = toCss({ ...DEFAULT_THEME, mode: "dark" });
-    const get = (name: string) => css.match(new RegExp(`--kofra-color-${name}: (#[0-9A-F]{6});`))![1]!;
-    expect(contrastRatio(get("on-primary"), get("primary"))).toBeGreaterThan(4.5);
-    expect(contrastRatio("#FFFFFF", get("bar"))).toBeGreaterThan(4.5);
+    expect(css).toContain('--kofra-font-body: "Evil  body  x"');
+    expect(css.match(/}/g)?.length).toBe(3);
   });
 });

@@ -3,65 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kofra</title>
+  <title>Store</title>
+  <link rel="preload" href="/assets/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/assets/kofra.css">
 </head>
 <body>
-  <header class="bar">
-    <a class="brand" href="/">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="9" width="26" height="19" rx="3" fill="var(--kofra-color-accent)"/><path d="M3 13h26" stroke="#fff" stroke-opacity=".5" stroke-width="2"/><rect x="7" y="4" width="18" height="6" rx="2" fill="#fff" fill-opacity=".85"/><rect x="13" y="16" width="6" height="4" rx="1" fill="#fff"/></svg>
-      <span id="store-name">Kofra</span>
-    </a>
-    <label class="search"><span aria-hidden="true">⌕</span><input type="search" placeholder="Search apps, tools and extensions" aria-label="Search"></label>
-    <div class="bar-actions">
-      <a class="btn btn-ghost" href="#">Sign in</a>
-      <a class="btn btn-accent" href="#publish">Publish</a>
-    </div>
-  </header>
-
-  <main>
-    <section class="hero">
-      <div class="wrap">
-        <h1 id="hero-title">One trusted place for your team's apps</h1>
-        <p class="muted" id="hero-tagline">Publish once, and everyone gets the right version: no more installers passed around over chat and email.</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="#publish">Publish your first app</a>
-          <a class="btn btn-ghost" href="#types">What can I publish?</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="wrap">
-        <div class="chips" id="chips" role="group" aria-label="Filter by type"></div>
-      </div>
-    </section>
-
-    <section class="section" id="publish">
-      <div class="wrap">
-        <div class="empty">
-          <svg viewBox="0 0 72 72" aria-hidden="true"><rect x="8" y="24" width="56" height="38" rx="6" fill="none" stroke="var(--kofra-color-muted)" stroke-width="3" stroke-dasharray="6 5"/><path d="M36 10v26m-9-9 9 9 9-9" fill="none" stroke="var(--kofra-color-accent)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <h3>The shelves are empty</h3>
-          <p class="muted">Nothing has been published yet. Releases can come in three ways, and all of them land here.</p>
-          <div class="ways">
-            <div class="way"><b>From the browser</b><span class="muted">Drop a file, let AI draft the listing, review and publish.</span></div>
-            <div class="way"><b>From CI</b><code class="mono">uses: kofra/publish@v1</code></div>
-            <div class="way"><b>From your laptop</b><code class="mono">kofra publish ./dist</code></div>
+  <div class="shell" id="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="main">
+      <header class="topbar" id="topbar"></header>
+      <main class="page" id="page">
+        <div class="page-head">
+          <div>
+            <h1>Discover</h1>
+            <p id="lead">Every app published to this store, at its latest approved version.</p>
           </div>
         </div>
-      </div>
-    </section>
 
-    <section class="section" id="types">
-      <div class="wrap">
-        <div class="section-head"><h2>What this store accepts</h2><span class="muted" id="type-count"></span></div>
-        <div class="grid" id="types-grid"></div>
-      </div>
-    </section>
-  </main>
+        <section class="section" id="featured-section" hidden>
+          <div class="section-head"><h2>Recently updated</h2></div>
+          <div class="featured" id="featured"></div>
+        </section>
 
-  <footer class="footer muted" id="footer">Powered by Kofra</footer>
+        <section class="section" id="publish">
+          <div class="section-head"><h2>All apps</h2></div>
+          <div class="card">
+            <div class="toolbar" id="toolbar">
+              <label class="input-icon">
+                <span class="sr-only">Filter apps</span>
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/assets/icons.svg#i-search"></use></svg>
+                <input class="input" id="q" type="search" placeholder="Filter by name, publisher…" autocomplete="off">
+              </label>
+              <label><span class="sr-only">Type</span><select class="select" id="type"><option value="">All types</option></select></label>
+              <label><span class="sr-only">Sort</span>
+                <select class="select" id="sort">
+                  <option value="updated">Recently updated</option>
+                  <option value="installs">Most installed</option>
+                  <option value="name">Name</option>
+                </select>
+              </label>
+              <span class="meta num" id="count"></span>
+            </div>
+            <div class="table-wrap"><table id="table"></table></div>
+            <div id="empty" hidden></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
   <script type="module" src="/assets/store.js"></script>
 </body>
 </html>

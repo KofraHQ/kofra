@@ -25,7 +25,7 @@ describe("setup", () => {
     const { store } = res.json();
     expect(store.slug).toBe("acme-tools");
     expect(store.theme.colors.accent).toBe("#C2410C");
-    expect(store.theme.colors.primary).toBe("#172033");
+    expect(store.theme.colors.primary).toBe("#B45309");
 
     const admin = await repo.findUserByEmail("ADMIN@example.com");
     expect(admin?.isAdmin).toBe(true);
@@ -59,7 +59,7 @@ describe("store and theme", () => {
     const { app } = fresh();
     const before = await app.inject({ url: "/theme.css" });
     expect(before.headers["content-type"]).toContain("text/css");
-    expect(before.body).toContain("--kofra-color-accent: #D97706;");
+    expect(before.body).toContain("--kofra-color-primary: #B45309;");
     expect((await app.inject({ url: "/api/v1/store" })).statusCode).toBe(503);
 
     await app.inject({ method: "POST", url: "/api/v1/setup", headers: { "x-setup-token": TOKEN }, payload: body });
@@ -92,5 +92,38 @@ describe("web ui", () => {
     expect((await app.inject({ url: "/" })).body).toContain("/assets/store.js");
     expect((await app.inject({ url: "/assets/setup.js" })).headers["content-type"]).toContain("javascript");
     expect((await app.inject({ url: "/assets/..%2Fpackage.json" })).statusCode).toBe(404);
+  });
+});
+
+describe("catalogue", () => {
+  it("lists, filters and searches apps", async () => {
+    const { app, repo } = fresh();
+    const { demoCatalogue } = await import("../src/demo.js");
+    repo.seedCatalogue(demoCatalogue(Date.parse("2026-12-14T12:00:00Z")));
+    const all = (await app.inject({ url: "/api/v1/apps" })).json();
+    expect(all.total).toBe(9);
+    expect(all.items[0].slug).toBe("fleet-flasher");
+    expect((await app.inject({ url: "/api/v1/apps?type=python" })).json().items.map((i: { slug: string }) => i.slug)).toEqual(["canbus-tools"]);
+    expect((await app.inject({ url: "/api/v1/apps?q=modbus" })).json().total).toBe(1);
+  });
+
+  it("serves bundled fonts with a long cache", async () => {
+    const { app } = fresh();
+    const res = await app.inject({ url: "/assets/fonts/Geist-Variable.woff2" });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toBe("font/woff2");
+    expect(res.headers["cache-control"]).toContain("immutable");
+  });
+});
+
+describe("theme preview", () => {
+  it("renders scoped css and reports contrast problems", async () => {
+    const { app } = fresh();
+    const ok = (await app.inject({ method: "POST", url: "/api/v1/theme/preview", payload: { colors: { primary: "#1D4ED8" } } })).json();
+    expect(ok.css.startsWith(".preview-frame {")).toBe(true);
+    expect(ok.issues).toEqual([]);
+    const bad = (await app.inject({ method: "POST", url: "/api/v1/theme/preview", payload: { colors: { primary: "#FDE68A" } } })).json();
+    expect(bad.issues.map((i: { pair: string }) => i.pair)).toContain("primary on background (links, focus)");
+    expect((await app.inject({ method: "POST", url: "/api/v1/theme/preview", payload: { colors: { primary: "red" } } })).statusCode).toBe(422);
   });
 });

@@ -1,10 +1,4 @@
-const form = document.getElementById("form");
-const preview = document.getElementById("preview");
-const msg = document.getElementById("msg");
-const nextBtn = document.getElementById("next");
-const backBtn = document.getElementById("back");
-const sections = [...form.querySelectorAll("section[data-step]")];
-let step = 1;
+import { TABLE_HEAD, appRowHTML, crateMark, esc, icon, sidebarHTML, topbarHTML } from "/assets/ui.js";
 
 const status = await fetch("/api/v1/setup/status").then((r) => r.json());
 if (!status.setupRequired) {
@@ -12,128 +6,191 @@ if (!status.setupRequired) {
   await new Promise(() => {});
 }
 
-const params = new URLSearchParams(location.search);
-if (params.get("token")) {
-  form.token.value = params.get("token");
+const $ = (id) => document.getElementById(id);
+const form = $("form");
+const sections = [...form.querySelectorAll("section[data-step]")];
+let step = 1;
+
+$("kofra-mark").innerHTML = crateMark;
+$("host").textContent = location.host;
+
+/* ---------- setup token from the link printed at first start ---------- */
+const urlToken = new URLSearchParams(location.search).get("token");
+if (urlToken) {
+  form.token.value = urlToken;
   history.replaceState(null, "", "/setup");
+  $("token-field").hidden = true;
+  $("token-ok").hidden = false;
+  $("token-ok").innerHTML = `${icon("circle-check")}<span>Setup token detected from your link</span>`;
 }
 
-/* ---------- colour helpers (same maths as @kofra/theme) ---------- */
-const hex = (h) => /^#[0-9a-f]{6}$/i.test(h);
-const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const lum = (h) => {
-  const [r, g, b] = rgb(h).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-const mix = (a, b, w) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * w).toString(16).padStart(2, "0")).join("");
+/* ---------- step 1: name and short name ---------- */
+const slugify = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+let slugEdited = false;
+form.slug.addEventListener("input", () => { slugEdited = true; });
 
+/* ---------- step 2: brand colour ---------- */
 const PRESETS = [
-  { name: "Kofra", primary: "#172033", accent: "#D97706" },
-  { name: "Forest", primary: "#14532D", accent: "#B45309" },
-  { name: "Ocean", primary: "#0C4A6E", accent: "#0E7490" },
-  { name: "Plum", primary: "#4C1D95", accent: "#BE185D" },
-  { name: "Graphite", primary: "#27272A", accent: "#2563EB" },
+  ["Amber", "#B45309"], ["Rust", "#C2410C"], ["Crimson", "#BE123C"], ["Violet", "#6D28D9"],
+  ["Indigo", "#4338CA"], ["Blue", "#1D4ED8"], ["Teal", "#0F766E"], ["Green", "#15803D"], ["Graphite", "#3F3F46"],
 ];
-const presetBox = document.getElementById("presets");
-for (const p of PRESETS) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "preset";
-  b.title = p.name;
-  b.style.background = `linear-gradient(135deg, ${p.primary} 50%, ${p.accent} 50%)`;
-  b.onclick = () => { setColor("primary", p.primary); setColor("accent", p.accent); render(); };
-  presetBox.append(b);
-}
+$("swatches").innerHTML = PRESETS.map(([name, hex]) =>
+  `<button type="button" class="swatch" role="radio" aria-checked="false" aria-label="${name}" title="${name}" data-hex="${hex}" style="background:${hex}"></button>`).join("");
 
-function setColor(name, value) {
-  form[name].value = value;
-  form.querySelector(`[data-for="${name}"]`).value = value.toUpperCase();
+const isHex = (v) => /^#[0-9a-f]{6}$/i.test(v);
+function setPrimary(hex) {
+  hex = hex.toUpperCase();
+  form.primary.value = hex;
+  $("primary-picker").value = hex;
+  for (const s of $("swatches").children) s.setAttribute("aria-checked", String(s.dataset.hex === hex));
+  update();
 }
-setColor("primary", "#172033");
-setColor("accent", "#D97706");
+$("swatches").addEventListener("click", (e) => { const s = e.target.closest(".swatch"); if (s) setPrimary(s.dataset.hex); });
+$("primary-picker").addEventListener("input", (e) => setPrimary(e.target.value));
+form.primary.addEventListener("input", () => { if (isHex(form.primary.value)) setPrimary(form.primary.value); });
 
-for (const t of form.querySelectorAll("[data-for]")) {
-  t.addEventListener("input", () => { if (hex(t.value)) { form[t.dataset.for].value = t.value; render(); } });
-}
+const theme = () => ({
+  colors: { primary: isHex(form.primary.value) ? form.primary.value.toUpperCase() : "#B45309" },
+  mode: form.mode.value,
+  radius: Number(form.radius.value),
+});
 
-function slugify(s) {
-  return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-}
-let slugTouched = false;
-form.slug.addEventListener("input", () => (slugTouched = true));
+/* ---------- live preview, rendered by the server from the same theme code ---------- */
+const NOW = Date.now();
+const ago = (h) => new Date(NOW - h * 36e5).toISOString();
+const SAMPLE = [
+  { name: "Fleet Flasher", summary: "Flash firmware to many boards at once", type: "windows", version: "4.2.0", channel: "stable", publisher: "Production Eng.", updatedAt: ago(3), downloads: 1284, signed: true },
+  { name: "Modbus Lens", summary: "Decode Modbus frames while you debug", type: "vscode-extension", version: "0.9.4", channel: "stable", publisher: "Firmware Tools", updatedAt: ago(9), downloads: 642, signed: true },
+  { name: "Release Notes MCP", summary: "Search release notes from any assistant", type: "mcp-server", version: "0.3.0", channel: "beta", publisher: "Dev Experience", updatedAt: ago(20), downloads: 87, signed: false },
+  { name: "Gateway Firmware", summary: "Cellular gateway image with OTA deltas", type: "firmware", version: "3.1.7", channel: "stable", publisher: "IoT Platform", updatedAt: ago(30), downloads: 3410, signed: true },
+  { name: "canbus-tools", summary: "CAN and J1939 helpers for scripts", type: "python", version: "0.14.1", channel: "stable", publisher: "Firmware Tools", updatedAt: ago(75), downloads: 2210, signed: true },
+];
+const previewStyle = document.head.appendChild(document.createElement("style"));
 
-function theme() {
-  return {
-    colors: { primary: form.primary.value.toUpperCase(), accent: form.accent.value.toUpperCase() },
-    mode: form.mode.value,
-    radius: Number(form.radius.value),
-  };
-}
-
-function render() {
-  if (!slugTouched) form.slug.value = slugify(form.name.value);
+function renderPreviewMarkup() {
   const name = form.name.value.trim() || "Your store";
-  preview.querySelector('[data-bind="name"]').textContent = name;
-  preview.querySelector('[data-bind="title"]').textContent = `Welcome to ${name}`;
-  preview.querySelector('[data-bind="tagline"]').textContent = form.tagline.value.trim() || "Publish once, and everyone gets it.";
-
-  const t = theme();
-  const dark = t.mode === "dark" || (t.mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-  const vars = dark
-    ? { primary: mix(t.colors.primary, "#FFFFFF", 0.75), background: "#0A0E16", surface: "#1B212D", text: "#F5F7FA", muted: "#A7B0BE",
-        bar: mix(t.colors.primary, "#000000", 0.45), "on-primary": "#0A0E16" }
-    : { primary: t.colors.primary, background: "#FFFFFF", surface: "#F5F7FA", text: "#172033", muted: "#5B6472",
-        bar: t.colors.primary, "on-primary": "#FFFFFF" };
-  vars.accent = t.colors.accent;
-  for (const [k, v] of Object.entries(vars)) preview.style.setProperty(`--kofra-color-${k}`, v);
-  for (const [k, f] of [["sm", 0.5], ["md", 1], ["lg", 1.6]]) preview.style.setProperty(`--kofra-radius-${k}`, `${Math.round(t.radius * f)}px`);
-
-  const btn = ratio("#FFFFFF", t.colors.primary);
-  const acc = ratio(t.colors.accent, "#FFFFFF");
-  const ok = (r, need) => (r >= need ? `<b>${r.toFixed(1)}:1</b> ✓` : `<b style="color:#B42318">${r.toFixed(1)}:1</b> too low`);
-  document.getElementById("contrast").innerHTML = `Readability — buttons ${ok(btn, 4.5)} · accent ${ok(acc, 3)}`;
+  $("preview").innerHTML = `
+    <div class="shell">
+      <aside class="sidebar">${sidebarHTML({ storeName: name, counts: { updates: 4 } })}</aside>
+      <div class="main">
+        <header class="topbar">${topbarHTML("Discover")}</header>
+        <div class="page">
+          <div class="page-head"><div><h1>Discover</h1><p>${esc(form.tagline.value.trim() || "Every app published to this store, at its latest approved version.")}</p></div></div>
+          <div class="card"><table>${TABLE_HEAD}<tbody>${SAMPLE.map((a) => appRowHTML(a, NOW)).join("")}</tbody></table></div>
+        </div>
+      </div>
+    </div>`;
+  $("preview-caption").innerHTML = `${icon("monitor", "icon-sm")}<span>Preview of ${esc(name)}</span>`;
 }
-form.addEventListener("input", render);
-render();
 
+let pending = 0;
+async function renderPreviewTheme() {
+  const ticket = ++pending;
+  const res = await fetch("/api/v1/theme/preview", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(theme()),
+  });
+  if (!res.ok || ticket !== pending) return;
+  const { css, issues } = await res.json();
+  previewStyle.textContent = css;
+  const problem = issues.find((i) => i.pair.startsWith("button text") || i.pair.startsWith("primary on"));
+  $("contrast").className = `check-line ${problem ? "bad" : "ok"}`;
+  $("contrast").innerHTML = problem
+    ? `${icon("triangle-alert")}<span>Too light to read on white (${problem.ratio}:1). Pick a darker shade.</span>`
+    : `${icon("circle-check")}<span>Readable in light and dark mode</span>`;
+}
+
+let timer;
+function update() {
+  if (!slugEdited) form.slug.value = slugify(form.name.value);
+  $("slug-echo").textContent = form.slug.value || "acme-tools";
+  renderPreviewMarkup();
+  clearTimeout(timer);
+  timer = setTimeout(renderPreviewTheme, 60);
+}
+form.addEventListener("input", update);
+setPrimary("#B45309");
+
+/* ---------- steps ---------- */
 function show(n) {
   step = n;
   sections.forEach((s) => (s.hidden = Number(s.dataset.step) !== n));
-  document.querySelectorAll(".steps span").forEach((s, i) => s.classList.toggle("on", i < n));
-  backBtn.hidden = n === 1;
-  nextBtn.textContent = n === 3 ? "Create store" : "Continue";
-  msg.innerHTML = "";
-  sections[n - 1].querySelector("input")?.focus();
+  [...$("stepper").children].forEach((li, i) => {
+    const state = i + 1 < n ? "done" : i + 1 === n ? "current" : "";
+    li.dataset.state = state;
+    li.querySelector(".dot").innerHTML = state === "done" ? icon("check") : String(i + 1);
+  });
+  $("back").hidden = n === 1;
+  $("next").textContent = n === 3 ? "Create store" : "Continue";
+  $("msg").innerHTML = "";
+  sections[n - 1].querySelector("input:not([type=radio]):not([type=color])")?.focus();
 }
-backBtn.onclick = () => show(step - 1);
+$("back").addEventListener("click", () => show(step - 1));
 
-function error(text) {
-  msg.innerHTML = `<div class="notice err"></div>`;
-  msg.firstChild.textContent = text;
+function messageFor(input) {
+  const v = input.validity;
+  if (v.valueMissing) return "This is required.";
+  if (v.typeMismatch) return "Enter a valid email address.";
+  if (v.tooShort) return `Use at least ${input.minLength} characters (${input.value.length} so far).`;
+  if (v.patternMismatch) return "Use lowercase letters, numbers and dashes.";
+  return input.validationMessage;
+}
+function showFieldError(input) {
+  input.setAttribute("aria-invalid", "true");
+  const el = document.createElement("p");
+  el.className = "field-error";
+  el.id = `${input.id}-error`;
+  el.innerHTML = `${icon("triangle-alert")}<span></span>`;
+  el.querySelector("span").textContent = messageFor(input);
+  input.setAttribute("aria-describedby", el.id);
+  input.closest(".field").append(el);
+  input.closest(".field").querySelector(".help")?.setAttribute("hidden", "");
+}
+function clearErrors() {
+  $("msg").innerHTML = "";
+  form.querySelectorAll(".field-error").forEach((e) => e.remove());
+  form.querySelectorAll(".field .help[hidden]").forEach((e) => e.removeAttribute("hidden"));
+  form.querySelectorAll("[aria-invalid]").forEach((i) => { i.removeAttribute("aria-invalid"); i.removeAttribute("aria-describedby"); });
+}
+form.addEventListener("input", (e) => {
+  if (e.target.getAttribute?.("aria-invalid") && e.target.checkValidity()) {
+    e.target.removeAttribute("aria-invalid");
+    e.target.closest(".field")?.querySelector(".field-error")?.remove();
+    e.target.closest(".field")?.querySelector(".help")?.removeAttribute("hidden");
+  }
+});
+
+function fail(text) {
+  $("msg").innerHTML = `<div class="alert alert-danger">${icon("triangle-alert")}<span></span></div>`;
+  $("msg").querySelector("span").textContent = text;
 }
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const inputs = [...sections[step - 1].querySelectorAll("input[required], input[pattern], input[minlength]")];
-  const bad = inputs.find((i) => !i.checkValidity());
-  if (bad) { bad.focus(); return error(bad.validationMessage); }
+  clearErrors();
+  const invalid = [...sections[step - 1].querySelectorAll("input")].filter((i) => !i.checkValidity());
+  if (invalid.length) {
+    invalid.forEach(showFieldError);
+    invalid[0].focus();
+    return;
+  }
   if (step < 3) return show(step + 1);
 
-  nextBtn.disabled = true;
-  nextBtn.textContent = "Creating…";
+  const btn = $("next");
+  btn.disabled = true;
+  btn.textContent = "Creating store…";
   const res = await fetch("/api/v1/setup", {
     method: "POST",
     headers: { "content-type": "application/json", "x-setup-token": form.token.value.trim() },
     body: JSON.stringify({
-      admin: { email: form.email.value, password: form.password.value },
+      admin: { email: form.email.value.trim(), password: form.password.value, name: form.adminName.value.trim() || undefined },
       store: { name: form.name.value.trim(), slug: form.slug.value || undefined, tagline: form.tagline.value.trim() || undefined },
       theme: theme(),
     }),
   });
   if (res.ok) return location.replace("/");
   const p = await res.json().catch(() => ({}));
-  nextBtn.disabled = false;
-  nextBtn.textContent = "Create store";
-  error(p.title ?? "Something went wrong");
+  btn.disabled = false;
+  btn.textContent = "Create store";
+  if (res.status === 401) { $("token-field").hidden = false; $("token-ok").hidden = true; }
+  fail(p.title ?? "Something went wrong. Check the server log.");
 });

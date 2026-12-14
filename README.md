@@ -54,18 +54,25 @@ npm test            # run all tests
 npm run dev:api     # start the API on http://localhost:8080
 ```
 
-On first start the API prints a one-time **setup token** to its log. Use it to complete
-first-run setup:
+On first start the server prints a link with a one-time **setup token**. Open it to run the
+setup wizard: name the store, pick its brand colour (with a live preview) and create the admin
+account.
+
+To explore with sample apps in the catalogue:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/setup \
-  -H "content-type: application/json" \
-  -H "x-setup-token: <token from the log>" \
-  -d '{"admin":{"email":"admin@example.com","password":"a-long-passphrase"},
-       "store":{"name":"Acme Apps","domain":"apps.example.com"}}'
+KOFRA_DEMO=1 npm run dev:api
 ```
 
-Then open `http://localhost:8080/theme.css` to see the store's theme as CSS variables.
+The UI is plain HTML, CSS and ES modules in `apps/web/public`, served by the API. Design rules:
+
+- Colours, fonts and radii come from the store theme as `--kofra-*` CSS variables
+  (`/theme.css`); components never hard-code brand colours.
+- One typeface (Geist, bundled), a 4px spacing grid and a fixed type scale.
+- Hairline borders rather than shadows; the brand colour marks primary actions, focus and the
+  current location only.
+- Every theme is checked against WCAG 2.2 AA, and the dark palette is derived to pass.
+- Nothing is loaded from outside the store: fonts and icons (Lucide) ship with Kofra.
 
 ## Status
 

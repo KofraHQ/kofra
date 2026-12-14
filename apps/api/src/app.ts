@@ -30,6 +30,7 @@ const MIME: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
 };
 
 export interface KofraApi {
@@ -130,6 +131,22 @@ export function buildApp(opts: AppOptions): KofraApi {
     return publicSettings;
   });
 
+  app.get<{ Querystring: { type?: string; q?: string } }>("/api/v1/apps", async (req) => {
+    const type = typeof req.query.type === "string" ? req.query.type.slice(0, 40) : undefined;
+    const q = typeof req.query.q === "string" ? req.query.q.slice(0, 100) : undefined;
+    const items = await repo.listCatalogue({ type, q });
+    return { items, total: items.length };
+  });
+
+  // Renders a theme without saving it, for live previews in setup and settings.
+  const PreviewBody = SetupRequest.shape.theme.unwrap();
+  app.post("/api/v1/theme/preview", async (req, reply) => {
+    const parsed = PreviewBody.safeParse(req.body ?? {});
+    if (!parsed.success) return reply.code(422).type(PROBLEM).send(problem(422, "Invalid theme", parsed.error.issues));
+    const theme = mergeTheme(parsed.data);
+    return { css: toCss(theme, ".preview-frame"), issues: checkContrast(theme.colors) };
+  });
+
   app.get("/theme.css", async (_req, reply) => {
     const store = await repo.getStore();
     return reply
@@ -153,6 +170,11 @@ export function buildApp(opts: AppOptions): KofraApi {
   app.get<{ Params: { file: string } }>("/assets/:file", (req, reply) =>
     /^[\w.-]+\.(css|js|svg)$/.test(req.params.file) ? sendFile(reply, req.params.file) : reply.code(404).send(),
   );
+  app.get<{ Params: { file: string } }>("/assets/fonts/:file", async (req, reply) => {
+    if (!/^[\w.-]+\.woff2$/.test(req.params.file)) return reply.code(404).send();
+    reply.header("cache-control", "public, max-age=31536000, immutable");
+    return sendFile(reply, `fonts/${req.params.file}`);
+  });
 
   return { app, setupToken };
 }
