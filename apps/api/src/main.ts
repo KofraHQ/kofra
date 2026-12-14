@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { migrate, openDb } from "./db.js";
+import { cleanImportWork, importBuiltIn } from "./import-builtin.js";
 import { seedDemo } from "./demo.js";
 import { hashPassword, newToken } from "./passwords.js";
 import { applyUpdate } from "./updater.js";
@@ -37,6 +38,10 @@ async function main() {
   const config = loadConfig();
   const db = await openDb({ url: config.databaseUrl, dataDir: config.databaseUrl ? undefined : `${config.dataDir}/db` });
   const applied = await migrate(db, config.migrationsDir);
+  if (config.databaseUrl) {
+    await cleanImportWork(config.dataDir);
+    await importBuiltIn({ config, target: db, migrationsDir: config.migrationsDir });
+  }
 
   if (command === "migrate") {
     console.log(applied.length ? `Applied: ${applied.join(", ")}` : "Database is up to date.");

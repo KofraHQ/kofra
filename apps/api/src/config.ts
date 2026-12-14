@@ -45,6 +45,8 @@ export interface Config {
   updateCheck: boolean;
   /** GitHub repository releases are read from, owner/name. */
   updateRepo: string;
+  /** With an external PostgreSQL and an old built-in database folder, copy the data across once. */
+  importBuiltIn: boolean;
 }
 
 /**
@@ -101,6 +103,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     desktopUrl: get("KOFRA_DESKTOP_URL") ?? "https://github.com/vineetjk/kofra/releases/latest",
     installMethod: ["deb", "msi", "docker"].includes(get("KOFRA_INSTALL_METHOD") ?? "") ? (get("KOFRA_INSTALL_METHOD") as "deb" | "msi" | "docker") : "manual",
     updateCheck: bool("KOFRA_UPDATE_CHECK", true),
+    importBuiltIn: bool("KOFRA_IMPORT_BUILTIN", true),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test(get("KOFRA_UPDATE_REPO") ?? "") ? get("KOFRA_UPDATE_REPO")! : "vineetjk/kofra",
     ldap: ldapUrl
       ? {

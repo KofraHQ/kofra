@@ -59,6 +59,7 @@ override the file. Restart Kofra after a change.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `KOFRA_IMPORT_BUILTIN` | `true` | With `DATABASE_URL` set and a built-in database folder present, copy its data into the empty PostgreSQL database once. `false` skips it. See [External PostgreSQL](/configure/database#moving-from-the-built-in-database) |
 | `KOFRA_UPDATE_CHECK` | `true` | Look for newer Kofra releases on GitHub and show admins the update strip. `false` turns it off |
 | `KOFRA_UPDATE_REPO` | `vineetjk/kofra` | GitHub repository (`owner/name`) releases are read from |
 | `KOFRA_DESKTOP_URL` | `https://github.com/vineetjk/kofra/releases/latest` | Where the store's **Kofra Desktop** page sends people to download the app. Point it at an internal mirror if people can't reach GitHub |
