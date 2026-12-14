@@ -33,7 +33,7 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/settings", "/account", "/desktop"];
+export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/settings", "/account", "/desktop", "/installed"];
 
 export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object }): KofraApi {
   const { db, config } = opts;

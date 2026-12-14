@@ -183,7 +183,7 @@ export function sidebarHTML({ storeName, path = "/", user, counts = {} }) {
       <span class="store-logo">${crateMark}</span>
       <span style="min-width:0"><span class="name">${esc(storeName)}</span><span class="sub">App store</span></span>
     </a>
-    <nav class="nav-group nav" aria-label="Browse">${link("/", "Discover", "compass")}${link("/browse", "All apps", "layout-grid")}</nav>
+    <nav class="nav-group nav" aria-label="Browse">${link("/", "Discover", "compass")}${link("/browse", "All apps", "layout-grid")}${desktop ? link("/installed", "Installed", "package", counts.updates) : ""}</nav>
     ${publishing}
     ${admin}
     <div class="sidebar-foot">

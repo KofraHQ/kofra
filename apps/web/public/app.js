@@ -9,6 +9,7 @@ const ROUTES = [
   [/^\/$/, "home", "member"],
   [/^\/browse$/, "browse", "member"],
   [/^\/desktop$/, "desktop", "member"],
+  [/^\/installed$/, "installed", "member"],
   [/^\/insights\/([a-z0-9-]+)$/, "insights", "publisher"],
   [/^\/apps\/([a-z0-9-]+)$/, "app", "member"],
   [/^\/my-apps$/, "my-apps", "publisher"],

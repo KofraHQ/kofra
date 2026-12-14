@@ -4,13 +4,14 @@ export async function render(view, ctx) {
   ctx.setTitle("Kofra Desktop");
   ctx.setCrumbs([["Kofra Desktop"]]);
   const url = ctx.store.desktopUrl;
+  const info = desktop ? await desktop.info() : null;
   view.innerHTML = `
     <div class="desktop-hero">
       <div class="desktop-hero-mark">${crateMark}</div>
       <div>
         <h1>Kofra Desktop</h1>
         <p>The ${esc(ctx.store.name)} store as an app on your computer. Install apps in one click, keep them up to date, and see what's installed — without hunting for the right file.</p>
-        ${desktop ? `<p class="alert alert-success" style="display:inline-flex">${icon("circle-check")}<span>You're using Kofra Desktop ${esc(desktop.version ?? "")}.</span></p>` : `
+        ${desktop ? `<p class="alert alert-success" style="display:inline-flex">${icon("circle-check")}<span>You're using Kofra Desktop ${esc(info?.version ?? "")}.</span></p>` : `
         <div class="desktop-downloads">
           <a class="btn btn-primary btn-lg" href="${esc(url)}" target="_blank" rel="noopener">${icon("monitor")}<span>Windows</span></a>
           <a class="btn btn-secondary btn-lg" href="${esc(url)}" target="_blank" rel="noopener">${icon("terminal")}<span>Linux (.deb, AppImage)</span></a>

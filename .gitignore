@@ -8,3 +8,4 @@ coverage/
 .DS_Store
 data/
 .kofra-data/
+apps/desktop/dist/
