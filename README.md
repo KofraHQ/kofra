@@ -20,7 +20,7 @@ for their device from one trusted place inside your network.
 
 <br>
 
-<img src="docs/images/app-page.png" alt="An app page in Kofra: download button for the visitor's device, ratings, installs, screenshots" width="900">
+<img src="docs/images/discover.png" alt="Kofra's Discover page: a featured app banner, app types and shelves of new and popular apps" width="900">
 
 </div>
 
@@ -42,8 +42,11 @@ Kofra gives you an app store of your own:
   on Android.
 - **Publish once.** A tag in Git builds your installers and puts them in the store. People see
   the new version straight away, or after an admin approves it.
+- **See how your apps are doing.** Add a small SDK and get live usage, crash-free sessions and
+  crash reports grouped by cause, in the store itself.
 - **Your data stays in-house.** Runs on your own server, with a built-in database. Nothing is
-  loaded from the internet, not even fonts.
+  loaded from the internet, not even fonts. The AI assistant is optional and uses the model
+  endpoint you choose, including one you host yourself.
 
 ## Features
 
@@ -52,9 +55,12 @@ Kofra gives you an app store of your own:
 <td width="50%" valign="top">
 
 **For everyone**
-- Discover page sorted for your device, with search and filters
+- Discover page with featured banners and shelves of new, popular, top-rated and
+  made-for-your-device apps
 - App pages with icon, screenshot gallery, description and what's new
 - One-click download for your OS and CPU, plus every other build
+- **Kofra Desktop** for Windows, Linux and macOS: install and update apps in one click,
+  with checksums verified before anything runs
 - Star ratings, reviews and likes
 - Light and dark mode; works on phones
 
@@ -66,6 +72,9 @@ Kofra gives you an app store of your own:
   APK, VSIX, Python wheels, firmware images, MCP servers, plain files
 - Drag-and-drop releases with automatic platform detection
 - Publish from GitHub Actions or any CI with an API token
+- **Insights:** live usage, versions, platforms, custom events and crash reports from
+  JavaScript and Python SDKs (or plain HTTP)
+- **AI help** (optional): draft descriptions and release notes, write screenshot alt text
 - Install statistics per app
 
 </td>
@@ -78,6 +87,8 @@ Kofra gives you an app store of your own:
 - Review queue: approve, or send back with a reason
 - Roles: member, publisher, admin
 - Store-wide statistics: installs per day, per platform, top apps
+- Feature apps in the Discover banner
+- **AI store insights** (optional): what's growing, what's crashing, what needs attention
 
 </td>
 <td width="50%" valign="top">
@@ -85,7 +96,8 @@ Kofra gives you an app store of your own:
 **For whoever runs it**
 - One `.deb`, one `.msi` or one container
 - Built-in database, or your own PostgreSQL
-- Your name, brand colour and style, set in a 3-step wizard
+- Your name, brand colour and style, set in a short setup wizard, with any
+  OpenAI-compatible endpoint (OpenAI, Azure, Ollama, vLLM) as an optional last step
 - Upgrades are installing the newer package; migrations run themselves
 - Published versions can't be changed; the `.deb` backs up the database before each upgrade
 
@@ -95,13 +107,15 @@ Kofra gives you an app store of your own:
 
 ## Screenshots
 
-| Discover, sorted for this device | Publishing a release |
+| An app page, offering the Windows installer | Insights: live usage and crashes |
 | :---: | :---: |
-| <img src="docs/images/discover.png" alt="Discover page showing apps available for Windows x64 first" width="440"> | <img src="docs/images/publish-release.png" alt="Release upload with detected platforms for each file" width="440"> |
-| **Review queue** | **Admin overview** |
-| <img src="docs/images/review-queue.png" alt="Review queue with approve and send back" width="440"> | <img src="docs/images/admin-overview.png" alt="Installs per day, by platform and top apps" width="440"> |
-| **Dark mode, as a Linux visitor sees it** | **On a phone** |
-| <img src="docs/images/app-page-dark.png" alt="App page in dark mode offering the .deb to a Linux visitor" width="440"> | <img src="docs/images/mobile.png" alt="App page on an Android phone" width="200"> |
+| <img src="docs/images/app-page.png" alt="App page with the download for Windows, ratings, installs and screenshots" width="440"> | <img src="docs/images/insights.png" alt="Insights for an app: active devices, sessions, crash-free rate and activity over 24 hours" width="440"> |
+| **Publishing a release** | **Admin overview with AI insights** |
+| <img src="docs/images/publish-release.png" alt="Release upload with the detected platform and CPU for each file" width="440"> | <img src="docs/images/admin-overview.png" alt="Store insights written by the AI assistant above install statistics" width="440"> |
+| **Dark mode, as a Linux visitor sees it** | **Kofra Desktop: installed apps and updates** |
+| <img src="docs/images/app-page-dark.png" alt="App page in dark mode offering the .deb to a Linux visitor" width="440"> | <img src="docs/images/desktop.png" alt="Kofra Desktop listing an installed app with an update available" width="440"> |
+
+<p align="center"><img src="docs/images/mobile.png" alt="An app page on an Android phone" width="260"><br><sub>On a phone</sub></p>
 
 ## Install
 
@@ -202,6 +216,7 @@ flowchart LR
 | [API](docs/api.md) | Every endpoint, authentication, errors |
 | [Roadmap](docs/roadmap.md) | What works today and what's next |
 | [Architecture](docs/architecture.md) | Where the design is heading |
+| [UI rules](docs/design.md) | Type, colour, spacing and component rules, with the reason for each |
 
 ## Development
 
@@ -218,7 +233,8 @@ npm run build       # self-contained server in dist/kofra
 | Path | Contents |
 | --- | --- |
 | `apps/api` | Server: REST API, sign-in, storage, CLI |
-| `apps/web/public` | Web UI: HTML, CSS and ES modules, no build step |
+| `apps/web/public` | Web UI: HTML, CSS and ES modules, no build step; telemetry SDKs in `sdk/` |
+| `apps/desktop` | Kofra Desktop (Electron): installs and updates apps from the store |
 | `packages/schema` | Shared data rules and the `kofra.yaml` format |
 | `packages/theme` | Theme tokens, contrast checks, dark palette |
 | `db/migrations` | SQL migrations, applied on start |
@@ -235,9 +251,9 @@ npm run build       # self-contained server in dist/kofra
 
 Issues and pull requests are welcome. For anything larger than a fix, please open an issue
 first so we can agree on the approach. Run `npm test` and `npm run typecheck` before sending a
-pull request, and keep UI changes within the design rules: colours, fonts and radii come from
-the store theme (`--kofra-*` CSS variables), one typeface, a 4 px spacing grid, and the brand
-colour only for primary actions, focus and the current location.
+pull request, and keep UI changes within the [UI rules](docs/design.md): colours, fonts and
+radii come from the store theme (`--kofra-*` CSS variables), and every weight and colour has a
+stated reason.
 
 ## License
 
