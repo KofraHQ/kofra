@@ -80,8 +80,12 @@ const RANK: Record<Role, number> = { member: 0, publisher: 1, admin: 2 };
 export function requireUser(req: FastifyRequest, role: Role = "member"): CurrentUser {
   if (!req.user) throw new HttpError(401, "Sign in required");
   if (RANK[req.user.role] < RANK[role]) throw new HttpError(403, "You don't have permission to do that");
+  // Tokens are for publishing from scripts and CI. Admin actions need a signed-in person, so a
+  // leaked token from an admin can't change settings, people or reviews.
+  if (role === "admin" && req.user.via === "token") throw new HttpError(403, "API tokens can't be used for admin actions. Sign in instead.");
   return req.user;
 }
+
 
 export function requireScope(user: CurrentUser, scope: string) {
   if (user.via === "token" && !user.scopes?.includes(scope)) throw new HttpError(403, `This token lacks the "${scope}" scope`);

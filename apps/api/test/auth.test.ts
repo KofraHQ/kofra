@@ -86,4 +86,17 @@ describe("API tokens", () => {
     await pub.del(`/api/v1/tokens/${created.id}`);
     expect((await anon.get("/api/v1/me", { authorization: `Bearer ${created.token}` })).statusCode).toBe(401);
   });
+
+  it("never lets a token act as an admin, even an admin's token", async () => {
+    const { app } = await freshApp();
+    const admin = await setupStore(app);
+    const { token } = (await admin.post("/api/v1/tokens", { name: "CI" })).json();
+    const ci = new Agent(app);
+    const auth = { authorization: `Bearer ${token}`, origin: "" };
+    expect((await ci.req("PATCH", "/api/v1/store", { name: "Hijacked" }, auth)).statusCode).toBe(403);
+    expect((await ci.req("GET", "/api/v1/users", undefined, auth)).statusCode).toBe(403);
+    expect((await ci.req("POST", "/api/v1/tokens", { name: "more" }, auth)).statusCode).toBe(403);
+    // Publishing still works.
+    expect((await ci.req("POST", "/api/v1/apps", { slug: "ci-tool", name: "CI Tool", type: "windows", summary: "Built in CI" }, auth)).statusCode).toBe(201);
+  });
 });

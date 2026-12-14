@@ -3,7 +3,7 @@
 > **Status.** This is the target design. Today Kofra runs as one process: uploads go to the
 > API (multipart) and are stored on local disk, checks are limited to platform detection and
 > admin review, and there is no separate worker, adapter sandbox or MCP server yet. See
-> [roadmap.md](roadmap.md) for what is built.
+> [the roadmap](/roadmap) for what is built.
 
 Kofra puts three front doors (web, CI, MCP) on one public API. A single processing worker
 runs every upload through the same checks before it reaches the published bucket.

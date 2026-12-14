@@ -16,7 +16,7 @@ for their device from one trusted place inside your network.
 ![Self-hosted](https://img.shields.io/badge/self--hosted-yes-172033)
 ![Platforms](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20Windows%20%C2%B7%20Docker-D97706)
 
-[**Install**](#install) · [**Publish an app**](#publish-an-app) · [**Docs**](#documentation) · [**Roadmap**](docs/roadmap.md)
+[**Documentation**](https://vineetjk.github.io/kofra/) · [**Install**](#install) · [**Publish an app**](#publish-an-app) · [**Roadmap**](https://vineetjk.github.io/kofra/roadmap)
 
 <br>
 
@@ -146,7 +146,7 @@ Installers are on the [Releases](https://github.com/vineetjk/kofra/releases) pag
 setup link, name your store, pick a brand colour, create the admin account, and you're done.
 
 LDAP / Active Directory, HTTPS behind a proxy, external PostgreSQL, upgrades and backups are
-covered in the **[installation guide](docs/install.md)**.
+covered in the **[documentation](https://vineetjk.github.io/kofra/install/)**.
 
 <details>
 <summary><b>Try it with sample apps</b></summary>
@@ -184,7 +184,7 @@ per platform. Kofra shows which platform it detected for each file.
 
 [`docs/examples/publish-msi-and-deb.yml`](docs/examples/publish-msi-and-deb.yml) is a complete
 workflow that builds an MSI and a `.deb` on every tag and publishes both. GitLab CI, Jenkins
-and plain scripts are covered in the **[publishing guide](docs/publishing.md)**.
+and plain scripts are covered in the **[publishing guide](https://vineetjk.github.io/kofra/publish/ci)**.
 
 ## How it works
 
@@ -201,7 +201,7 @@ flowchart LR
   L[LDAP / Active Directory] -. sign-in and roles .-> K
 ```
 
-- One server process with a web UI and a [documented REST API](docs/api.md).
+- One server process with a web UI and a [documented REST API](https://vineetjk.github.io/kofra/reference/api).
 - A built-in PostgreSQL (embedded) keeps apps, releases, reviews and statistics. Uploaded files
   are stored on disk, addressed by their SHA-256.
 - Visitors' platforms come from browser client hints and the user agent. Files' platforms come
@@ -209,14 +209,21 @@ flowchart LR
 
 ## Documentation
 
-| Guide | What's in it |
+The full documentation is at **[vineetjk.github.io/kofra](https://vineetjk.github.io/kofra/)**:
+
+| Section | What's in it |
 | --- | --- |
-| [Installation](docs/install.md) | `.deb`, `.msi`, Docker, configuration, LDAP / AD, HTTPS, upgrades, backups, troubleshooting |
-| [Publishing](docs/publishing.md) | Browser, GitHub Actions, other CI, platform detection, tokens |
-| [API](docs/api.md) | Every endpoint, authentication, errors |
-| [Roadmap](docs/roadmap.md) | What works today and what's next |
-| [Architecture](docs/architecture.md) | Where the design is heading |
-| [UI rules](docs/design.md) | Type, colour, spacing and component rules, with the reason for each |
+| [Getting started](https://vineetjk.github.io/kofra/guide/introduction) | What Kofra is, a two-minute quick start, and the concepts |
+| [Install](https://vineetjk.github.io/kofra/install/) | `.deb`, `.msi`, Docker, from source, first-run setup |
+| [Configure](https://vineetjk.github.io/kofra/configure/settings) | Settings reference, LDAP / Active Directory, HTTPS, PostgreSQL, the AI assistant |
+| [Operate](https://vineetjk.github.io/kofra/operate/upgrades) | Upgrades, backups, command line, troubleshooting |
+| [Publishing](https://vineetjk.github.io/kofra/publish/) | Browser, GitHub Actions and other CI, platform detection, tokens |
+| [Telemetry](https://vineetjk.github.io/kofra/telemetry/) | JavaScript and Python SDKs, the HTTP API, examples for .NET, C++, Go and firmware, the Insights console |
+| [Kofra Desktop](https://vineetjk.github.io/kofra/use/desktop) | Installing apps in one click, updates, deployment |
+| [Administration](https://vineetjk.github.io/kofra/admin/people) | People and roles, the review queue, featuring apps, settings, AI insights |
+| [REST API](https://vineetjk.github.io/kofra/reference/api) | Every endpoint, authentication, errors |
+
+The site is built from [`docs/`](docs) with VitePress: `npm run docs:dev` previews it locally.
 
 ## Development
 
@@ -251,7 +258,7 @@ npm run build       # self-contained server in dist/kofra
 
 Issues and pull requests are welcome. For anything larger than a fix, please open an issue
 first so we can agree on the approach. Run `npm test` and `npm run typecheck` before sending a
-pull request, and keep UI changes within the [UI rules](docs/design.md): colours, fonts and
+pull request, and keep UI changes within the [UI rules](https://vineetjk.github.io/kofra/contributing/ui-rules): colours, fonts and
 radii come from the store theme (`--kofra-*` CSS variables), and every weight and colour has a
 stated reason.
 

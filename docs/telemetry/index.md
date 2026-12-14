@@ -1,0 +1,100 @@
+# Telemetry and crash reports
+
+Apps you publish can report how they're used and when they fail, straight to your Kofra store.
+App owners and admins watch it on the app's **Insights** page: active devices, sessions,
+crash-free rate, versions in use, platforms, your own events, a live feed, and crashes grouped
+into issues.
+
+![The Insights page](../images/insights.png){.shot}
+
+It's built in: no third-party service, and the data stays on your server.
+
+## How it works
+
+```
+your app ── SDK ──► POST /ingest/v1/events  (x-kofra-key: kti_…) ──► Kofra ──► Insights
+```
+
+1. On the app's **Insights** page, choose **Create an ingest key**. Each app has its own key,
+   `kti_…`.
+2. Add an SDK to your app, or send JSON over HTTP, with the store address and the key.
+3. Ship the app. Events appear on **Insights** within seconds.
+
+The ingest key can **only send** data for that one app. It can't read anything or touch the
+store, so it's safe to ship inside the app. If it's abused, **Replace key** on the Insights page
+stops the old one at once (versions using it stop reporting).
+
+## SDKs
+
+| Platform | How |
+| --- | --- |
+| Browsers, Node.js, Electron | [JavaScript SDK](./javascript): one file, no dependencies |
+| Python 3.8+ | [Python SDK](./python): one file, standard library only |
+| Anything else: .NET, C/C++, Go, Java, PowerShell, firmware gateways | [HTTP API](./http): one JSON POST |
+
+Both SDKs come with your store: `https://<your store>/assets/sdk/kofra-telemetry.js` and
+`https://<your store>/assets/sdk/kofra_telemetry.py`. Copy them into your project.
+
+## What gets sent
+
+Every event has a **type**:
+
+| Type | Sent | Example |
+| --- | --- | --- |
+| `session` | Once when the app starts (the SDKs do this in `init`) | |
+| `event` | When you call `track` | `track("report.exported", { rows: 1200 })` |
+| `error` | A handled error you report | `captureException(err)` |
+| `crash` | An unhandled error that ends the app (the SDKs catch these) | |
+
+…and context added by the SDKs: app **version**, **os**, **arch**, a random **device ID**, a
+random **session ID**, and a timestamp. See the [event format](/reference/events).
+
+## What the numbers mean
+
+| Number | Definition |
+| --- | --- |
+| **Active now** | Devices that sent anything in the last 5 minutes |
+| **Users** | Distinct device IDs in the period |
+| **Sessions** | `session` events in the period |
+| **Crash-free sessions** | Share of sessions with no `crash`: 1 − (sessions with a crash ÷ sessions) |
+| **Errors** | `error` events (handled errors) in the period |
+
+Periods are the last 24 hours, 7 days or 30 days.
+
+## Issues
+
+Errors and crashes are grouped into **issues** so one bug shows once, however many times it
+happens. Two reports are the same issue when they share:
+
+- the type (`error` or `crash`) and the error name, e.g. `TypeError`;
+- the message, with numbers, hex values and UUIDs ignored (so *Port 5 not responding* and
+  *Port 7 not responding* group together);
+- the first frame of the stack trace (file and function, without line numbers).
+
+An issue becomes a crash if any of its reports is a crash. See
+[The Insights console](./console) for working with issues.
+
+## Privacy
+
+- The device ID is a **random UUID** made on first run. It isn't derived from the hardware, the
+  user or the network.
+- The SDKs send nothing until you call `init`, and nothing about the person using the app.
+  Don't put names, emails or other personal data in event names, messages or properties.
+- Error messages and stack traces can contain file paths, which may include user names. Strip
+  them in your app before reporting if that matters to you.
+- The data stays in your Kofra database. It's visible only to the app's owner and admins.
+- Telemetry is kept until the app is deleted; automatic retention is on the
+  [roadmap](/roadmap).
+
+Tell the people using your app that it reports usage and crashes, as your organisation's policy
+requires. A common pattern is a setting that skips `init` when telemetry is turned off.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Events per request | 100 |
+| Request body | 512 KB |
+| Events per app per minute | 1,200 (then `429`) |
+| Timestamps accepted | Up to 24 hours in the past and 1 minute in the future; others are set to the arrival time |
+| Field sizes | name 200, message 4,000, stack 16,000 characters. See [event format](/reference/events) |

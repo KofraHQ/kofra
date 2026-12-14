@@ -22,7 +22,7 @@ export async function render(view, ctx) {
         <p class="help" style="margin-top:var(--s-4)">${ROLE_TEXT[u.role]} ${u.authSource === "ldap" ? "You sign in with your company directory account." : ""}</p>
       </section>
       ${canTokens ? `<section class="card panel" style="margin-top:var(--s-6)">
-        <div class="panel-head"><h2>API tokens</h2><p>Let CI pipelines, scripts and MCP clients publish as you. Treat tokens like passwords.</p></div>
+        <div class="panel-head"><h2>API tokens</h2><p>Let CI pipelines and scripts publish as you. Treat tokens like passwords.</p></div>
         <form class="token-form" id="token-form">
           <input class="input" name="name" required maxlength="80" placeholder="What it's for, e.g. GitHub Actions" aria-label="Token name">
           <select class="select" name="days" aria-label="Expires"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select>

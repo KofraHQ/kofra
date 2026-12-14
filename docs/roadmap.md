@@ -20,20 +20,31 @@
 - [x] Local accounts, LDAP / Active Directory with group → role mapping, roles (member, publisher, admin)
 - [x] Session cookies with cross-site protection, sign-in throttling, password reset from the command line
 
+**Telemetry and AI**
+- [x] Per-app telemetry: sessions, events, errors and crashes; JavaScript and Python SDKs; HTTP ingest
+- [x] Insights console: crash-free sessions, versions, platforms, top events, live feed, issues grouped by cause
+- [x] Optional AI assistant on any OpenAI-compatible endpoint: listings, release notes, screenshot alt text, store insights
+
+**Clients**
+- [x] Kofra Desktop for Windows, Linux and macOS: one-click installs with checksum checks, update checks, tray
+- [x] Featured apps in a Discover banner carousel; shelves of new, popular and top-rated apps
+
 **Running Kofra**
 - [x] Built-in database (embedded PostgreSQL) or an external PostgreSQL server
 - [x] Automatic migrations; `.deb` with systemd and pre-upgrade backup; `.msi` with a Windows service;
       Docker image and Compose
-- [x] Release workflow building `.deb` (x64, ARM64), `.msi` and the image on every version tag
+- [x] Release workflow building `.deb` (x64, ARM64), `.msi`, Kofra Desktop and the image on every version tag
 
 ## Next
 
 | Area | Items |
 | --- | --- |
 | Trust | Virus scanning (ClamAV), signature checks for MSI/APK/VSIX, SBOM, two-factor sign-in |
-| Publishing | AI-drafted listings (OpenAI-compatible, self-hosted models), MCP server for publishing from a laptop, `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
+| Publishing | MCP server for publishing from a laptop, `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
 | Sign-in | OIDC / SAML single sign-on (Entra ID, Google, Okta) |
 | Store | Categories page, update notifications, collections, per-app access (private apps for one team) |
 | Native installs | winget source, PyPI index, Open VSX for VS Code, APT/RPM repositories, F-Droid |
 | Scale | S3-compatible file storage, multi-store mode, search with typo tolerance |
-| Clients | Desktop companion that keeps installed apps up to date |
+| Clients | Signed Kofra Desktop builds, silent updates for MSI apps, uninstall from Kofra Desktop |
+| Telemetry | Retention settings, alerts when a new issue appears, release health per version, .NET and C++ SDKs |
+| Accounts | Change your own password, password reset by email |

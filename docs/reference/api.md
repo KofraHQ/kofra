@@ -1,0 +1,148 @@
+# REST API
+
+Everything the web store does goes through this API, so anything you can do in the browser you
+can script. The base path is `/api/v1`.
+
+## Conventions
+
+- Requests and responses are JSON unless noted (uploads are `multipart/form-data`).
+- Errors use [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457):
+
+  ```json
+  { "type": "about:blank", "title": "Version 1.4.0 already exists. Published versions can't be replaced; use a new version number.", "status": 409 }
+  ```
+
+  Validation errors are `422` with the problems in `detail`.
+- IDs are UUIDs. Times are ISO 8601 in UTC.
+
+## Authentication
+
+| Client | How |
+| --- | --- |
+| Browser | `POST /api/v1/auth/login` sets an HTTP-only `kofra_session` cookie. Requests that change something must come from the store's own origin (checked with `Origin`, or `Referer`) |
+| Scripts and CI | `Authorization: Bearer kfr_…` with an [API token](/publish/tokens) |
+| Apps sending telemetry | `X-Kofra-Key: kti_…` on `/ingest/v1/events` only |
+
+Roles: `member` < `publisher` < `admin`. API tokens act with their creator's role but **never
+as an admin**: admin endpoints need a signed-in session. When the store requires sign-in, every
+catalogue endpoint needs authentication.
+
+The **Who** column below gives the lowest role that can call an endpoint. *Owner* means the
+app's owner or an admin.
+
+## Setup and store
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/healthz` | anyone | `{ ok, database }`. For load balancers and probes |
+| GET | `/api/v1/setup/status` | anyone | `{ setupRequired }` |
+| POST | `/api/v1/setup` | setup token | Header `x-setup-token`. Body `{ admin: { email, password, name? }, store: { name, slug?, tagline? }, theme?, policy? }`. Signs the admin in |
+| GET | `/api/v1/store` | anyone | Name, theme, accepted app types, `requireSignIn`, `aiEnabled`, `desktopUrl` |
+| GET | `/api/v1/store/settings` | admin | Adds policy, LDAP status and database kind |
+| PATCH | `/api/v1/store` | admin | `{ name?, tagline?, supportEmail?, theme?, policy? }` |
+| POST | `/api/v1/theme/preview` | anyone | Theme tokens → scoped CSS and contrast problems |
+| GET | `/theme.css` | anyone | The store's theme as CSS variables |
+
+## Accounts and tokens
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/auth/methods` | anyone | `{ password: true, ldap: { label } \| null }` |
+| POST | `/api/v1/auth/login` | anyone | `{ username, password }`. Local accounts first, then LDAP. 10 failures in 15 minutes → `429` |
+| POST | `/api/v1/auth/logout` | signed in | |
+| GET | `/api/v1/me` | signed in | `401` when signed out |
+| GET | `/api/v1/auth/session` | anyone | `{ user }`, or `{ user: null }` when signed out |
+| GET | `/api/v1/tokens` | publisher | Your tokens (never the token values) |
+| POST | `/api/v1/tokens` | publisher, session | `{ name, scopes?: ["publish"], expiresInDays?: 30 \| 90 \| 365 }` → `201 { id, token }`. The token is shown once |
+| DELETE | `/api/v1/tokens/:id` | publisher | Revoke |
+| GET | `/api/v1/users` | admin | Everyone who can sign in |
+| POST | `/api/v1/users` | admin | Create a local account: `{ email, password, role, name? }` |
+| PATCH | `/api/v1/users/:id` | admin | `{ role?, status?: "active" \| "disabled", password? }` |
+
+## Apps
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/apps` | viewer | Query: `type`, `q`, `os`, `arch`, `mine=1`. Each item includes `match` (the file for the device), `platforms`, rating, installs, likes, `promotedAt`. Apps with a match come first |
+| POST | `/api/v1/apps` | publisher | `{ slug, name, type, summary, description?, category?, homepage? }` → `201` |
+| GET | `/api/v1/apps/:slug` | viewer | Listing, screenshots, releases with files, `latest`, `match`, rating histogram, installs (30 days), likes, your review, `canManage` |
+| PATCH | `/api/v1/apps/:slug` | owner | `{ name?, summary?, description?, category?, homepage? }` |
+| DELETE | `/api/v1/apps/:slug` | owner | Archives the app |
+| POST | `/api/v1/apps/:slug/icon` | owner | Multipart image |
+| POST | `/api/v1/apps/:slug/screenshots` | owner | Multipart, one or more images (PNG, JPEG, WebP, up to 10 MB) |
+| DELETE | `/api/v1/apps/:slug/screenshots/:id` | owner | |
+| PUT | `/api/v1/apps/:slug/promote` | admin | Feature on Discover: `{ headline?, tone?: 0–7 }` |
+| DELETE | `/api/v1/apps/:slug/promote` | admin | Stop featuring |
+| GET | `/media/screenshot/:id`, `/media/icon/:slug` | viewer | Images |
+
+App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `android`, `ios`,
+`vscode-extension`, `python`, `firmware`, `web`, `mcp-server`, `browser-extension`.
+
+## Releases
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`; then one or more `files`. → `{ id, version, state }` |
+| GET | `/api/v1/releases?state=in_review` | admin | The review queue |
+| POST | `/api/v1/releases/:id/approve` | admin | Publish |
+| POST | `/api/v1/releases/:id/reject` | admin | `{ note }`, shown to the publisher |
+| POST | `/api/v1/releases/:id/yank` | admin | Withdraw a published release |
+| GET | `/download/:fileId` | viewer | Streams the file and counts the install |
+
+## Ratings, reviews, likes and statistics
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/apps/:slug/reviews` | viewer | `?page=` (20 per page) |
+| PUT | `/api/v1/apps/:slug/review` | signed in | `{ rating: 1–5, body? }`. One per person; owners can't review their own app |
+| DELETE | `/api/v1/apps/:slug/review` | signed in | Delete your review |
+| DELETE | `/api/v1/reviews/:id` | admin | Moderation |
+| PUT / DELETE | `/api/v1/apps/:slug/like` | signed in | Like / unlike |
+| GET | `/api/v1/stats` | admin | Totals, installs per day (30 days), by platform, top apps |
+
+## AI assistant
+
+All return `409` when the assistant isn't connected. See [AI assistant](/configure/ai).
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/ai/status` | signed in | `{ enabled, model, vision }` |
+| GET | `/api/v1/ai/settings` | admin | `{ baseUrl, model, visionModel, hasApiKey }` or `null`. The key is never returned |
+| PUT | `/api/v1/ai/settings` | admin | `{ baseUrl, model, visionModel?, apiKey? }`. Leave out `apiKey` to keep the saved one; send `""` to remove it |
+| DELETE | `/api/v1/ai/settings` | admin | Turn the assistant off |
+| POST | `/api/v1/ai/test` | admin | Optional `{ baseUrl, model, apiKey }` to test before saving → `{ ok, reply, ms }` |
+| POST | `/api/v1/ai/listing` | publisher | `{ name, type, summary?, description?, notes?, fileNames? }` → `{ summary, description, category? }` |
+| POST | `/api/v1/ai/release-notes` | publisher | `{ name, version, changes, previous? }` → `{ notes }` |
+| POST | `/api/v1/apps/:slug/screenshots/:id/describe` | owner | Writes and saves alt text → `{ caption }` |
+| GET | `/api/v1/ai/insights` | admin | `{ headline, insights: [{ kind: "opportunity" \| "risk" \| "info", title, detail, action? }], generatedAt }` |
+
+## Telemetry
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| POST | `/ingest/v1/events` | ingest key | See [event format](./events) |
+| GET | `/api/v1/apps/:slug/telemetry/key` | owner | `{ key }` (or `null`) |
+| POST | `/api/v1/apps/:slug/telemetry/key` | owner | Create or replace the key → `{ key }` |
+| GET | `/api/v1/apps/:slug/telemetry/summary` | owner | `?range=24h \| 7d \| 30d` → `totals`, `crashFreeSessions`, `series`, `byVersion`, `byOs`, `topEvents` |
+| GET | `/api/v1/apps/:slug/issues` | owner | `?status=open \| resolved \| ignored` (100 most recent) |
+| GET | `/api/v1/apps/:slug/issues/:id` | owner | Stack, counts by version, 20 recent reports |
+| PATCH | `/api/v1/apps/:slug/issues/:id` | owner | `{ status: "open" \| "resolved" \| "ignored" }` |
+| GET | `/api/v1/apps/:slug/telemetry/live` | owner | Server-sent events: one `data:` JSON line per event as it arrives |
+
+## Examples
+
+Sign in and list apps for a Linux ARM64 device:
+
+```bash
+curl -c jar -H "content-type: application/json" -H "origin: https://apps.example.com" \
+  -d '{"username":"me@example.com","password":"…"}' https://apps.example.com/api/v1/auth/login
+curl -b jar "https://apps.example.com/api/v1/apps?os=linux&arch=arm64"
+```
+
+Download the right file for a device in a script:
+
+```bash
+url=$(curl -s -H "Authorization: Bearer $KOFRA_TOKEN" \
+  "https://apps.example.com/api/v1/apps/fleet-flasher?os=windows&arch=x64" | jq -r .match.url)
+curl -fLo installer.msi -H "Authorization: Bearer $KOFRA_TOKEN" "https://apps.example.com$url"
+```

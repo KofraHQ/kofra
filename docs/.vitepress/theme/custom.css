@@ -1,0 +1,23 @@
+/* Kofra's own colours: amber from the logo's lid for actions and links, navy for the hero. */
+@font-face { font-family: "Geist"; src: url("/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  --vp-font-family-base: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --vp-font-family-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --vp-c-brand-1: #B45309;
+  --vp-c-brand-2: #92400E;
+  --vp-c-brand-3: #B45309;
+  --vp-c-brand-soft: rgb(180 83 9 / 0.12);
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #172033 30%, #B45309);
+  --vp-home-hero-image-background-image: radial-gradient(circle, rgb(217 119 6 / 0.35), rgb(23 32 51 / 0.15) 60%, transparent 70%);
+  --vp-home-hero-image-filter: blur(48px);
+}
+.dark {
+  --vp-c-brand-1: #F59E0B;
+  --vp-c-brand-2: #FBBF24;
+  --vp-c-brand-3: #B45309;
+  --vp-c-brand-soft: rgb(245 158 11 / 0.16);
+  --vp-home-hero-name-background: linear-gradient(120deg, #E2E8F0 30%, #F59E0B);
+}
+.vp-doc img.shot { border: 1px solid var(--vp-c-divider); border-radius: 10px; box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.25); }

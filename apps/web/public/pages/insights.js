@@ -60,7 +60,7 @@ except Exception as e:
   -H "content-type: application/json" -H "x-kofra-key: ${k}" \\
   -d '{"events":[{"type":"session","deviceId":"…","sessionId":"…","version":"1.4.0","os":"windows"},
                  {"type":"crash","name":"NullReferenceException","message":"…","stack":"…"}]}'</code></pre>
-        <p class="help">Each event can carry <code>type</code> (session, event, error, crash), <code>name</code>, <code>message</code>, <code>stack</code>, <code>version</code>, <code>os</code>, <code>arch</code>, <code>deviceId</code>, <code>sessionId</code> and <code>props</code>. See docs/telemetry.md for C#, C++ and firmware.</p>`
+        <p class="help">Each event can carry <code>type</code> (session, event, error, crash), <code>name</code>, <code>message</code>, <code>stack</code>, <code>version</code>, <code>os</code>, <code>arch</code>, <code>deviceId</code>, <code>sessionId</code> and <code>props</code>. Examples for .NET, C++, Go and firmware are in the <a class="text-link" href="https://vineetjk.github.io/kofra/telemetry/http" target="_blank" rel="noopener">telemetry docs</a>.</p>`
       : `<button class="btn btn-primary" type="button" data-rotate>${icon("key-round")}<span>Create an ingest key</span></button>`}`;
   }
   $("setup").addEventListener("click", async (e) => {
