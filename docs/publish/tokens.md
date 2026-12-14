@@ -16,6 +16,10 @@ Authorization: Bearer kfr_…
 
 ## What a token can do
 
+Publishers choose when they create a token: **Publish and read**, or **Read only**. Members
+only get read-only tokens, which are enough for `pip` to [install from the store](/use/package-managers).
+A read-only token can't change anything, on any route.
+
 - It acts as the person who created it, with the **publish** scope: create apps, upload
   releases, screenshots and icons for apps that person can manage.
 - It can't sign in to the web store, change settings or manage people.

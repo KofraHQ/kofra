@@ -10,8 +10,9 @@ export async function render(view, ctx) {
   ctx.setTitle("Account");
   ctx.setCrumbs([["Account"]]);
   const u = ctx.user;
-  const canTokens = u.role !== "member";
-  const tokens = canTokens ? (await api("/api/v1/tokens")).items : [];
+  const canTokens = true;
+  const publisher = u.role !== "member";
+  const tokens = (await api("/api/v1/tokens")).items;
   const email = await api("/api/v1/me/email");
   view.innerHTML = `
     <div class="narrow">
@@ -40,9 +41,10 @@ export async function render(view, ctx) {
         <label class="switch-row"><input type="checkbox" id="email-updates" ${email.updates ? "checked" : ""}><span><b>Email me store updates</b><span class="help">News and new versions the store's admins choose to send. Messages about your own requests, like developer access, are always sent.</span></span></label>
       </section>` : ""}
       ${canTokens ? `<section class="card panel" style="margin-top:var(--s-6)">
-        <div class="panel-head"><h2>API tokens</h2><p>Let CI pipelines and scripts publish as you. Treat tokens like passwords.</p></div>
+        <div class="panel-head"><h2>API tokens</h2><p>${publisher ? "Let CI pipelines and scripts publish as you, or let pip and apt install from the store." : "Let pip and apt install what you can see in the store."} Treat tokens like passwords.</p></div>
         <form class="token-form" id="token-form">
           <input class="input" name="name" required maxlength="80" placeholder="What it's for, e.g. GitHub Actions" aria-label="Token name">
+          ${publisher ? `<select class="select" name="scope" aria-label="What it can do"><option value="publish">Publish and read</option><option value="read">Read only (pip, apt)</option></select>` : ""}
           <select class="select" name="days" aria-label="Expires"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select>
           <button class="btn btn-primary" type="submit">Create token</button>
         </form>
@@ -87,7 +89,7 @@ export async function render(view, ctx) {
   view.querySelector("#token-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;
-    const r = await api("/api/v1/tokens", { method: "POST", body: { name: f.name.value.trim(), expiresInDays: Number(f.days.value), scopes: ["publish"] } });
+    const r = await api("/api/v1/tokens", { method: "POST", body: { name: f.name.value.trim(), expiresInDays: Number(f.days.value), scopes: [f.scope?.value ?? "read"] } });
     view.querySelector("#new-token").innerHTML = `<div class="alert alert-success new-token">${icon("key-round")}<div><b>Copy this token now. It won't be shown again.</b>
       <div class="token-value"><code>${esc(r.token)}</code><button class="btn btn-secondary btn-sm" type="button" data-copy="${esc(r.token)}">${icon("copy")}<span>Copy</span></button></div></div></div>`;
     f.reset();

@@ -38,8 +38,14 @@ interface UserRow {
 export function installAuth(app: FastifyInstance, ctx: Ctx) {
   app.addHook("onRequest", async (req) => {
     const auth = req.headers.authorization;
-    if (auth?.startsWith("Bearer ")) {
-      const raw = auth.slice(7).trim();
+    // Package managers (pip, apt) can only send a token as the password of HTTP basic auth, so accept that too.
+    let raw: string | undefined;
+    if (auth?.startsWith("Bearer ")) raw = auth.slice(7).trim();
+    else if (auth?.startsWith("Basic ")) {
+      const pass = Buffer.from(auth.slice(6).trim(), "base64").toString("utf8").split(":").slice(1).join(":");
+      if (pass.startsWith("kfr_")) raw = pass;
+    }
+    if (raw) {
       const row = await ctx.db.one<UserRow & { token_id: string; scopes: string[] }>(
         `SELECT u.id, u.store_id, u.email, u.name, u.role, u.status, t.id AS token_id, t.scopes
            FROM api_tokens t JOIN users u ON u.id = t.user_id
@@ -66,6 +72,10 @@ export function installAuth(app: FastifyInstance, ctx: Ctx) {
 
   // Cookie-authenticated writes must come from this site (CSRF protection on top of SameSite).
   app.addHook("preHandler", async (req) => {
+    // A token that can only read must not change anything, whatever route it reaches.
+    if (req.user?.via === "token" && !req.user.scopes?.includes("publish") && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+      throw new HttpError(403, "This token is read-only");
+    }
     if (req.user?.via !== "session" || ["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
     const origin = req.headers.origin || (req.headers.referer ? new URL(req.headers.referer).origin : undefined);
     const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "");
@@ -235,7 +245,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
 
   /* API tokens for CI and scripts */
   app.get("/api/v1/tokens", async (req) => {
-    const u = requireUser(req, "publisher");
+    const u = requireUser(req);
     return {
       items: await ctx.db.query(
         `SELECT id, name, token_prefix AS prefix, scopes, expires_at AS "expiresAt", last_used_at AS "lastUsedAt", created_at AS "createdAt"
@@ -245,9 +255,11 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     };
   });
   app.post("/api/v1/tokens", async (req, reply) => {
-    const u = requireUser(req, "publisher");
+    const u = requireUser(req);
     if (u.via === "token") throw new HttpError(403, "Create tokens from a signed-in browser session");
     const body = NewToken.parse(req.body ?? {});
+    // Members can't publish, so their tokens only read: enough for pip and apt to install what they may see.
+    if (u.role === "member") body.scopes = ["read"];
     const token = `kfr_${newToken(30)}`;
     const row = await ctx.db.one<{ id: string }>(
       `INSERT INTO api_tokens (store_id, user_id, name, token_hash, token_prefix, scopes, expires_at)
@@ -257,7 +269,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     return reply.code(201).send({ id: row!.id, token, note: "Copy this token now. It will not be shown again." });
   });
   app.delete<{ Params: { id: string } }>("/api/v1/tokens/:id", async (req) => {
-    const u = requireUser(req, "publisher");
+    const u = requireUser(req);
     await ctx.db.query("DELETE FROM api_tokens WHERE id = $1 AND user_id = $2", [req.params.id, u.id]);
     return { ok: true };
   });

@@ -534,7 +534,10 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
 
   /* ---------- downloads ---------- */
 
-  app.get<{ Params: { id: string } }>("/download/:id", async (req, reply) => {
+  // The optional file name lets tools that read the name from the address (pip) see it.
+  app.get<{ Params: { id: string } }>("/download/:id/:name", downloadFile);
+  app.get<{ Params: { id: string } }>("/download/:id", downloadFile);
+  async function downloadFile(req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const user = await viewer(ctx, req);
     if (!/^[0-9a-f-]{36}$/.test(req.params.id)) throw new HttpError(404, "File not found");
     const f = await ctx.db.one<{ id: string; file_name: string; storage_key: string; os: string; state: string; app_id: string; store_id: string; owner_id: string | null; visibility: string }>(
@@ -557,7 +560,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       .header("content-disposition", `attachment; filename="${f.file_name.replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(f.file_name)}`)
       .header("x-content-type-options", "nosniff")
       .send(stream);
-  });
+  }
 
   /* ---------- ratings, reviews, likes ---------- */
 

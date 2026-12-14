@@ -21,6 +21,7 @@ import { oidcRoutes } from "./oidc.js";
 import { passwordRoutes } from "./password.js";
 import { accessRequestRoutes } from "./access-requests.js";
 import { storeRoutes } from "./store.js";
+import { repoRoutes } from "./repos.js";
 import { teamRoutes } from "./teams.js";
 import { telemetryRoutes } from "./telemetry.js";
 
@@ -83,6 +84,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   oidcRoutes(app, ctx);
   teamRoutes(app, ctx);
   accessRequestRoutes(app, ctx);
+  repoRoutes(app, ctx);
   catalogueRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);

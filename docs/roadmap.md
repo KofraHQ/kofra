@@ -23,6 +23,7 @@
 - [x] Password reset by email and changing your own password
 - [x] Teams, and apps limited to chosen teams (hidden from everyone else)
 - [x] Request access to a private app, approved by its owner or an admin
+- [x] pip index: `pip install` from the store with a token (PEP 503), plus read-only tokens for members
 - [x] Single sign-on with OpenID Connect (Entra ID, Google, Okta, Keycloak), with group → role mapping
 - [x] Session cookies with cross-site protection, sign-in throttling, password reset from the command line
 
@@ -60,7 +61,7 @@
 | Publishing | MCP server for publishing from a laptop, `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
 | Sign-in | SAML single sign-on |
 | Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |
-| Native installs | winget source, PyPI index, Open VSX for VS Code, APT/RPM repositories, F-Droid |
+| Native installs | winget source, `twine` uploads for the pip index, Open VSX for VS Code, APT/RPM repositories, F-Droid |
 | Scale | Multi-store mode, search with typo tolerance |
 | Clients | Signing for the Linux packages and the server `.msi`, silent updates for MSI apps, uninstall from Kofra Desktop |
 | Telemetry | Retention settings, alerts when a new issue appears, release health per version, .NET and C++ SDKs |
