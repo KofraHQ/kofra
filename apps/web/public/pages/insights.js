@@ -42,7 +42,7 @@ export async function render(view, ctx, [slug]) {
           <button class="btn btn-secondary btn-sm" type="button" data-copy-key>${icon("copy")}<span>Copy</span></button>
           <button class="btn btn-ghost btn-sm" type="button" data-rotate>${icon("refresh-cw")}<span>Replace key</span></button></div>
         <label class="switch-row"><input type="checkbox" id="alerts" ${alerts.email ? "checked" : ""}><span><b>Email me when something new goes wrong</b><span class="help">${alerts.mailConfigured ? "A new crash or error, or one you resolved coming back. At most one email every ten minutes." : "Email isn't set up for this store yet, so nothing is sent. An admin can add it under Settings."}</span></span></label>
-        <div class="tabs" role="tablist">${["JavaScript", "Python", "HTTP"].map((t, i) => `<button type="button" role="tab" data-tab="${t}" aria-selected="${i === 0}">${t}</button>`).join("")}</div>
+        <div class="tabs" role="tablist">${["JavaScript", "Python", ".NET", "C++", "HTTP"].map((t, i) => `<button type="button" role="tab" data-tab="${t}" aria-selected="${i === 0}">${t}</button>`).join("")}</div>
         <pre class="code" data-panel="JavaScript"><code>// Browser, Node.js or Electron. Copy kofra-telemetry.js from ${server}/assets/sdk/kofra-telemetry.js
 import { init, track, captureException } from "./kofra-telemetry.js";
 
@@ -58,11 +58,21 @@ try:
     risky()
 except Exception as e:
     kofra.capture_exception(e)</code></pre>
+        <pre class="code" data-panel=".NET" hidden><code>// .NET 6+. Add kofra-telemetry.cs from ${server}/assets/sdk/kofra-telemetry.cs to your project
+Kofra.Telemetry.Init("${server}", "${k}", "1.4.0");           // reports unhandled exceptions
+Kofra.Telemetry.Track("export.completed", new { rows = 1200 });
+try { Risky(); } catch (Exception ex) { Kofra.Telemetry.CaptureException(ex); }</code></pre>
+        <pre class="code" data-panel="C++" hidden><code>// C++17 with libcurl. Copy kofra_telemetry.hpp from ${server}/assets/sdk/kofra_telemetry.hpp
+#include "kofra_telemetry.hpp"
+
+kofra::init("${server}", "${k}", "1.4.0");                    // reports std::terminate as a crash
+kofra::track("export.completed", {{"rows", 1200}, {"format", "csv"}});
+try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(e); }</code></pre>
         <pre class="code" data-panel="HTTP" hidden><code>curl -X POST ${server}/ingest/v1/events \\
   -H "content-type: application/json" -H "x-kofra-key: ${k}" \\
   -d '{"events":[{"type":"session","deviceId":"…","sessionId":"…","version":"1.4.0","os":"windows"},
                  {"type":"crash","name":"NullReferenceException","message":"…","stack":"…"}]}'</code></pre>
-        <p class="help">Each event can carry <code>type</code> (session, event, error, crash), <code>name</code>, <code>message</code>, <code>stack</code>, <code>version</code>, <code>os</code>, <code>arch</code>, <code>deviceId</code>, <code>sessionId</code> and <code>props</code>. Examples for .NET, C++, Go and firmware are in the <a class="text-link" href="https://vineetjk.github.io/kofra/telemetry/http" target="_blank" rel="noopener">telemetry docs</a>.</p>`
+        <p class="help">Each event can carry <code>type</code> (session, event, error, crash), <code>name</code>, <code>message</code>, <code>stack</code>, <code>version</code>, <code>os</code>, <code>arch</code>, <code>deviceId</code>, <code>sessionId</code> and <code>props</code>. Examples for Go and firmware are in the <a class="text-link" href="https://vineetjk.github.io/kofra/telemetry/http" target="_blank" rel="noopener">telemetry docs</a>.</p>`
       : `<button class="btn btn-primary" type="button" data-rotate>${icon("key-round")}<span>Create an ingest key</span></button>`}`;
   }
   $("setup").addEventListener("change", async (e) => {

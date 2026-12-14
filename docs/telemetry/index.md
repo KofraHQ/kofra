@@ -30,10 +30,12 @@ stops the old one at once (versions using it stop reporting).
 | --- | --- |
 | Browsers, Node.js, Electron | [JavaScript SDK](./javascript): one file, no dependencies |
 | Python 3.8+ | [Python SDK](./python): one file, standard library only |
-| Anything else: .NET, C/C++, Go, Java, PowerShell, firmware gateways | [HTTP API](./http): one JSON POST |
+| .NET 6+ | [.NET SDK](./dotnet) |
+| C++17 | [C++ SDK](./cpp) |
+| Anything else: Go, Java, PowerShell, firmware gateways | [HTTP API](./http): one JSON POST |
 
-Both SDKs come with your store: `https://<your store>/assets/sdk/kofra-telemetry.js` and
-`https://<your store>/assets/sdk/kofra_telemetry.py`. Copy them into your project.
+The SDKs come with your store: `https://<your store>/assets/sdk/kofra-telemetry.js`,
+`kofra_telemetry.py`, `kofra-telemetry.cs` and `kofra_telemetry.hpp`. Copy the one you need into your project.
 
 ## What gets sent
 

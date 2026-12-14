@@ -114,3 +114,15 @@ describe("release health", () => {
     expect((await pub.get("/api/v1/apps/ff/telemetry/releases?range=bogus")).json().range).toBe("7d");
   });
 });
+
+describe("SDK downloads", () => {
+  it("serves every SDK file and nothing else", async () => {
+    const { app } = await freshApp();
+    for (const f of ["kofra-telemetry.js", "kofra_telemetry.py", "kofra-telemetry.cs", "kofra_telemetry.hpp"]) {
+      const r = await app.inject({ method: "GET", url: `/assets/sdk/${f}` });
+      expect(r.statusCode, f).toBe(200);
+      expect(r.body).toContain("Kofra telemetry SDK");
+    }
+    expect((await app.inject({ method: "GET", url: "/assets/sdk/secrets.env" })).statusCode).toBe(404);
+  });
+});

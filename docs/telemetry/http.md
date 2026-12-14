@@ -42,6 +42,8 @@ curl -X POST https://apps.example.com/ingest/v1/events \
 
 ## C# / .NET
 
+There is a ready-made [.NET SDK](./dotnet). The raw call, if you prefer it:
+
 ```csharp
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
@@ -95,6 +97,8 @@ For WPF and WinForms, also hook `Application.DispatcherUnhandledException` or
 `Application.ThreadException`.
 
 ## C++ (libcurl)
+
+There is a ready-made [C++ SDK](./cpp). The raw call, if you prefer it:
 
 ```cpp
 #include <curl/curl.h>

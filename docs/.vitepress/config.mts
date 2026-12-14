@@ -108,6 +108,8 @@ export default defineConfig({
           { text: "Overview", link: "/telemetry/" },
           { text: "JavaScript SDK", link: "/telemetry/javascript" },
           { text: "Python SDK", link: "/telemetry/python" },
+          { text: ".NET SDK", link: "/telemetry/dotnet" },
+          { text: "C++ SDK", link: "/telemetry/cpp" },
           { text: "HTTP API and other languages", link: "/telemetry/http" },
           { text: "The Insights console", link: "/telemetry/console" },
         ],

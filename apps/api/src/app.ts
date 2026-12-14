@@ -116,7 +116,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
     return sendFile(reply, `pages/${req.params.file}`);
   });
   app.get<{ Params: { file: string } }>("/assets/sdk/:file", (req, reply) => {
-    if (!/^[\w-]+\.(js|py)$/.test(req.params.file)) throw new HttpError(404, "Not found");
+    if (!/^[\w-]+\.(js|py|cs|hpp)$/.test(req.params.file)) throw new HttpError(404, "Not found");
     reply.header("access-control-allow-origin", "*");
     return sendFile(reply, `sdk/${req.params.file}`);
   });
