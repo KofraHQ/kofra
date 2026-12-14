@@ -50,6 +50,9 @@ export async function render(view, ctx) {
           <p class="help">Admins' own releases are always published immediately.</p></div>
         <div class="field"><label class="label" for="max">Largest file people can upload</label>
           <div class="input-group"><input class="input num" id="max" name="maxUploadMb" type="number" min="1" max="65536" value="${Math.round(p.maxUploadBytes / 1024 ** 2)}"><span class="addon addon-end">MB</span></div></div>
+        <div class="field"><label class="label" for="ret">Keep app telemetry for</label>
+          <div class="input-group"><input class="input num" id="ret" name="telemetryRetentionDays" type="number" min="0" max="3650" value="${p.telemetryRetentionDays ?? 90}"><span class="addon addon-end">days</span></div>
+          <p class="help">Older usage events, errors and crash reports are deleted every day. Grouped issues and their totals stay. Enter 0 to keep everything.</p></div>
       </section>
 
       <section class="card panel"><div class="panel-head"><h2>Sign-in</h2></div>
@@ -169,7 +172,7 @@ export async function render(view, ctx) {
           supportEmail: f.get("supportEmail") || null,
           poweredByFooter: f.has("poweredByFooter"),
           theme: { colors: { primary: String(f.get("primary")).toUpperCase() }, mode: f.get("mode"), radius: Number(f.get("radius")) },
-          policy: { requireSignIn: s.signInForced ? p.requireSignIn : f.has("requireSignIn"), reviewMode: f.get("reviewMode"), maxUploadBytes: Number(f.get("maxUploadMb")) * 1024 ** 2 },
+          policy: { requireSignIn: s.signInForced ? p.requireSignIn : f.has("requireSignIn"), reviewMode: f.get("reviewMode"), maxUploadBytes: Number(f.get("maxUploadMb")) * 1024 ** 2, telemetryRetentionDays: Number(f.get("telemetryRetentionDays")) },
         },
       });
       toast("Settings saved");

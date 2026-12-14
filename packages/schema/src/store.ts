@@ -49,6 +49,8 @@ export const StorePolicy = z.object({
   requireTwoFactorForPublishers: z.boolean(),
   /** When true, only signed-in users can browse and download. */
   requireSignIn: z.boolean().default(true),
+  /** Days to keep raw telemetry events. Issues and their counts stay. 0 keeps everything. */
+  telemetryRetentionDays: z.number().int().min(0).max(3650).default(90),
 });
 export type StorePolicy = z.infer<typeof StorePolicy>;
 
@@ -60,6 +62,7 @@ export const DEFAULT_POLICY: StorePolicy = {
   // Two-factor sign-in is planned; until it exists this stays off.
   requireTwoFactorForPublishers: false,
   requireSignIn: true,
+  telemetryRetentionDays: 90,
 };
 
 export const StoreSettings = z.object({

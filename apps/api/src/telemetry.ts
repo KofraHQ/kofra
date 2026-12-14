@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { type Ctx, HttpError, requireUser } from "./http.js";
+import { policyOf } from "./store.js";
 
 /*
  * App telemetry: published apps send usage events, errors and crashes with a per-app ingest
@@ -45,6 +46,25 @@ export function fingerprint(e: { type: string; name?: string; message?: string; 
   const fp = createHash("sha1").update(`${e.type}|${e.name ?? ""}|${normalized}|${culprit ?? ""}`).digest("hex");
   const title = [e.name, message].filter(Boolean).join(": ").slice(0, 300) || "Unknown error";
   return { fp, title, culprit };
+}
+
+/** Deletes raw events older than the store's retention. Returns how many went. Issues and their totals are kept. */
+export async function purgeTelemetry(ctx: Ctx): Promise<number> {
+  const store = await ctx.store();
+  if (!store) return 0;
+  const days = policyOf(store).telemetryRetentionDays;
+  if (!days) return 0;
+  const gone = await ctx.db.query("DELETE FROM telemetry_events WHERE store_id = $1 AND at < now() - make_interval(days => $2) RETURNING id", [store.id, days]);
+  return gone.length;
+}
+
+/** Runs the purge shortly after start and then daily, until the server closes. */
+export function startRetention(app: FastifyInstance, ctx: Ctx) {
+  const run = () => purgeTelemetry(ctx).then((n) => n && ctx.log?.warn({ deleted: n }, "Deleted telemetry events past their retention")).catch((err) => ctx.log?.warn({ err: String(err) }, "Telemetry cleanup failed"));
+  const first = setTimeout(run, 60_000);
+  const daily = setInterval(run, 24 * 3600_000);
+  first.unref(); daily.unref();
+  app.addHook("onClose", async () => { clearTimeout(first); clearInterval(daily); });
 }
 
 const buckets = new Map<string, { n: number; reset: number }>();

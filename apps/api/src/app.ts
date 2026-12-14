@@ -23,7 +23,7 @@ import { accessRequestRoutes } from "./access-requests.js";
 import { storeRoutes } from "./store.js";
 import { repoRoutes } from "./repos.js";
 import { teamRoutes } from "./teams.js";
-import { telemetryRoutes } from "./telemetry.js";
+import { startRetention, telemetryRoutes } from "./telemetry.js";
 
 export interface KofraApi {
   app: FastifyInstance;
@@ -88,6 +88,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   catalogueRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);
+  startRetention(app, ctx);
   announcementRoutes(app, ctx);
   updateRoutes(app, ctx, { fetch: opts.fetch });
   mailRoutes(app, ctx);

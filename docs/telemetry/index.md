@@ -83,8 +83,10 @@ An issue becomes a crash if any of its reports is a crash. See
 - Error messages and stack traces can contain file paths, which may include user names. Strip
   them in your app before reporting if that matters to you.
 - The data stays in your Kofra database. It's visible only to the app's owner and admins.
-- Telemetry is kept until the app is deleted; automatic retention is on the
-  [roadmap](/roadmap).
+- Raw events are deleted after the store's retention period, 90 days by default. An admin can
+  change it under **Settings → Access and review → Keep app telemetry for**, or set it to 0 to keep
+  everything. Grouped issues and their totals stay after their events are gone, but an old issue's
+  recent-events list will be empty.
 
 Tell the people using your app that it reports usage and crashes, as your organisation's policy
 requires. A common pattern is a setting that skips `init` when telemetry is turned off.

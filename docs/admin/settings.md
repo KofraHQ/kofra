@@ -36,6 +36,7 @@ Use a transparent background so the logo works in light and dark mode. SVGs that
 | Require sign-in to browse and download | On by default. Turn it off to let anyone who can reach the store browse and download; publishing still needs an account |
 | Review before publishing | See [Review queue](./review) |
 | Largest file people can upload | In MB. Also raise your proxy's body limit ([HTTPS](/configure/https)) |
+| Keep app telemetry for | Days to keep usage events, errors and crash reports. 90 by default; 0 keeps everything. Cleaned up daily. See [Telemetry](/telemetry/) |
 
 ## Sign-in
 
