@@ -16,9 +16,11 @@
     "@kofra/theme": "0.1.0",
     "fastify": "^5.2.0",
     "ldapts": "^9.3.6",
+    "nodemailer": "^10.6.7",
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2"
   }

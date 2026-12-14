@@ -15,7 +15,8 @@ FROM node:22-bookworm-slim
 ENV NODE_ENV=production \
     KOFRA_HOME=/opt/kofra \
     KOFRA_DATA_DIR=/var/lib/kofra \
-    KOFRA_PORT=8080
+    KOFRA_PORT=8080 \
+    KOFRA_INSTALL_METHOD=docker
 COPY --from=build /src/dist/kofra /opt/kofra
 RUN useradd --system --home-dir /var/lib/kofra --shell /usr/sbin/nologin kofra \
  && mkdir -p /var/lib/kofra && chown kofra:kofra /var/lib/kofra

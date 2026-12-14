@@ -1,4 +1,5 @@
 import { showAnnouncements } from "/assets/announce.js";
+import { mountUpdateStrip } from "/assets/update-strip.js";
 import { ApiError, api, desktop, emptyState, esc, icon, sidebarHTML, toast, topbarHTML } from "/assets/ui.js";
 
 /*
@@ -19,6 +20,8 @@ const ROUTES = [
   [/^\/admin$/, "admin-overview", "admin"],
   [/^\/admin\/review$/, "admin-review", "admin"],
   [/^\/admin\/users$/, "admin-users", "admin"],
+  [/^\/admin\/developers$/, "admin-developers", "admin"],
+  [/^\/developer-access$/, "developer-access", "member"],
   [/^\/admin\/settings$/, "admin-settings", "admin"],
   [/^\/admin\/announcements$/, "admin-announcements", "admin"],
   [/^\/account$/, "account", "member"],
@@ -52,6 +55,7 @@ const ctx = {
     if (user?.role !== "admin") return;
     try {
       counts.review = (await api("/api/v1/releases?state=in_review")).items.length || null;
+      counts.developers = (await api("/api/v1/developer-requests")).pending || null;
     } catch { /* not critical */ }
     renderSidebar();
   },
@@ -164,6 +168,7 @@ document.addEventListener("keydown", (e) => {
 
 ctx.refreshCounts();
 await route();
+if (user?.role === "admin") mountUpdateStrip($("update-strip"));
 // News from the store's admins. Kofra Desktop windows stay open for days, so check again later.
 const announce = () => !document.querySelector("dialog.announce") && showAnnouncements({ signedIn: !!user });
 announce();

@@ -653,7 +653,7 @@ table.compact td { height: 48px; }
 .facts li { display: grid; grid-template-columns: 16px 1fr auto; gap: var(--s-3); align-items: start; }
 .facts li .icon { margin-top: 2px; color: var(--kofra-color-muted); }
 .facts b { display: block; font-weight: 500; }
-.settings-ai { max-width: 760px; margin-top: var(--s-6); }
+.settings-ai, .settings-smtp { max-width: 760px; margin-top: var(--s-6); }
 .profile { display: flex; align-items: center; gap: var(--s-4); }
 .profile > div { flex: 1; display: grid; gap: 2px; justify-items: start; }
 .profile b { font-size: var(--fs-md); font-weight: 600; }
@@ -1004,3 +1004,32 @@ td .select-sm { min-width: 120px; }
   .editor-grid { grid-template-columns: 1fr; }
   .editor-preview { order: -1; }
 }
+
+/* Update strip: shown to store admins above everything when a newer Kofra release exists.
+   Brand-tinted because it is good news, not a warning; the warning tokens are only for a failed update. */
+.update-strip { position: relative; min-height: 44px; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-8); background: var(--kofra-color-primary-subtle); color: var(--kofra-color-primary-subtle-text); border-bottom: 1px solid var(--kofra-color-border); font-size: var(--fs-sm); }
+.update-strip[hidden] { display: none; }
+.update-strip > .icon { flex: none; width: 16px; height: 16px; }
+.update-strip.is-warning { background: var(--c-warning-bg); color: var(--c-warning); border-bottom-color: var(--c-warning-border); }
+.update-text { flex: 1; min-width: 0; margin: 0; }
+.update-text span { opacity: .85; }
+.update-actions { display: flex; align-items: center; gap: var(--s-2); flex: none; }
+.update-strip .btn-ghost { color: inherit; }
+.update-spinner { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: update-spin .8s linear infinite; }
+.update-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: transparent; }
+.update-bar i { display: block; height: 100%; background: var(--kofra-color-primary); transition: width .6s ease; }
+@keyframes update-spin { to { transform: rotate(1turn); } }
+@media (max-width: 900px) {
+  .update-strip { flex-wrap: wrap; padding: var(--s-2) var(--s-4); }
+  .update-text { flex-basis: 100%; }
+}
+
+/* Developer access and email */
+.alert-info { color: var(--c-info); background: var(--c-info-bg); border-color: var(--c-info-border); }
+.alert-warning { color: var(--c-warning); background: var(--c-warning-bg); border-color: var(--c-warning-border); }
+.alert > .icon { flex: none; margin-top: 2px; }
+.alert > div p { margin: var(--s-1) 0 var(--s-3); color: var(--kofra-color-text); }
+.quote { margin: 0 0 var(--s-3); padding: var(--s-2) var(--s-3); border-left: 2px solid currentColor; color: var(--kofra-color-text); white-space: pre-line; }
+.switch-inline { margin: 0; align-self: center; }
+.settings-smtp .row3 { display: grid; grid-template-columns: minmax(0, 1fr) 110px 170px; gap: var(--s-3); }
+@media (max-width: 700px) { .settings-smtp .row3 { grid-template-columns: 1fr; } }

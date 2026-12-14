@@ -18,6 +18,8 @@ if [ "$1" = "configure" ]; then
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     systemctl enable kofra.service >/dev/null 2>&1 || true
+    # Lets an administrator update Kofra from the store itself.
+    systemctl enable --now kofra-updater.path >/dev/null 2>&1 || true
     systemctl restart kofra.service
   fi
 

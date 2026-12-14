@@ -15,6 +15,7 @@ install -m 0755 "$NODE_DIR/bin/node" "$PKG/opt/kofra/node/bin/node"
 [ -f "$NODE_DIR/LICENSE" ] && install -m 0644 "$NODE_DIR/LICENSE" "$PKG/opt/kofra/node/LICENSE"
 install -m 0640 "$HERE/kofra.env" "$PKG/etc/kofra/kofra.env"
 install -m 0644 "$HERE/kofra.service" "$PKG/lib/systemd/system/kofra.service"
+install -m 0644 "$HERE/kofra-updater.service" "$HERE/kofra-updater.path" "$PKG/lib/systemd/system/"
 install -m 0755 "$HERE/kofra.sh" "$PKG/usr/bin/kofra"
 install -m 0644 "$ROOT/README.md" "$PKG/usr/share/doc/kofra/README.md"
 

@@ -12,6 +12,7 @@ export async function render(view, ctx) {
   const u = ctx.user;
   const canTokens = u.role !== "member";
   const tokens = canTokens ? (await api("/api/v1/tokens")).items : [];
+  const email = await api("/api/v1/me/email");
   view.innerHTML = `
     <div class="narrow">
       <div class="page-head"><div><h1>Account</h1></div></div>
@@ -21,6 +22,14 @@ export async function render(view, ctx) {
           <button class="btn btn-secondary" type="button" data-action="logout">${icon("log-out")}<span>Sign out</span></button></div>
         <p class="help" style="margin-top:var(--s-4)">${ROLE_TEXT[u.role]} ${u.authSource === "ldap" ? "You sign in with your company directory account." : ""}</p>
       </section>
+      ${u.role === "member" ? `<section class="card panel" style="margin-top:var(--s-6)">
+        <div class="panel-head"><h2>Developer access</h2><p>Want to publish apps here? Apply, and an admin will review it.</p></div>
+        <a class="btn btn-secondary" href="/developer-access" data-link>${icon("user-check")}<span>Apply for developer access</span></a>
+      </section>` : ""}
+      ${email.available ? `<section class="card panel" style="margin-top:var(--s-6)">
+        <div class="panel-head"><h2>Email</h2></div>
+        <label class="switch-row"><input type="checkbox" id="email-updates" ${email.updates ? "checked" : ""}><span><b>Email me store updates</b><span class="help">News and new versions the store's admins choose to send. Messages about your own requests, like developer access, are always sent.</span></span></label>
+      </section>` : ""}
       ${canTokens ? `<section class="card panel" style="margin-top:var(--s-6)">
         <div class="panel-head"><h2>API tokens</h2><p>Let CI pipelines and scripts publish as you. Treat tokens like passwords.</p></div>
         <form class="token-form" id="token-form">
@@ -48,6 +57,9 @@ export async function render(view, ctx) {
     if (copy) {
       await navigator.clipboard.writeText(copy.dataset.copy).then(() => toast("Copied"), () => toast("Copy it manually", "error"));
     }
+  });
+  view.querySelector("#email-updates")?.addEventListener("change", async (e) => {
+    try { await api("/api/v1/me/email", { method: "PUT", body: { updates: e.target.checked } }); toast(e.target.checked ? "You'll get store updates by email" : "Store emails turned off"); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, "error"); }
   });
   view.querySelector("#token-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();

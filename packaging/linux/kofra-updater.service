@@ -1,0 +1,13 @@
+[Unit]
+Description=Install a Kofra update requested by an administrator
+Documentation=https://github.com/vineetjk/kofra
+
+[Service]
+Type=oneshot
+# Runs as root because installing a package needs it. The command ignores everything in the request
+# except a release number, then downloads that release itself and checks its SHA-256.
+Environment=KOFRA_CONFIG=/etc/kofra/kofra.env
+Environment=KOFRA_HOME=/opt/kofra
+Environment=KOFRA_INSTALL_METHOD=deb
+ExecStart=/opt/kofra/node/bin/node /opt/kofra/server.mjs apply-update
+TimeoutStartSec=30min

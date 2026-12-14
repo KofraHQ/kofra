@@ -63,6 +63,7 @@ export default defineConfig({
           { text: "LDAP and Active Directory", link: "/configure/ldap" },
           { text: "HTTPS and reverse proxies", link: "/configure/https" },
           { text: "External PostgreSQL", link: "/configure/database" },
+          { text: "Email (SMTP)", link: "/configure/email" },
           { text: "AI assistant", link: "/configure/ai" },
         ],
       },

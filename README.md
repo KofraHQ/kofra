@@ -62,6 +62,7 @@ Kofra gives you an app store of your own:
 - **Kofra Desktop** for Windows, Linux and macOS: install and update apps in one click,
   with checksums verified before anything runs
 - Star ratings, reviews and likes
+- Everyone starts as a member; people **apply for developer access** to publish
 - Light and dark mode; works on phones
 
 </td>
@@ -85,6 +86,8 @@ Kofra gives you an app store of your own:
 **For admins**
 - Sign-in with LDAP / Active Directory (groups map to roles) and local accounts
 - Review queue: approve, or send back with a reason
+- Developer requests: approve who can publish, or send back with a note
+- **Email** through your own SMTP server: requests, decisions and announcements
 - Roles: member, publisher, admin
 - Store-wide statistics: installs per day, per platform, top apps
 - Feature apps in the Discover banner
@@ -100,7 +103,8 @@ Kofra gives you an app store of your own:
 - Built-in database, or your own PostgreSQL
 - Your name, brand colour and style, set in a short setup wizard, with any
   OpenAI-compatible endpoint (OpenAI, Azure, Ollama, vLLM) as an optional last step
-- Upgrades are installing the newer package; migrations run themselves
+- Upgrades: admins see an **Update now** strip when a new release is out (`.deb` and `.msi`),
+  or install the newer package yourself; migrations run themselves
 - Published versions can't be changed; the `.deb` backs up the database before each upgrade
 
 </td>

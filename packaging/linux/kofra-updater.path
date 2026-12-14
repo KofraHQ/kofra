@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the Kofra updater when an administrator asks for an update
+
+[Path]
+# The store (running as the unprivileged kofra user) writes this file; nothing else triggers an update.
+PathExists=/var/lib/kofra/updates/request.json
+Unit=kofra-updater.service
+
+[Install]
+WantedBy=multi-user.target

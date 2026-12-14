@@ -3,7 +3,7 @@ import { ApiError, api, esc, icon, toast, typeOf } from "/assets/ui.js";
 export async function render(view, ctx) {
   ctx.setTitle("Settings");
   ctx.setCrumbs([["Admin"], ["Settings"]]);
-  const [s, ai] = await Promise.all([api("/api/v1/store/settings"), api("/api/v1/ai/settings")]);
+  const [s, ai, smtp] = await Promise.all([api("/api/v1/store/settings"), api("/api/v1/ai/settings"), api("/api/v1/admin/smtp")]);
   const p = s.policy;
   view.innerHTML = `
     <div class="page-head"><div><h1>Settings</h1><p>How ${esc(s.name)} looks and who can do what.</p></div></div>
@@ -48,6 +48,27 @@ export async function render(view, ctx) {
       <div class="form-actions"><span class="help">Changes apply to everyone as soon as you save.</span><button class="btn btn-primary" type="submit">Save settings</button></div>
     </form>
 
+    <form class="card panel settings-smtp" id="smtp">
+      <div class="panel-head panel-head-row"><div><h2>${icon("mail")} Email</h2>
+        <p>Connect your own mail server (SMTP) so the store can email people: new developer requests and decisions, and announcements you choose to send. Nothing is sent until you save this.</p></div>
+        <span class="badge badge-dot ${smtp ? "badge-success" : ""}">${smtp ? "On" : "Off"}</span></div>
+      <div class="row3">
+        <div class="field"><label class="label" for="smtp-host">Server</label><input class="input mono" id="smtp-host" name="host" required placeholder="smtp.example.com" value="${esc(smtp?.host ?? "")}"></div>
+        <div class="field"><label class="label" for="smtp-port">Port</label><input class="input mono" id="smtp-port" name="port" type="number" min="1" max="65535" required value="${smtp?.port ?? 587}"></div>
+        <div class="field"><label class="label" for="smtp-sec">Encryption</label><select class="select" id="smtp-sec" name="security">
+          ${[["starttls", "STARTTLS (587)"], ["tls", "SSL/TLS (465)"], ["none", "None (internal relay)"]].map(([v, l]) => `<option value="${v}" ${(smtp?.security ?? "starttls") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label class="label" for="smtp-user">Username <span class="optional">(if it needs one)</span></label><input class="input mono" id="smtp-user" name="user" autocomplete="off" value="${esc(smtp?.user ?? "")}"></div>
+        <div class="field"><label class="label" for="smtp-pass">Password</label><input class="input mono" id="smtp-pass" name="password" type="password" autocomplete="new-password" placeholder="${smtp?.hasPassword ? "Saved — leave empty to keep it" : ""}"></div>
+      </div>
+      <div class="field"><label class="label" for="smtp-from">Send as</label><input class="input" id="smtp-from" name="from" required placeholder="Acme Apps &lt;apps@example.com&gt;" value="${esc(smtp?.from ?? "")}">
+        <p class="help">The sender people see. The password is stored encrypted and never shown again.</p></div>
+      <div id="smtp-msg" role="status"></div>
+      <div class="form-actions">${smtp ? `<button class="btn btn-ghost" type="button" data-action="smtp-off" style="margin-right:auto">Turn off</button>` : ""}
+        <button class="btn btn-secondary" type="button" data-action="smtp-test">Send me a test email</button><button class="btn btn-primary" type="submit">Save email settings</button></div>
+    </form>
+
     <form class="card panel settings-ai" id="ai">
       <div class="panel-head panel-head-row"><div><h2>${icon("sparkles")} AI assistant</h2>
         <p>Any OpenAI-compatible endpoint: OpenAI, Azure OpenAI, Ollama, vLLM, LM Studio or your own model server. It drafts descriptions and release notes, writes screenshot alt text and analyses the store. People review everything before it's saved.</p></div>
@@ -66,6 +87,7 @@ export async function render(view, ctx) {
     </form>`;
 
   const form = view.querySelector("#form");
+  mountSmtp(view, smtp);
   const check = async () => {
     const hex = form.primary.value;
     if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
@@ -136,4 +158,49 @@ export async function render(view, ctx) {
       toast(err instanceof ApiError ? `${err.message} ${err.detailText}` : "Couldn't save", "error");
     }
   });
+}
+
+function mountSmtp(view, smtp) {
+  const form = view.querySelector("#smtp");
+  const body = () => {
+    const f = new FormData(form);
+    const b = { host: String(f.get("host")).trim(), port: Number(f.get("port")), security: f.get("security"), user: String(f.get("user")).trim(), from: String(f.get("from")).trim() };
+    if (f.get("password")) b.password = f.get("password");
+    return b;
+  };
+  const msg = (ok, text) => {
+    view.querySelector("#smtp-msg").innerHTML = `<p class="check-line ${ok ? "ok" : "bad"}">${icon(ok ? "circle-check" : "triangle-alert")}<span></span></p>`;
+    view.querySelector("#smtp-msg span").textContent = text;
+  };
+  const port = form.querySelector("#smtp-port");
+  form.querySelector("#smtp-sec").addEventListener("change", (e) => {
+    const usual = { starttls: 587, tls: 465, none: 25 };
+    if ([587, 465, 25].includes(Number(port.value))) port.value = usual[e.target.value];
+  });
+  form.addEventListener("click", async (e) => {
+    const act = e.target.closest("[data-action]")?.dataset.action;
+    if (act === "smtp-test") {
+      if (!form.reportValidity()) return;
+      msg(true, "Sending…");
+      try {
+        // With nothing changed, test what is saved (including its saved password).
+        const r = await api("/api/v1/admin/smtp/test", { method: "POST", body: body() });
+        msg(true, `Sent to ${r.to} in ${(r.ms / 1000).toFixed(1)} s. Check your inbox.`);
+      } catch (err) { msg(false, `${err.message}${err.detailText ? ` — ${err.detailText}` : ""}`); }
+    }
+    if (act === "smtp-off" && confirm("Turn off email? The saved password is deleted and nothing more is sent.")) {
+      await api("/api/v1/admin/smtp", { method: "DELETE" });
+      toast("Email turned off");
+      setTimeout(() => location.reload(), 500);
+    }
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/v1/admin/smtp", { method: "PUT", body: body() });
+      toast("Email settings saved");
+      setTimeout(() => location.reload(), 600);
+    } catch (err) { msg(false, `${err.message} ${err.detailText}`); }
+  });
+  if (location.hash === "#email") form.scrollIntoView();
 }

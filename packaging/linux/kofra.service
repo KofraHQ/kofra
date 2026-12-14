@@ -10,6 +10,7 @@ User=kofra
 Group=kofra
 Environment=KOFRA_CONFIG=/etc/kofra/kofra.env
 Environment=KOFRA_HOME=/opt/kofra
+Environment=KOFRA_INSTALL_METHOD=deb
 ExecStart=/opt/kofra/node/bin/node /opt/kofra/server.mjs serve
 Restart=on-failure
 RestartSec=5

@@ -171,10 +171,15 @@ export function sidebarHTML({ storeName, path = "/", user, counts = {} }) {
         ${link("/my-apps", "My apps", "package")}
         ${link("/publish", "Publish an app", "upload")}
       </nav>` : "";
+  const developer = role === "member"
+    ? `<nav class="nav-group nav" aria-label="Publishing"><div class="nav-title">Publishing</div>
+        ${link("/developer-access", "Become a publisher", "user-check")}
+      </nav>` : "";
   const admin = role === "admin"
     ? `<nav class="nav-group nav" aria-label="Admin"><div class="nav-title">Admin</div>
         ${link("/admin", "Overview", "chart-column")}
         ${link("/admin/review", "Review queue", "clipboard-check", counts.review)}
+        ${link("/admin/developers", "Developer requests", "user-check", counts.developers)}
         ${link("/admin/users", "People", "users")}
         ${link("/admin/announcements", "Announcements", "bell")}
         ${link("/admin/settings", "Settings", "settings")}
@@ -186,6 +191,7 @@ export function sidebarHTML({ storeName, path = "/", user, counts = {} }) {
     </a>
     <nav class="nav-group nav" aria-label="Browse">${link("/", "Discover", "compass")}${link("/browse", "All apps", "layout-grid")}${desktop ? link("/installed", "Installed", "package", counts.updates) : ""}</nav>
     ${publishing}
+    ${developer}
     ${admin}
     <div class="sidebar-foot">
       ${desktop ? "" : `<a class="desktop-link" href="/desktop" data-link>${icon("monitor")}<span><b>Kofra Desktop</b><span>Install apps in one click</span></span></a>`}

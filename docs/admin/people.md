@@ -11,6 +11,18 @@ were last active, and whether their access is active.
 | **Publisher** | Everything a member can, plus create apps, upload releases, screenshots and icons, use API tokens, use AI writing help, and see their own apps' Insights |
 | **Admin** | Everything, plus review releases, feature apps, post announcements, manage every app, manage people, change settings and see store-wide statistics. Admins' own releases skip review |
 
+## Developer access
+
+Everyone starts as a **member**. Someone who wants to publish opens **Become a publisher**, writes
+a few sentences about what they want to publish, and applies. Admins see it under **Admin →
+Developer requests** (with a count in the sidebar) and either **Approve** it, which makes the
+person a publisher straight away, or **Send back** with a note explaining why. Applicants see the
+outcome on the same page, and by email if [email](/configure/email) is set up. People can withdraw
+an open application, and apply again after one is sent back.
+
+With LDAP group settings, an approved publisher keeps publisher access even when they aren't in
+your directory's publisher group.
+
 ## Adding people
 
 **Add person** creates a local account with a name, an email, a temporary password (one is

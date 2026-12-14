@@ -265,7 +265,9 @@ async function upsertLdapUser(db: Db, storeId: string, cfg: LdapConfig, id: Ldap
     "SELECT id, store_id, email, name, role, status FROM users WHERE store_id = $1 AND (external_id = $2 OR lower(email) = $3)",
     [storeId, id.dn, id.email],
   );
-  const role = roleFromGroups(cfg, id.groups, existing?.role);
+  let role = roleFromGroups(cfg, id.groups, existing?.role);
+  // An admin approved this person's developer application; directory groups don't take that back.
+  if (existing && role === "member" && existing.role === "publisher" && (await db.one("SELECT 1 FROM publisher_requests WHERE user_id = $1 AND status = 'approved'", [existing.id]))) role = "publisher";
   if (existing) {
     return (await db.one<UserRow>(
       "UPDATE users SET name = coalesce($2, name), role = $3, external_id = $4, auth_source = 'ldap' WHERE id = $1 RETURNING id, store_id, email, name, role, status, auth_source",

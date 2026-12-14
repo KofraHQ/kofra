@@ -59,6 +59,8 @@ override the file. Restart Kofra after a change.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `KOFRA_UPDATE_CHECK` | `true` | Look for newer Kofra releases on GitHub and show admins the update strip. `false` turns it off |
+| `KOFRA_UPDATE_REPO` | `vineetjk/kofra` | GitHub repository (`owner/name`) releases are read from |
 | `KOFRA_DESKTOP_URL` | `https://github.com/vineetjk/kofra/releases/latest` | Where the store's **Kofra Desktop** page sends people to download the app. Point it at an internal mirror if people can't reach GitHub |
 
 ## Advanced

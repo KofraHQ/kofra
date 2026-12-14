@@ -37,6 +37,9 @@ export interface Ctx {
   invalidateStore(): void;
   /** Runs after first-run setup, before the response (demo mode seeds the catalogue here). */
   afterSetup?: () => Promise<void>;
+  /** Replaces the SMTP client; tests use it to capture email. */
+  mailTransport?: import("./mail.js").TransportFactory;
+  log?: { warn(obj: object, msg: string): void };
 }
 
 declare module "fastify" {

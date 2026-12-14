@@ -12,7 +12,8 @@ const when = (iso) => new Date(iso).toLocaleString("en", { day: "numeric", month
 export async function render(view, ctx) {
   ctx.setTitle("Announcements");
   ctx.setCrumbs([["Admin"], ["Announcements"]]);
-  const apps = (await api("/api/v1/apps?mine=1")).items;
+  const [apps, smtp] = await Promise.all([api("/api/v1/apps?mine=1").then((r) => r.items), api("/api/v1/admin/smtp")]);
+  const mailOn = !!smtp;
 
   view.innerHTML = `
     <div class="page-head">
@@ -34,13 +35,14 @@ export async function render(view, ctx) {
         const reach = people[n.audience] ?? people.everyone;
         return `<tr>
           <td><div class="announce-row"><span class="badge ${k.badge}">${icon(k.icon)}${k.label}</span>
-            <div><b>${esc(n.title)}</b><span class="text-muted">${n.app ? `${esc(n.app.name)} · ` : ""}by ${esc(n.createdBy ?? "an admin")}</span></div></div></td>
+            <div><b>${esc(n.title)}</b><span class="text-muted">${n.app ? `${esc(n.app.name)} · ` : ""}by ${esc(n.createdBy ?? "an admin")}${n.emailedAt ? ` · ${icon("mail", "icon-sm")} emailed to ${n.emailRecipients}` : ""}</span></div></div></td>
           <td class="col-type text-muted">${AUDIENCE[n.audience]}</td>
           <td><span class="badge ${cls}">${label}</span></td>
           <td class="col-updated text-muted nowrap">${n.status === "scheduled" ? `From ${esc(when(n.startsAt))}` : esc(date(n.startsAt))}${n.endsAt ? ` – ${esc(n.status === "ended" ? date(n.endsAt) : when(n.endsAt))}` : ""}</td>
           <td class="right num">${n.reads} <span class="text-muted">of ${reach}</span></td>
           <td class="right"><div class="row-actions">
             <button class="btn btn-ghost btn-sm" type="button" data-edit="${n.id}">Edit</button>
+            ${n.status === "live" && mailOn && !n.emailedAt ? `<button class="btn btn-ghost btn-sm" type="button" data-email="${n.id}" title="Send this to ${esc(AUDIENCE[n.audience].toLowerCase())} by email">Email</button>` : ""}
             ${n.status === "live" ? `<button class="btn btn-ghost btn-sm" type="button" data-end="${n.id}">End now</button>` : ""}
             <button class="btn btn-ghost btn-icon btn-sm" type="button" data-delete="${n.id}" aria-label="Delete ${esc(n.title)}">${icon("trash-2")}</button>
           </div></td></tr>`;
@@ -86,6 +88,7 @@ export async function render(view, ctx) {
               <div class="segmented"><label><input type="radio" name="endMode" value="never" ${n.endsAt ? "" : "checked"}>Never</label><label><input type="radio" name="endMode" value="on" ${n.endsAt ? "checked" : ""}>On a date</label></div>
               <input class="input" type="datetime-local" name="endsAt" value="${n.endsAt ? toLocal(n.endsAt) : ""}" ${n.endsAt ? "" : "hidden"}></div>
           </div>
+          ${!editing && mailOn ? `<label class="switch-row"><input type="checkbox" name="email"><span><b>Also send it by email</b><span class="help">Goes out straight away to the people who see it, except anyone who has turned store emails off.</span></span></label>` : ""}
           ${editing && n.reads ? `<p class="help">${n.reads} ${n.reads === 1 ? "person has" : "people have"} already closed it and won't see it again.</p>` : ""}
           <div id="editor-msg" role="alert"></div>
         </div>
@@ -123,15 +126,17 @@ export async function render(view, ctx) {
         endsAt: v.endMode === "on" ? fromLocal(v.endsAt) : null,
       };
       if (v.startMode === "later") body.startsAt = fromLocal(v.startsAt);
+      if (!editing && v.email) body.email = true;
       const msg = dialog.querySelector("#editor-msg");
       if (!body.title) return (msg.innerHTML = `<p class="field-error">${icon("triangle-alert")}<span>Give it a title.</span></p>`);
       if (v.startMode === "later" && !v.startsAt) return (msg.innerHTML = `<p class="field-error">${icon("triangle-alert")}<span>Choose when it starts.</span></p>`);
       if (v.endMode === "on" && !v.endsAt) return (msg.innerHTML = `<p class="field-error">${icon("triangle-alert")}<span>Choose when it ends.</span></p>`);
       try {
+        let sent;
         if (editing) await api(`/api/v1/announcements/${n.id}`, { method: "PATCH", body });
-        else await api("/api/v1/announcements", { method: "POST", body });
+        else sent = (await api("/api/v1/announcements", { method: "POST", body })).emailed;
         dialog.close();
-        toast(editing ? "Announcement saved" : v.startMode === "later" ? "Announcement scheduled" : "Announcement published");
+        toast(editing ? "Announcement saved" : sent !== undefined ? `Announcement published and emailed to ${sent} ${sent === 1 ? "person" : "people"}` : v.startMode === "later" ? "Announcement scheduled" : "Announcement published");
         items = await load();
       } catch (err) {
         msg.innerHTML = `<p class="field-error">${icon("triangle-alert")}<span></span></p>`;
@@ -146,6 +151,16 @@ export async function render(view, ctx) {
     if (e.target.closest('[data-action="new"]')) return open();
     const edit = e.target.closest("[data-edit]")?.dataset.edit;
     if (edit) return open(items.find((n) => n.id === edit));
+    const mail = e.target.closest("[data-email]")?.dataset.email;
+    if (mail) {
+      const n = items.find((x) => x.id === mail);
+      if (!confirm(`Email "${n.title}" to ${AUDIENCE[n.audience].toLowerCase()} now? It can only be sent once.`)) return;
+      try {
+        const r = await api(`/api/v1/announcements/${mail}/email`, { method: "POST" });
+        toast(`Emailing ${r.recipients} ${r.recipients === 1 ? "person" : "people"}`);
+        items = await load();
+      } catch (err) { toast(err.message, "error"); }
+    }
     const end = e.target.closest("[data-end]")?.dataset.end;
     if (end) {
       await api(`/api/v1/announcements/${end}`, { method: "PATCH", body: { endsAt: new Date().toISOString() } });

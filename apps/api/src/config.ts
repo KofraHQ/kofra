@@ -39,6 +39,12 @@ export interface Config {
   secret?: string;
   /** Where the desktop client can be downloaded; shown in the store. */
   desktopUrl: string;
+  /** How this copy was installed; decides whether the store can update itself. */
+  installMethod: "deb" | "msi" | "docker" | "manual";
+  /** Look for newer releases on GitHub (admins only see the result). */
+  updateCheck: boolean;
+  /** GitHub repository releases are read from, owner/name. */
+  updateRepo: string;
 }
 
 /**
@@ -93,6 +99,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: get("KOFRA_LOG_LEVEL") ?? "info",
     secret: get("KOFRA_SECRET") || undefined,
     desktopUrl: get("KOFRA_DESKTOP_URL") ?? "https://github.com/vineetjk/kofra/releases/latest",
+    installMethod: ["deb", "msi", "docker"].includes(get("KOFRA_INSTALL_METHOD") ?? "") ? (get("KOFRA_INSTALL_METHOD") as "deb" | "msi" | "docker") : "manual",
+    updateCheck: bool("KOFRA_UPDATE_CHECK", true),
+    updateRepo: /^[\w.-]+\/[\w.-]+$/.test(get("KOFRA_UPDATE_REPO") ?? "") ? get("KOFRA_UPDATE_REPO")! : "vineetjk/kofra",
     ldap: ldapUrl
       ? {
           url: ldapUrl,

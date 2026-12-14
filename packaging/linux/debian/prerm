@@ -3,5 +3,6 @@ set -e
 if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
   systemctl stop kofra.service 2>/dev/null || true
   systemctl disable kofra.service >/dev/null 2>&1 || true
+  systemctl disable --now kofra-updater.path >/dev/null 2>&1 || true
 fi
 exit 0

@@ -9,6 +9,9 @@ import { authRoutes, installAuth } from "./auth.js";
 import { catalogueRoutes } from "./catalogue.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
+import { mailRoutes } from "./mail.js";
+import { developerRoutes } from "./developers.js";
+import { type Fetch, updateRoutes } from "./updates.js";
 import { type Ctx, HttpError, installErrorHandler, type StoreRow } from "./http.js";
 import { newToken } from "./passwords.js";
 import { Secrets } from "./secrets.js";
@@ -34,15 +37,17 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/settings", "/admin/announcements", "/account", "/desktop", "/installed"];
+export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/developer-access", "/admin/settings", "/admin/announcements", "/account", "/desktop", "/installed"];
 
-export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object }): KofraApi {
+export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; mailTransport?: import("./mail.js").TransportFactory }): KofraApi {
   const { db, config } = opts;
   const setupToken = config.setupToken ?? newToken();
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: true });
 
   let cached: StoreRow | undefined;
   const ctx: Ctx = {
+    log: app.log,
+    mailTransport: opts.mailTransport,
     db,
     config,
     storage: new LocalStorage(config.filesDir),
@@ -72,6 +77,9 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);
   announcementRoutes(app, ctx);
+  updateRoutes(app, ctx, { fetch: opts.fetch });
+  mailRoutes(app, ctx);
+  developerRoutes(app, ctx);
 
   /* ---------- web UI ---------- */
   const sendFile = async (reply: FastifyReply, name: string, cache = "no-cache") => {

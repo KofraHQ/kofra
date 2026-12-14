@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { type Ctx, HttpError, requireUser } from "./http.js";
+import { Mailer, inBackground } from "./mail.js";
 import { policyOf } from "./store.js";
 
 /*
@@ -24,6 +25,8 @@ const Fields = z.object({
   audience: Audience.default("everyone"),
   startsAt: When.optional(),
   endsAt: When.optional(),
+  /** On create only: also email it to the audience, right away. */
+  email: z.boolean().optional(),
 });
 
 const ROLE_AUDIENCES: Record<string, string[]> = {
@@ -35,7 +38,7 @@ const ROLE_AUDIENCES: Record<string, string[]> = {
 
 const SELECT = `
   SELECT n.id, n.kind, n.title, n.body, n.cta_label AS "ctaLabel", n.cta_url AS "ctaUrl", n.audience,
-         n.starts_at AS "startsAt", n.ends_at AS "endsAt", n.created_at AS "createdAt", n.updated_at AS "updatedAt",
+         n.starts_at AS "startsAt", n.ends_at AS "endsAt", n.created_at AS "createdAt", n.updated_at AS "updatedAt", n.emailed_at AS "emailedAt", n.email_recipients AS "emailRecipients",
          CASE WHEN a.id IS NULL THEN NULL ELSE json_build_object(
            'slug', a.slug, 'name', l.title, 'summary', l.short_description, 'type', a.type,
            'iconUrl', CASE WHEN a.icon_key IS NULL THEN NULL ELSE '/media/icon/' || a.slug END,
@@ -62,6 +65,42 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
 
   function checkWindow(startsAt: Date, endsAt: Date | null) {
     if (endsAt && endsAt <= startsAt) throw new HttpError(422, "The end must be after the start");
+  }
+
+  const ROLES_FOR: Record<string, string[]> = { everyone: ["member", "publisher", "admin"], publishers: ["publisher", "admin"], admins: ["admin"] };
+  const KIND_LABEL: Record<string, string> = { news: "News", update: "Update", important: "Important" };
+
+  /** Emails a live announcement to its audience, once. Returns how many people it goes to. */
+  async function emailAnnouncement(storeId: string, id: string, authorId: string): Promise<number> {
+    const mailer = await Mailer.of(ctx);
+    if (!mailer) throw new HttpError(409, "Email isn't set up. An admin can add the mail server in Settings.");
+    const n = await ctx.db.one<{ kind: string; title: string; body: string; ctaLabel: string | null; ctaUrl: string | null; audience: string; startsAt: string; endsAt: string | null; emailedAt: string | null; app: { slug: string; name: string; version: string | null } | null }>(
+      `${SELECT} WHERE n.id = $1 AND n.store_id = $2`, [id, storeId]);
+    if (!n) throw new HttpError(404, "Announcement not found");
+    if (n.emailedAt) throw new HttpError(409, "This announcement has already been emailed.");
+    const status = statusOf(n);
+    if (status !== "live") throw new HttpError(409, status === "scheduled" ? "Email it once it goes live; email is sent straight away." : "This announcement has ended.");
+    const people = await ctx.db.query<{ email: string }>(
+      `SELECT email FROM users WHERE store_id = $1 AND status = 'active' AND email_updates AND role = ANY($2) AND id <> $3 AND email NOT LIKE '%@ldap.local'`,
+      [storeId, ROLES_FOR[n.audience]!, authorId],
+    );
+    const claimed = await ctx.db.query("UPDATE announcements SET emailed_at = now(), email_recipients = $2 WHERE id = $1 AND emailed_at IS NULL RETURNING id", [id, people.length]);
+    if (!claimed.length) throw new HttpError(409, "This announcement has already been emailed.");
+
+    const button = n.ctaLabel && n.ctaUrl
+      ? { label: n.ctaLabel, ...(n.ctaUrl.startsWith("/") ? { path: n.ctaUrl } : { url: n.ctaUrl }) }
+      : n.app ? { label: `View ${n.app.name}`, path: `/apps/${n.app.slug}` } : undefined;
+    const paragraphs = [
+      ...(n.app ? [`${n.app.name}${n.app.version ? ` ${n.app.version}` : ""}`] : []),
+      ...n.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean),
+    ];
+    const account = mailer.link("/account");
+    const mail = mailer.compose({
+      heading: n.title, paragraphs, button,
+      footer: `You get store updates by email. Turn them off under Account${account ? `: ${account}` : "."}`,
+    });
+    inBackground(mailer.sendAll(people.map((p) => ({ to: p.email, subject: `${KIND_LABEL[n.kind] ?? "News"}: ${n.title}`, ...mail }))));
+    return people.length;
   }
 
   /* ---------- for everyone ---------- */
@@ -127,6 +166,10 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
     const startsAt = b.startsAt ? new Date(b.startsAt) : new Date();
     const endsAt = b.endsAt ? new Date(b.endsAt) : null;
     checkWindow(startsAt, endsAt);
+    if (b.email) {
+      if (!(await Mailer.of(ctx))) throw new HttpError(409, "Email isn't set up. An admin can add the mail server in Settings.");
+      if (startsAt.getTime() > Date.now() + 60_000) throw new HttpError(422, "Email goes out straight away, so it can't be combined with a later start time");
+    }
     const row = await ctx.db.one<{ id: string }>(
       `INSERT INTO announcements (store_id, kind, title, body, app_id, cta_label, cta_url, audience, starts_at, ends_at, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
@@ -134,7 +177,13 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
     );
     // The author has just seen it in the preview; it shouldn't pop up for them as well.
     await ctx.db.query("INSERT INTO announcement_reads (announcement_id, user_id) VALUES ($1, $2)", [row!.id, u.id]);
-    return reply.code(201).send({ id: row!.id });
+    const recipients = b.email ? await emailAnnouncement(u.storeId, row!.id, u.id) : undefined;
+    return reply.code(201).send({ id: row!.id, emailed: recipients });
+  });
+
+  app.post<{ Params: { id: string } }>("/api/v1/announcements/:id/email", async (req, reply) => {
+    const u = requireUser(req, "admin");
+    return reply.code(202).send({ recipients: await emailAnnouncement(u.storeId, req.params.id, u.id) });
   });
 
   app.patch<{ Params: { id: string } }>("/api/v1/announcements/:id", async (req) => {

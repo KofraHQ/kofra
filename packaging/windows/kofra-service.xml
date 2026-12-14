@@ -8,6 +8,7 @@
   <workingdirectory>%ProgramData%\Kofra</workingdirectory>
   <env name="KOFRA_CONFIG" value="%ProgramData%\Kofra\kofra.env" />
   <env name="KOFRA_HOME" value="%BASE%" />
+  <env name="KOFRA_INSTALL_METHOD" value="msi" />
   <startmode>Automatic</startmode>
   <stoptimeout>30 sec</stoptimeout>
   <onfailure action="restart" delay="10 sec" />

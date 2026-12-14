@@ -5,8 +5,9 @@ import { loadConfig } from "./config.js";
 import { migrate, openDb } from "./db.js";
 import { seedDemo } from "./demo.js";
 import { hashPassword, newToken } from "./passwords.js";
+import { applyUpdate } from "./updater.js";
+import { VERSION } from "./version.js";
 
-export const VERSION = process.env.KOFRA_VERSION ?? "0.1.0";
 
 const HELP = `Kofra ${VERSION} — self-hosted app store
 
@@ -15,6 +16,7 @@ Usage: kofra [command]
   serve                       Start the server (default)
   migrate                     Apply database migrations and exit
   reset-password <email>      Set a new random password for a local account
+  apply-update                Install the update an admin requested (run by the system updater)
   version                     Print the version
 
 Configuration is read from environment variables and from the file named by KOFRA_CONFIG.
@@ -24,6 +26,13 @@ async function main() {
   const [command = "serve", ...args] = process.argv.slice(2);
   if (command === "version" || command === "--version") return console.log(VERSION);
   if (command === "help" || command === "--help") return console.log(HELP);
+
+  if (command === "apply-update") {
+    // Runs as root or SYSTEM, outside the server, so it never opens the database.
+    if (process.platform === "win32" && !process.env.KOFRA_CONFIG && process.env.ProgramData) process.env.KOFRA_CONFIG = join(process.env.ProgramData, "Kofra", "kofra.env");
+    if (process.platform === "win32") process.env.KOFRA_INSTALL_METHOD ??= "msi";
+    return process.exit((await applyUpdate({ config: loadConfig(), currentVersion: VERSION })) ? 0 : 1);
+  }
 
   const config = loadConfig();
   const db = await openDb({ url: config.databaseUrl, dataDir: config.databaseUrl ? undefined : `${config.dataDir}/db` });
