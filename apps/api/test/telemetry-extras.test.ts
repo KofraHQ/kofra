@@ -93,3 +93,24 @@ describe("new-issue alerts", () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+describe("release health", () => {
+  it("shows adoption, crash-free sessions and users, and new issues for each version", async () => {
+    const { pub, send } = await setup();
+    const sess = (d: string, s: string, v: string) => ({ type: "session", deviceId: d, sessionId: s, version: v });
+    await send([
+      sess("a", "s1", "1.0.0"), sess("b", "s2", "1.0.0"), sess("c", "s3", "1.0.0"), sess("d", "s4", "1.0.0"),
+      sess("e", "s5", "1.1.0"), sess("f", "s6", "1.1.0"),
+      { type: "crash", name: "Error", message: "boom now", stack: "Error\n    at go (a.js:1:1)", deviceId: "e", sessionId: "s5", version: "1.1.0" },
+      { type: "error", name: "Error", message: "handled one", deviceId: "a", sessionId: "s1", version: "1.0.0" },
+    ]);
+    const r = (await pub.get("/api/v1/apps/ff/telemetry/releases?range=7d")).json();
+    expect(r.range).toBe("7d");
+    const by = Object.fromEntries(r.items.map((v: { version: string }) => [v.version, v]));
+    expect(by["1.0.0"]).toMatchObject({ users: 4, sessions: 4, crashes: 0, errors: 1, crashFreeSessions: 1, crashFreeUsers: 1, newIssues: 1 });
+    expect(by["1.0.0"].adoption).toBeCloseTo(4 / 6);
+    expect(by["1.1.0"]).toMatchObject({ users: 2, sessions: 2, crashes: 1, crashFreeSessions: 0.5, crashFreeUsers: 0.5, newIssues: 1 });
+    expect(r.items).toHaveLength(2); // newest first
+    expect((await pub.get("/api/v1/apps/ff/telemetry/releases?range=bogus")).json().range).toBe("7d");
+  });
+});

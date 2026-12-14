@@ -270,6 +270,45 @@ export function telemetryRoutes(app: FastifyInstance, ctx: Ctx) {
     };
   });
 
+  /** How each version is doing: who runs it, and how often it crashes. */
+  app.get<{ Params: { slug: string }; Querystring: { range?: string } }>("/api/v1/apps/:slug/telemetry/releases", async (req) => {
+    const a = await manageableApp(ctx, req, req.params.slug);
+    const range = req.query.range && RANGES[req.query.range] ? req.query.range : "7d";
+    const r = RANGES[range]!;
+    const rows = await ctx.db.query<{
+      version: string; users: number; sessions: number; crashedSessions: number; crashedUsers: number; errors: number; crashes: number; firstSeen: string; lastSeen: string;
+    }>(
+      `SELECT coalesce(version, 'unknown') AS version,
+              count(DISTINCT device_id)::int AS users,
+              count(*) FILTER (WHERE kind = 'session')::int AS sessions,
+              count(DISTINCT coalesce(session_id, id::text)) FILTER (WHERE kind = 'crash')::int AS "crashedSessions",
+              count(DISTINCT device_id) FILTER (WHERE kind = 'crash')::int AS "crashedUsers",
+              count(*) FILTER (WHERE kind = 'error')::int AS errors,
+              count(*) FILTER (WHERE kind = 'crash')::int AS crashes,
+              min(at) AS "firstSeen", max(at) AS "lastSeen"
+         FROM telemetry_events WHERE app_id = $1 AND at > now() - interval '${r.interval}'
+        GROUP BY 1 ORDER BY min(at) DESC LIMIT 12`,
+      [a.id],
+    );
+    const fresh = await ctx.db.query<{ version: string; n: number }>(
+      `SELECT coalesce(first_version, 'unknown') AS version, count(*)::int AS n FROM issues WHERE app_id = $1 AND first_seen > now() - interval '${r.interval}' GROUP BY 1`,
+      [a.id],
+    );
+    const newIssues = new Map(fresh.map((f) => [f.version, f.n]));
+    const allUsers = (await ctx.db.one<{ n: number }>(`SELECT count(DISTINCT device_id)::int AS n FROM telemetry_events WHERE app_id = $1 AND at > now() - interval '${r.interval}'`, [a.id]))?.n ?? 0;
+    return {
+      range,
+      items: rows.map((v) => ({
+        ...v,
+        adoption: allUsers ? v.users / allUsers : 0,
+        // Without session events there is nothing to divide by, so say so instead of showing 100%.
+        crashFreeSessions: v.sessions ? Math.max(0, 1 - v.crashedSessions / v.sessions) : null,
+        crashFreeUsers: v.users ? Math.max(0, 1 - v.crashedUsers / v.users) : null,
+        newIssues: newIssues.get(v.version) ?? 0,
+      })),
+    };
+  });
+
   app.get<{ Params: { slug: string }; Querystring: { status?: string } }>("/api/v1/apps/:slug/issues", async (req) => {
     const a = await manageableApp(ctx, req, req.params.slug);
     const status = ["open", "resolved", "ignored"].includes(req.query.status ?? "") ? req.query.status : "open";

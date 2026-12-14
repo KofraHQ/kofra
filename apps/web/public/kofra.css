@@ -808,7 +808,8 @@ body { letter-spacing: -0.006em; }
 .kpi > span { display: flex; align-items: center; gap: 6px; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-success) 60%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
 .kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.kpi b.warn { color: var(--c-warning); } .kpi b.bad, td.bad { color: var(--c-danger); }
+.kpi b.warn, td.warn { color: var(--c-warning); } .kpi b.bad, td.bad { color: var(--c-danger); }
+.meter-inline { display: inline-block; width: 72px; vertical-align: middle; margin-right: var(--s-2); }
 .insights-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); margin-top: var(--s-4); }
 .insights-grid .span-2 { grid-column: 1 / -1; }
 .chart { position: relative; margin: 0; height: var(--chart-h, 200px); padding: 0 0 22px 36px; }

@@ -110,10 +110,7 @@ except Exception as e:
             { label: "Errors and crashes", values: s.series.map((p) => p.errors), color: COLORS.errors },
           ], labels)}
         </section>
-        <section class="card panel"><div class="panel-head"><h2>Versions</h2></div>
-          <table class="compact"><thead><tr><th>Version</th><th class="right">Users</th><th class="right">Crashes</th></tr></thead>
-          <tbody>${s.byVersion.map((v) => `<tr><td class="mono">${esc(v.version)}</td><td class="right num">${compact(v.users)}</td><td class="right num ${v.crashes ? "bad" : ""}">${v.crashes}</td></tr>`).join("")}</tbody></table>
-        </section>
+        <section class="card panel span-2" id="health"><div class="panel-head"><h2>Release health</h2><p>How each version is doing, newest first</p></div><div id="health-body"></div></section>
         <section class="card panel"><div class="panel-head"><h2>Platforms</h2></div>
           <ul class="meter-list">${s.byOs.map((o) => { const tot = s.byOs.reduce((n, x) => n + x.users, 0) || 1; return `<li>${icon((OS[o.os] ?? OS.any).icon, "icon-sm")}<span>${esc(osLabel(o.os) === "All platforms" ? o.os : osLabel(o.os))}</span><div class="meter"><span style="width:${(o.users / tot) * 100}%"></span></div><span class="num text-muted">${o.users}</span></li>`; }).join("")}</ul>
         </section>
@@ -131,7 +128,23 @@ except Exception as e:
         <div class="card" id="issues"></div>
       </section>`;
     loadIssues();
-    if (!empty) startLive();
+    if (!empty) { loadHealth(); startLive(); }
+  }
+
+  async function loadHealth() {
+    const { items } = await api(`/api/v1/apps/${slug}/telemetry/releases?range=${range === "24h" ? "24h" : range}`);
+    const pct = (v) => (v == null ? "–" : `${(v * 100).toFixed(v > 0.99 ? 2 : 1)}%`);
+    $("health-body").innerHTML = items.length
+      ? `<table class="compact"><thead><tr><th>Version</th><th>Adoption</th><th class="right">Sessions</th><th class="right">Crash-free sessions</th><th class="right">Crash-free users</th><th class="right">New issues</th><th>First seen</th></tr></thead>
+        <tbody>${items.map((v) => `<tr><td class="mono">${esc(v.version)}</td>
+          <td><div class="meter meter-inline"><span style="width:${Math.round(v.adoption * 100)}%"></span></div> <span class="num text-muted">${Math.round(v.adoption * 100)}% · ${compact(v.users)}</span></td>
+          <td class="right num">${compact(v.sessions)}</td>
+          <td class="right num ${crashTone(v.crashFreeSessions)}">${pct(v.crashFreeSessions)}</td>
+          <td class="right num ${crashTone(v.crashFreeUsers)}">${pct(v.crashFreeUsers)}</td>
+          <td class="right num ${v.newIssues ? "warn" : ""}">${v.newIssues}</td>
+          <td class="text-muted">${esc(timeAgo(v.firstSeen))}</td></tr>`).join("")}</tbody></table>
+        <p class="help">Crash-free numbers need the app to send a session when it starts, which <code>init</code> does.</p>`
+      : `<p class="text-muted">No versions reported in this period.</p>`;
   }
 
   async function loadIssues() {

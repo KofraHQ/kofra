@@ -61,6 +61,18 @@ random **session ID**, and a timestamp. See the [event format](/reference/events
 
 Periods are the last 24 hours, 7 days or 30 days.
 
+## Release health
+
+The **Release health** table on Insights shows each version that reported in the chosen period, newest
+first: its share of the people using the app (adoption), sessions, **crash-free sessions** and
+**crash-free users**, and how many new issues first appeared in that version. Use it after a release to
+see whether people are moving to it and whether it crashes more than the one before. The same numbers
+are at `GET /api/v1/apps/:slug/telemetry/releases?range=7d`.
+
+Crash-free sessions is `1 − crashed sessions ÷ sessions`, and crash-free users is `1 − users who
+crashed ÷ users`. Both need the SDK's `init`, which sends a session event on start. A version with no
+session events shows a dash instead of a misleading 100%.
+
 ## Issues
 
 Errors and crashes are grouped into **issues** so one bug shows once, however many times it
