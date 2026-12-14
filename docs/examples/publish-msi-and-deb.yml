@@ -21,7 +21,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Replace with your own build. This example packages the files in .\build with WiX.
       - name: Build the app
         run: |
@@ -50,7 +50,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Replace with your own build.
       - name: Build the app
         run: mkdir -p build && printf '#!/bin/sh\necho hello\n' > build/my-tool && chmod +x build/my-tool
