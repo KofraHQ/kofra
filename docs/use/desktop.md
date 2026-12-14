@@ -20,9 +20,11 @@ Get it from the store's **Kofra Desktop** page (in the sidebar), or from the
 Admins can point the store's download page at an internal copy with
 [`KOFRA_DESKTOP_URL`](/configure/settings#kofra-desktop).
 
-::: warning Unsigned builds
-Builds aren't code-signed yet. Windows SmartScreen may ask you to confirm (**More info → Run
-anyway**), and on macOS right-click the app and choose **Open** the first time.
+::: warning Some builds may be unsigned
+Release builds are signed on Windows and notarised on macOS only when the project's maintainers have
+set up signing certificates. If a build isn't signed, Windows SmartScreen may ask you to confirm
+(**More info → Run anyway**), and on macOS right-click the app and choose **Open** the first time.
+Check the file against `SHA256SUMS` on the release page either way.
 :::
 
 ## Connect to your store

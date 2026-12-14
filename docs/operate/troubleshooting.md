@@ -41,4 +41,4 @@ Start with the logs: `journalctl -u kofra -f` on Linux,
 | --- | --- |
 | *The downloaded file doesn't match the store's checksum* | The file changed on the way (a proxy rewriting downloads, or a corrupted file on the server). The file is deleted and nothing runs |
 | A `.deb` opens the software centre instead of installing | `pkexec` isn't installed, or `apt-get` isn't available |
-| macOS says the app is from an unidentified developer | Builds are unsigned for now. Right-click → **Open** the first time |
+| macOS says the app is from an unidentified developer | That build wasn't signed and notarised. Right-click → **Open** the first time |

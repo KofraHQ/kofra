@@ -50,6 +50,7 @@
 - [x] Automatic migrations; `.deb` with systemd and pre-upgrade backup; `.msi` with a Windows service;
       Docker image and Compose
 - [x] Release workflow building `.deb` (x64, ARM64), `.msi`, Kofra Desktop and the image on every version tag
+- [x] Release pipeline signs and notarises Kofra Desktop when certificates are added as secrets (none are configured yet), and can sign `SHA256SUMS` with GPG
 
 ## Next
 
@@ -61,5 +62,5 @@
 | Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |
 | Native installs | winget source, PyPI index, Open VSX for VS Code, APT/RPM repositories, F-Droid |
 | Scale | Multi-store mode, search with typo tolerance |
-| Clients | Signed Kofra Desktop builds, silent updates for MSI apps, uninstall from Kofra Desktop |
+| Clients | Signing for the Linux packages and the server `.msi`, silent updates for MSI apps, uninstall from Kofra Desktop |
 | Telemetry | Retention settings, alerts when a new issue appears, release health per version, .NET and C++ SDKs |

@@ -157,13 +157,56 @@ jobs:
         run: npm pkg set version="${{ needs.build.outputs.version }}" --workspace apps/desktop
       - name: Unit tests
         run: npm test --workspace apps/desktop
+      - name: Work out whether to sign
+        id: sign
+        shell: bash
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # Signing is on when its secrets are set. A half-set group fails the build instead of shipping unsigned by accident.
+          all_or_none() { local set=0 n=0; for v in "$@"; do n=$((n+1)); [ -n "${!v}" ] && set=$((set+1)); done; [ $set -eq 0 ] && return 1; [ $set -eq $n ] && return 0; echo "::error::Only some of these secrets are set: $*"; exit 1; }
+          signed=false
+          case "${{ matrix.name }}" in
+            Windows)
+              if all_or_none WIN_CSC_LINK WIN_CSC_KEY_PASSWORD; then
+                signed=true; echo "CSC_LINK=$WIN_CSC_LINK" >> "$GITHUB_ENV"; echo "CSC_KEY_PASSWORD=$WIN_CSC_KEY_PASSWORD" >> "$GITHUB_ENV"
+              fi ;;
+            macOS)
+              if all_or_none MAC_CSC_LINK MAC_CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; then
+                signed=true; echo "CSC_LINK=$MAC_CSC_LINK" >> "$GITHUB_ENV"; echo "CSC_KEY_PASSWORD=$MAC_CSC_KEY_PASSWORD" >> "$GITHUB_ENV"
+                echo "APPLE_ID=$APPLE_ID" >> "$GITHUB_ENV"; echo "APPLE_APP_SPECIFIC_PASSWORD=$APPLE_APP_SPECIFIC_PASSWORD" >> "$GITHUB_ENV"; echo "APPLE_TEAM_ID=$APPLE_TEAM_ID" >> "$GITHUB_ENV"
+                echo "EXTRA=-c.mac.notarize=true" >> "$GITHUB_ENV"
+              fi ;;
+          esac
+          [ "$signed" = false ] && echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV" && echo "::notice::No signing secrets for ${{ matrix.name }}: this build is unsigned."
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
       - name: Build installers
         shell: bash
         working-directory: apps/desktop
-        env:
-          # Builds are unsigned until signing certificates are configured.
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npx electron-builder ${{ matrix.flag }} --publish never
+        run: npx electron-builder ${{ matrix.flag }} ${EXTRA:-} --publish never
+      - name: Check the Windows signature
+        if: steps.sign.outputs.signed == 'true' && matrix.name == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem apps/desktop/dist/*.exe) {
+            $sig = Get-AuthenticodeSignature $f
+            if ($sig.Status -ne "Valid") { throw "$($f.Name) is not validly signed: $($sig.Status)" }
+            "$($f.Name): signed by $($sig.SignerCertificate.Subject)"
+          }
+      - name: Check the macOS signature and notarisation
+        if: steps.sign.outputs.signed == 'true' && matrix.name == 'macOS'
+        shell: bash
+        run: |
+          app=$(find apps/desktop/dist -maxdepth 3 -name "*.app" | head -1)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          xcrun stapler validate "$app"
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.name }}
@@ -220,6 +263,15 @@ jobs:
           merge-multiple: true
       - name: Checksums
         run: cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Sign the checksums
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then echo "::notice::No GPG_PRIVATE_KEY secret: SHA256SUMS is not signed."; exit 0; fi
+          echo "$GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" --armor --detach-sign out/SHA256SUMS
+          gpg --batch --verify out/SHA256SUMS.asc out/SHA256SUMS
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
