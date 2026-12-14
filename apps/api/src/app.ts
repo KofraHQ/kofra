@@ -19,6 +19,7 @@ import { LocalStorage } from "./storage.js";
 import { oidcRoutes } from "./oidc.js";
 import { passwordRoutes } from "./password.js";
 import { storeRoutes } from "./store.js";
+import { teamRoutes } from "./teams.js";
 import { telemetryRoutes } from "./telemetry.js";
 
 export interface KofraApi {
@@ -39,7 +40,7 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/announcements", "/account", "/desktop", "/installed"];
+export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/announcements", "/account", "/desktop", "/installed"];
 
 export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; mailTransport?: import("./mail.js").TransportFactory }): KofraApi {
   const { db, config } = opts;
@@ -78,6 +79,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   authRoutes(app, ctx);
   passwordRoutes(app, ctx);
   oidcRoutes(app, ctx);
+  teamRoutes(app, ctx);
   catalogueRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);

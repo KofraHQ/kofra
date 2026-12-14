@@ -21,6 +21,7 @@
 - [x] Everyone starts as a member; people apply for developer access and an admin decides
 - [x] A connected directory leads the sign-in page and requires sign-in, so every download is tied to a person
 - [x] Password reset by email and changing your own password
+- [x] Teams, and apps limited to chosen teams (hidden from everyone else)
 - [x] Single sign-on with OpenID Connect (Entra ID, Google, Okta, Keycloak), with group → role mapping
 - [x] Session cookies with cross-site protection, sign-in throttling, password reset from the command line
 
@@ -55,7 +56,7 @@
 | Trust | Virus scanning (ClamAV), signature checks for MSI/APK/VSIX, SBOM, two-factor sign-in |
 | Publishing | MCP server for publishing from a laptop, `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
 | Sign-in | SAML single sign-on |
-| Store | Categories page, update notifications, collections, per-app access (private apps for one team) |
+| Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |
 | Native installs | winget source, PyPI index, Open VSX for VS Code, APT/RPM repositories, F-Droid |
 | Scale | S3-compatible file storage, multi-store mode, search with typo tolerance |
 | Clients | Signed Kofra Desktop builds, silent updates for MSI apps, uninstall from Kofra Desktop |

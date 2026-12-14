@@ -23,6 +23,7 @@ const ROUTES = [
   [/^\/admin\/developers$/, "admin-developers", "admin"],
   [/^\/developer-access$/, "developer-access", "member"],
   [/^\/guides\/vscode$/, "guide-vscode", "member"],
+  [/^\/admin\/teams$/, "admin-teams", "admin"],
   [/^\/admin\/settings$/, "admin-settings", "admin"],
   [/^\/admin\/announcements$/, "admin-announcements", "admin"],
   [/^\/account$/, "account", "member"],

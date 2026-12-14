@@ -5,6 +5,7 @@ import { type Arch, type Os, detectArch, detectClient, detectOs, pickArtifact } 
 import { type Ctx, type CurrentUser, HttpError, requireScope, requireUser } from "./http.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
 import { mustSignIn, policyOf, publicStore } from "./store.js";
+import { canSeeApp, visibleSql } from "./teams.js";
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/;
@@ -23,7 +24,7 @@ const NewApp = z.object({
   category: z.string().trim().max(40).optional(),
   homepage: z.url().max(300).optional().or(z.literal("").transform(() => undefined)),
 });
-const AppPatch = NewApp.omit({ slug: true, type: true }).partial();
+const AppPatch = NewApp.omit({ slug: true, type: true }).partial().extend({ visibility: z.enum(["everyone", "teams"]).optional(), teamIds: z.array(z.uuid()).max(50).optional() });
 const ReviewBody = z.object({ rating: z.number().int().min(1).max(5), body: z.string().trim().max(4000).default("") });
 const RejectBody = z.object({ note: z.string().trim().min(1).max(1000) });
 
@@ -36,6 +37,7 @@ interface AppRow {
   icon_key: string | null;
   category: string | null;
   homepage: string | null;
+  visibility: string;
 }
 
 /* ---------------- access helpers ---------------- */
@@ -47,13 +49,14 @@ async function viewer(ctx: Ctx, req: FastifyRequest): Promise<CurrentUser | unde
   return req.user;
 }
 
-async function loadApp(ctx: Ctx, slug: string): Promise<AppRow> {
+/** Loads an app. Pass the request when the caller is browsing: apps limited to teams then look like they don't exist to everyone else. */
+async function loadApp(ctx: Ctx, slug: string, req?: FastifyRequest): Promise<AppRow> {
   const store = await ctx.store();
   const app = await ctx.db.one<AppRow>(
-    "SELECT id, store_id, slug, type, owner_id, icon_key, category, homepage FROM apps WHERE store_id = $1 AND slug = $2 AND archived_at IS NULL",
+    "SELECT id, store_id, slug, type, owner_id, icon_key, category, homepage, visibility FROM apps WHERE store_id = $1 AND slug = $2 AND archived_at IS NULL",
     [store?.id, slug],
   );
-  if (!app) throw new HttpError(404, "App not found");
+  if (!app || (req && !(await canSeeApp(ctx, req.user, app)))) throw new HttpError(404, "App not found");
   return app;
 }
 
@@ -158,7 +161,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     const store = (await ctx.store())!;
     const client = clientOf(req);
     const params: unknown[] = [store.id];
-    let sql = LIST_SQL;
+    let sql = LIST_SQL + visibleSql(user, params);
     if (req.query.mine === "1") {
       const u = requireUser(req, "publisher");
       params.push(u.id);
@@ -209,8 +212,9 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get<{ Params: { slug: string }; Querystring: { os?: string; arch?: string } }>("/api/v1/apps/:slug", async (req) => {
     const user = await viewer(ctx, req);
-    const a = await loadApp(ctx, req.params.slug);
+    const a = await loadApp(ctx, req.params.slug, req);
     const manage = canManage(user, a);
+    const teams = manage ? await ctx.db.query<{ id: string; name: string }>("SELECT t.id, t.name FROM app_teams x JOIN teams t ON t.id = x.team_id WHERE x.app_id = $1 ORDER BY lower(t.name)", [a.id]) : [];
     const listing = await ctx.db.one<{ title: string; short_description: string; description: string }>(
       "SELECT title, short_description, description FROM listings WHERE app_id = $1 AND locale = 'en'",
       [a.id],
@@ -277,6 +281,8 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       downloads: { total: downloads?.total ?? 0, last30Days: downloads?.last30 ?? 0, daily },
       likes: { count: likes?.n ?? 0, likedByMe: likes?.mine ?? false },
       myReview: myReview ?? null,
+      visibility: a.visibility === "teams" ? "teams" : "everyone",
+      teams,
       canManage: manage,
       isOwner: !!user && user.id === a.owner_id,
       promoted: (await ctx.db.one<{ p: boolean; headline: string | null; tone: number }>("SELECT promoted_at IS NOT NULL AS p, promo_headline AS headline, promo_tone AS tone FROM apps WHERE id = $1", [a.id])) ?? null,
@@ -306,6 +312,21 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       const raw = (req.body ?? {}) as Record<string, unknown>;
       if ("category" in raw) await db.query("UPDATE apps SET category = $2 WHERE id = $1", [a.id, body.category || null]);
       if ("homepage" in raw) await db.query("UPDATE apps SET homepage = $2 WHERE id = $1", [a.id, body.homepage ?? null]);
+      if (body.visibility) {
+        const u = req.user!;
+        const ids = body.visibility === "teams" ? [...new Set(body.teamIds ?? [])] : [];
+        if (body.visibility === "teams" && !ids.length) throw new HttpError(422, "Choose at least one team", "Or make the app visible to everyone.");
+        // Publishers can only share with teams they belong to; admins can use any.
+        const ok = ids.length
+          ? await db.query<{ id: string }>(
+              `SELECT t.id FROM teams t WHERE t.store_id = $1 AND t.id = ANY($2::uuid[]) AND ($4 OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.user_id = $3))`,
+              [a.store_id, ids, u.id, u.role === "admin"])
+          : [];
+        if (ok.length !== ids.length) throw new HttpError(422, "You can only choose teams you belong to");
+        await db.query("UPDATE apps SET visibility = $2 WHERE id = $1", [a.id, body.visibility === "teams" ? "teams" : "org"]);
+        await db.query("DELETE FROM app_teams WHERE app_id = $1", [a.id]);
+        for (const id of ids) await db.query("INSERT INTO app_teams (app_id, team_id) VALUES ($1, $2)", [a.id, id]);
+      }
       await db.query(
         `UPDATE listings SET title = coalesce($2, title), short_description = coalesce($3, short_description),
                 description = coalesce($4, description), updated_at = now() WHERE app_id = $1 AND locale = 'en'`,
@@ -374,14 +395,15 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get<{ Params: { id: string } }>("/media/screenshot/:id", async (req, reply) => {
     await viewer(ctx, req);
     if (!/^[0-9a-f-]{36}$/.test(req.params.id)) throw new HttpError(404, "Not found");
-    const s = await ctx.db.one<{ storage_key: string; content_type: string }>("SELECT storage_key, content_type FROM screenshots WHERE id = $1", [req.params.id]);
-    if (!s) throw new HttpError(404, "Not found");
+    const s = await ctx.db.one<{ storage_key: string; content_type: string; app_id: string; visibility: string; owner_id: string | null }>(
+      "SELECT s.storage_key, s.content_type, a.id AS app_id, a.visibility, a.owner_id FROM screenshots s JOIN apps a ON a.id = s.app_id WHERE s.id = $1", [req.params.id]);
+    if (!s || !(await canSeeApp(ctx, req.user, { id: s.app_id, visibility: s.visibility, owner_id: s.owner_id }))) throw new HttpError(404, "Not found");
     return sendStored(reply, s.storage_key, s.content_type);
   });
 
   app.get<{ Params: { slug: string } }>("/media/icon/:slug", async (req, reply) => {
     await viewer(ctx, req);
-    const a = await loadApp(ctx, req.params.slug);
+    const a = await loadApp(ctx, req.params.slug, req);
     if (!a.icon_key) throw new HttpError(404, "Not found");
     const [key, type] = a.icon_key.split(":");
     return sendStored(reply, key!, type!);
@@ -496,12 +518,12 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get<{ Params: { id: string } }>("/download/:id", async (req, reply) => {
     const user = await viewer(ctx, req);
     if (!/^[0-9a-f-]{36}$/.test(req.params.id)) throw new HttpError(404, "File not found");
-    const f = await ctx.db.one<{ id: string; file_name: string; storage_key: string; os: string; state: string; app_id: string; store_id: string; owner_id: string | null }>(
-      `SELECT f.id, f.file_name, f.storage_key, f.os, r.state, r.app_id, f.store_id, a.owner_id
+    const f = await ctx.db.one<{ id: string; file_name: string; storage_key: string; os: string; state: string; app_id: string; store_id: string; owner_id: string | null; visibility: string }>(
+      `SELECT f.id, f.file_name, f.storage_key, f.os, r.state, r.app_id, f.store_id, a.owner_id, a.visibility
          FROM artifacts f JOIN releases r ON r.id = f.release_id JOIN apps a ON a.id = r.app_id WHERE f.id = $1`,
       [req.params.id],
     );
-    if (!f) throw new HttpError(404, "File not found");
+    if (!f || !(await canSeeApp(ctx, user, { id: f.app_id, visibility: f.visibility, owner_id: f.owner_id }))) throw new HttpError(404, "File not found");
     const privileged = user && (user.role === "admin" || user.id === f.owner_id);
     if (!["published", "deprecated"].includes(f.state) && !privileged) throw new HttpError(404, "File not found");
     if (["published", "deprecated"].includes(f.state)) {
@@ -522,7 +544,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get<{ Params: { slug: string }; Querystring: { page?: string } }>("/api/v1/apps/:slug/reviews", async (req) => {
     await viewer(ctx, req);
-    const a = await loadApp(ctx, req.params.slug);
+    const a = await loadApp(ctx, req.params.slug, req);
     const page = Math.max(1, Number(req.query.page) || 1);
     const items = await ctx.db.query(
       `SELECT v.id, v.rating, v.body, v.version, v.updated_at AS "updatedAt", coalesce(u.name, split_part(u.email, '@', 1)) AS author,
@@ -536,7 +558,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.put<{ Params: { slug: string } }>("/api/v1/apps/:slug/review", async (req) => {
     const u = requireUser(req);
-    const a = await loadApp(ctx, req.params.slug);
+    const a = await loadApp(ctx, req.params.slug, req);
     if (u.id === a.owner_id) throw new HttpError(403, "You can't review your own app");
     const body = ReviewBody.parse(req.body);
     const latest = await ctx.db.one<{ version: string }>(
@@ -553,7 +575,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.delete<{ Params: { slug: string } }>("/api/v1/apps/:slug/review", async (req) => {
     const u = requireUser(req);
-    const a = await loadApp(ctx, req.params.slug);
+    const a = await loadApp(ctx, req.params.slug, req);
     await ctx.db.query("DELETE FROM reviews WHERE app_id = $1 AND user_id = $2", [a.id, u.id]);
     return { ok: true };
   });
@@ -566,14 +588,14 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.put<{ Params: { slug: string } }>("/api/v1/apps/:slug/like", async (req) => {
     const u = requireUser(req);
-    const a = await loadApp(ctx, req.params.slug);
+    const a = await loadApp(ctx, req.params.slug, req);
     await ctx.db.query("INSERT INTO likes (app_id, user_id, store_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [a.id, u.id, a.store_id]);
     return { liked: true };
   });
 
   app.delete<{ Params: { slug: string } }>("/api/v1/apps/:slug/like", async (req) => {
     const u = requireUser(req);
-    const a = await loadApp(ctx, req.params.slug);
+    const a = await loadApp(ctx, req.params.slug, req);
     await ctx.db.query("DELETE FROM likes WHERE app_id = $1 AND user_id = $2", [a.id, u.id]);
     return { liked: false };
   });

@@ -189,6 +189,7 @@ export function sidebarHTML({ storeName, logo = null, path = "/", user, counts =
         ${link("/admin", "Overview", "chart-column")}
         ${link("/admin/review", "Review queue", "clipboard-check", counts.review)}
         ${link("/admin/developers", "Developer requests", "user-check", counts.developers)}
+        ${link("/admin/teams", "Teams", "layers")}
         ${link("/admin/users", "People", "users")}
         ${link("/admin/announcements", "Announcements", "bell")}
         ${link("/admin/settings", "Settings", "settings")}

@@ -36,6 +36,7 @@ export async function render(view, ctx, [slug]) {
         <div class="detail-title">
           <h1>${esc(app.name)}</h1>
           <p class="detail-publisher">${esc(app.publisher ?? "")}${app.category ? ` · ${esc(app.category)}` : ""}</p>
+          ${app.visibility === "teams" && app.canManage ? `<p class="private-note">${icon("lock", "icon-sm")}<span>Only visible to ${app.teams.length ? app.teams.map((t) => esc(t.name)).join(", ") : "its owner and admins"}</span></p>` : ""}
           <p class="detail-summary">${esc(app.summary)}</p>
           <div class="detail-actions">
             ${primary}

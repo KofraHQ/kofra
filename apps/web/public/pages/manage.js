@@ -94,6 +94,17 @@ export async function render(view, ctx, [slug]) {
         </form>
       </section>
 
+      <section class="card panel" id="access-panel">
+        <div class="panel-head"><h2>Who can see it</h2><p>Limit this app to some teams, such as a hardware group. Everyone else won't see it in the store or be able to download it.</p></div>
+        <form id="access-form" novalidate>
+          <label class="switch-row"><input type="radio" name="vis" value="everyone" ${app.visibility === "teams" ? "" : "checked"}><span><b>Everyone who can sign in</b></span></label>
+          <label class="switch-row"><input type="radio" name="vis" value="teams" ${app.visibility === "teams" ? "checked" : ""}><span><b>Only chosen teams</b><span class="help">You and the admins can always see it.</span></span></label>
+          <div id="team-picks" class="team-picks" ${app.visibility === "teams" ? "" : "hidden"}></div>
+          <div id="access-msg" role="alert"></div>
+          <div class="form-actions"><button class="btn btn-secondary" type="submit">Save</button></div>
+        </form>
+      </section>
+
       <section class="card panel">
         <div class="panel-head"><h2>Publish from CI</h2><p>Releases can come straight from your pipeline with an API token.</p></div>
         <pre class="code"><code>- uses: vineetjk/kofra/integrations/github-action@main
@@ -213,6 +224,30 @@ export async function render(view, ctx, [slug]) {
       ctx.navigate(`/manage/${slug}`, { replace: true });
     } catch (err) { toast(err.message, "error"); }
   });
+  /* ---------- who can see it ---------- */
+  {
+    const picks = $("team-picks"), msg = $("access-msg");
+    const chosen = new Set(app.teams.map((t) => t.id));
+    const { items: teams } = await api("/api/v1/teams");
+    picks.innerHTML = teams.length
+      ? teams.map((t) => `<label class="switch-row"><input type="checkbox" value="${esc(t.id)}" ${chosen.has(t.id) ? "checked" : ""}><span>${esc(t.name)} <span class="text-muted">${t.members} ${t.members === 1 ? "person" : "people"}</span></span></label>`).join("")
+      : `<p class="help">${ctx.user.role === "admin" ? `No teams yet. <a href="/admin/teams" data-link>Create one</a> first.` : "You aren't in any team yet. Ask an admin to add you to one."}</p>`;
+    $("access-form").addEventListener("change", (e) => { if (e.target.name === "vis") picks.hidden = e.target.value !== "teams"; });
+    $("access-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const vis = $("access-form").elements.vis.value;
+      const teamIds = [...picks.querySelectorAll("input:checked")].map((i) => i.value);
+      try {
+        await api(`/api/v1/apps/${slug}`, { method: "PATCH", body: { visibility: vis, teamIds } });
+        msg.innerHTML = "";
+        toast(vis === "teams" ? "Now limited to the chosen teams" : "Now visible to everyone");
+      } catch (err) {
+        msg.innerHTML = `<p class="check-line bad">${icon("triangle-alert")}<span></span></p>`;
+        msg.querySelector("span").textContent = `${err.message ?? "Couldn't save"} ${err.detailText ?? ""}`.trim();
+      }
+    });
+  }
+
   $("listing-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));

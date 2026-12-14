@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type Ctx, HttpError, requireUser } from "./http.js";
 import { Mailer, inBackground } from "./mail.js";
 import { mustSignIn } from "./store.js";
+import { visibleSql } from "./teams.js";
 
 /*
  * Announcements: admins write news or app updates, choose who sees them and when, and each
@@ -80,9 +81,13 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
     if (n.emailedAt) throw new HttpError(409, "This announcement has already been emailed.");
     const status = statusOf(n);
     if (status !== "live") throw new HttpError(409, status === "scheduled" ? "Email it once it goes live; email is sent straight away." : "This announcement has ended.");
+    // An announcement about an app limited to some teams only goes to the people who can see it.
+    const forApp = n.app ? (await ctx.db.one<{ id: string }>("SELECT id FROM apps WHERE store_id = $1 AND slug = $2", [storeId, n.app.slug]))?.id ?? null : null;
     const people = await ctx.db.query<{ email: string }>(
-      `SELECT email FROM users WHERE store_id = $1 AND status = 'active' AND email_updates AND role = ANY($2) AND id <> $3 AND email NOT LIKE '%@ldap.local'`,
-      [storeId, ROLES_FOR[n.audience]!, authorId],
+      `SELECT u.email FROM users u WHERE u.store_id = $1 AND u.status = 'active' AND u.email_updates AND u.role = ANY($2) AND u.id <> $3 AND u.email NOT LIKE '%@ldap.local'
+          AND ($4::uuid IS NULL OR u.role = 'admin' OR EXISTS (SELECT 1 FROM apps a WHERE a.id = $4 AND (a.visibility <> 'teams' OR a.owner_id = u.id
+               OR EXISTS (SELECT 1 FROM app_teams t JOIN team_members m ON m.team_id = t.team_id WHERE t.app_id = a.id AND m.user_id = u.id))))`,
+      [storeId, ROLES_FOR[n.audience]!, authorId, forApp],
     );
     const claimed = await ctx.db.query("UPDATE announcements SET emailed_at = now(), email_recipients = $2 WHERE id = $1 AND emailed_at IS NULL RETURNING id", [id, people.length]);
     if (!claimed.length) throw new HttpError(409, "This announcement has already been emailed.");
@@ -118,6 +123,8 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
       params.push(req.user.id);
       sql += ` AND NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = n.id AND r.user_id = $3)`;
     }
+    // Don't announce an app this person can't see.
+    sql += ` AND (n.app_id IS NULL OR (a.id IS NOT NULL${visibleSql(req.user, params)}))`;
     sql += ` ORDER BY (n.kind = 'important') DESC, n.starts_at DESC LIMIT 5`;
     return { items: await ctx.db.query(sql, params) };
   });
