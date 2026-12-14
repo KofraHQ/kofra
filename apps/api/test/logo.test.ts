@@ -53,3 +53,17 @@ describe("store logo", () => {
     expect((await admin.get("/api/v1/store")).json().poweredByFooter).toBe(false);
   });
 });
+
+describe("directory sign-in", () => {
+  it("requires everyone to sign in so downloads are tied to a person", async () => {
+    const ldap = { url: "ldap://127.0.0.1:1", label: "Active Directory", userFilter: "(uid={user})", baseDn: "dc=x", bindDn: "", bindPassword: "", groupRoles: {}, defaultRole: "member" } as never;
+    const { app } = await freshApp({ ldap });
+    const admin = await setupStore(app, { requireSignIn: false });
+    expect((await app.inject({ method: "GET", url: "/api/v1/auth/methods" })).json().ldap).toEqual({ label: "Active Directory" });
+    // The store is set to allow anonymous browsing, but a directory overrides that.
+    expect((await app.inject({ method: "GET", url: "/api/v1/store" })).json().requireSignIn).toBe(true);
+    expect((await app.inject({ method: "GET", url: "/api/v1/apps" })).statusCode).toBe(401);
+    expect((await admin.get("/api/v1/apps")).statusCode).toBe(200);
+    expect((await admin.get("/api/v1/store/settings")).json().signInForced).toBe(true);
+  });
+});

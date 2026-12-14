@@ -12,7 +12,7 @@
   <main class="auth">
     <a class="wordmark" href="/" id="brand"><span class="store-logo" id="mark"></span><span id="store-name">Store</span></a>
     <div class="card auth-card">
-      <h1>Sign in</h1>
+      <h1 id="title">Sign in</h1>
       <p class="text-muted" id="lead">Use your account to browse and install apps.</p>
       <form id="form" novalidate>
         <div class="field"><label class="label" for="username" id="user-label">Email</label>
@@ -23,6 +23,7 @@
         <button class="btn btn-primary btn-lg auth-submit" type="submit" id="submit">Sign in</button>
       </form>
     </div>
+    <p class="auth-foot"><button class="link-btn" type="button" id="switch" hidden></button></p>
     <p class="auth-foot" id="foot">Forgot your password? Ask a store admin to reset it.</p>
   </main>
   <script type="module" src="/assets/login.js"></script>

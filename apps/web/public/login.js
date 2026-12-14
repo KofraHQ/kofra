@@ -21,11 +21,22 @@ if (store.logo) {
   $("brand").classList.add("has-logo");
 } else $("mark").innerHTML = crateMark;
 $("lead").textContent = `Sign in to ${store.name} to browse and install apps.`;
-if (methods.ldap) {
-  $("user-label").textContent = `${methods.ldap.label} or email`;
-  $("username").placeholder = "username or name@company.com";
-  $("foot").textContent = `Use the same sign-in as your ${methods.ldap.label.toLowerCase()}.`;
+// With a directory connected, signing in with it is the main path; a local account stays available for admins.
+const dir = methods.ldap?.label;
+let mode = dir ? "directory" : "local";
+function setMode(m) {
+  mode = m;
+  if (!dir) return;
+  const d = m === "directory";
+  $("title").textContent = d ? `Sign in with ${dir}` : "Sign in";
+  $("lead").textContent = d ? `Use your ${dir} username and password.` : `Sign in to ${store.name} with a local account.`;
+  $("user-label").textContent = d ? `${dir} username` : "Email";
+  $("username").placeholder = d ? "username or name@company.com" : "name@company.com";
+  $("submit").innerHTML = d ? `${icon("shield-check")}<span>Sign in with ${esc(dir)}</span>` : "Sign in";
+  $("switch").textContent = d ? "Use a local account instead" : `Sign in with ${dir} instead`;
+  $("foot").textContent = d ? `Use the same sign-in as your ${dir}.` : "Local accounts are managed by a store admin.";
 }
+if (dir) { $("switch").hidden = false; $("switch").addEventListener("click", () => setMode(mode === "directory" ? "local" : "directory")); setMode("directory"); }
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -37,6 +48,7 @@ $("form").addEventListener("submit", async (e) => {
     return;
   }
   $("submit").disabled = true;
+  const label = $("submit").innerHTML;
   $("submit").textContent = "Signing in…";
   try {
     await api("/api/v1/auth/login", { method: "POST", body: { username: form.username.value.trim(), password: form.password.value } });
@@ -46,6 +58,6 @@ $("form").addEventListener("submit", async (e) => {
     form.password.value = "";
     form.password.focus();
     $("submit").disabled = false;
-    $("submit").textContent = "Sign in";
+    $("submit").innerHTML = label;
   }
 });

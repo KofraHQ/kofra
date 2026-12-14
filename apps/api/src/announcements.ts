@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { type Ctx, HttpError, requireUser } from "./http.js";
 import { Mailer, inBackground } from "./mail.js";
-import { policyOf } from "./store.js";
+import { mustSignIn } from "./store.js";
 
 /*
  * Announcements: admins write news or app updates, choose who sees them and when, and each
@@ -109,7 +109,7 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get("/api/v1/announcements/current", async (req) => {
     const store = await ctx.store();
     if (!store) return { items: [] };
-    if (!req.user && policyOf(store).requireSignIn) requireUser(req);
+    if (!req.user && mustSignIn(ctx, store)) requireUser(req);
     const audiences = ROLE_AUDIENCES[req.user?.role ?? "anonymous"]!;
     const params: unknown[] = [store.id, audiences];
     let sql = `${SELECT}

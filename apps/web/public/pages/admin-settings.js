@@ -38,7 +38,7 @@ export async function render(view, ctx) {
       </section>
 
       <section class="card panel"><div class="panel-head"><h2>Access and review</h2></div>
-        <label class="switch-row"><input type="checkbox" name="requireSignIn" ${p.requireSignIn ? "checked" : ""}><span><b>Require sign-in to browse and download</b><span class="help">Turn off to let anyone on your network see and download apps.</span></span></label>
+        <label class="switch-row"><input type="checkbox" name="requireSignIn" ${p.requireSignIn || s.signInForced ? "checked" : ""} ${s.signInForced ? "disabled" : ""}><span><b>Require sign-in to browse and download</b><span class="help">${s.signInForced ? "Always on while a directory sign-in is connected, so every download and install is linked to a person." : "Turn off to let anyone on your network see and download apps."}</span></span></label>
         <div class="field"><label class="label" for="review">Review before publishing</label><select class="select" id="review" name="reviewMode">
           <option value="new-apps" ${p.reviewMode === "new-apps" ? "selected" : ""}>A new app's first release</option>
           <option value="every-release" ${p.reviewMode === "every-release" ? "selected" : ""}>Every release</option>
@@ -165,7 +165,7 @@ export async function render(view, ctx) {
           supportEmail: f.get("supportEmail") || null,
           poweredByFooter: f.has("poweredByFooter"),
           theme: { colors: { primary: String(f.get("primary")).toUpperCase() }, mode: f.get("mode"), radius: Number(f.get("radius")) },
-          policy: { requireSignIn: f.has("requireSignIn"), reviewMode: f.get("reviewMode"), maxUploadBytes: Number(f.get("maxUploadMb")) * 1024 ** 2 },
+          policy: { requireSignIn: s.signInForced ? p.requireSignIn : f.has("requireSignIn"), reviewMode: f.get("reviewMode"), maxUploadBytes: Number(f.get("maxUploadMb")) * 1024 ** 2 },
         },
       });
       toast("Settings saved");

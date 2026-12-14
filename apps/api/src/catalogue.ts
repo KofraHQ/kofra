@@ -4,7 +4,7 @@ import { z } from "zod";
 import { type Arch, type Os, detectArch, detectClient, detectOs, pickArtifact } from "./detect.js";
 import { type Ctx, type CurrentUser, HttpError, requireScope, requireUser } from "./http.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
-import { policyOf, publicStore } from "./store.js";
+import { mustSignIn, policyOf, publicStore } from "./store.js";
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/;
@@ -43,7 +43,7 @@ interface AppRow {
 async function viewer(ctx: Ctx, req: FastifyRequest): Promise<CurrentUser | undefined> {
   const store = await ctx.store();
   if (!store) throw new HttpError(503, "Store is not set up yet");
-  if (policyOf(store).requireSignIn) return requireUser(req);
+  if (mustSignIn(ctx, store)) return requireUser(req);
   return req.user;
 }
 

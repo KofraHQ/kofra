@@ -56,6 +56,10 @@ overlay). If that attribute is missing, it checks the group entry's `member`, `u
 - **If neither is set**, directory users start as members, and admins set roles on the
   **People** page.
 
+## Sign-in is required for everyone
+
+Once a directory is connected, the store always requires sign-in, whatever the "Require sign-in" setting says. The sign-in page leads with **Sign in with** your directory's name (set it with `KOFRA_LDAP_LABEL`). That way every download and install is linked to a person, and the Insights pages can show who uses what. Anonymous browsing and downloads are switched off.
+
 ## Local accounts still work
 
 The admin created during setup, and anyone added on the People page, signs in with their Kofra

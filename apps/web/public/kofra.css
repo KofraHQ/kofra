@@ -1062,3 +1062,7 @@ td .select-sm { min-width: 120px; }
 .logo-field { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; }
 .logo-preview { min-width: 160px; min-height: 64px; padding: var(--s-3); display: grid; place-items: center; border: 1px dashed var(--kofra-color-border); border-radius: var(--kofra-radius-md); background: var(--kofra-color-surface); }
 .logo-preview img { display: block; max-width: 220px; max-height: 56px; object-fit: contain; }
+
+.auth-foot .link-btn { font-size: var(--fs-sm); color: var(--kofra-color-muted); text-decoration: underline; text-underline-offset: 3px; }
+.auth-foot .link-btn:hover { color: var(--kofra-color-text); }
+.auth-submit { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
