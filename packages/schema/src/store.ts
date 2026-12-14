@@ -86,7 +86,13 @@ export const SetupRequest = z.object({
     locales: z.array(Locale).min(1).optional(),
     enabledAppTypes: z.array(z.string()).min(1).optional(),
   }),
-  theme: ThemeTokens.partial().optional(),
+  /** Any subset of the theme; unset tokens keep their defaults. */
+  theme: ThemeTokens.extend({
+    colors: ThemeTokens.shape.colors.partial(),
+    fonts: ThemeTokens.shape.fonts.partial(),
+  })
+    .partial()
+    .optional(),
   policy: StorePolicy.partial().optional(),
 });
 export type SetupRequest = z.infer<typeof SetupRequest>;
