@@ -266,4 +266,4 @@ stated reason.
 
 ## License
 
-A license has not been chosen yet. Until one is added, all rights are reserved by the author.
+Kofra is released under the [MIT License](LICENSE).
