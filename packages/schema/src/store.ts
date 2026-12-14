@@ -24,7 +24,7 @@ export type ThemeTokens = z.infer<typeof ThemeTokens>;
 export const DEFAULT_THEME: ThemeTokens = {
   colors: {
     primary: "#172033",
-    accent: "#F08C00",
+    accent: "#D97706",
     background: "#FFFFFF",
     surface: "#F5F7FA",
     text: "#172033",
