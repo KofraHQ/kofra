@@ -39,6 +39,8 @@ class Desktop {
     this.showInFolder = o.showInFolder ?? (() => {});
     this.platform = o.platform ?? process.platform;
     this.run = o.run ?? run;
+    this.exists = o.exists ?? fs.existsSync;
+    this.which = o.which ?? which;
     this.registryFile = path.join(this.dataDir, "installed.json");
     this.downloads = path.join(this.dataDir, "downloads");
   }
@@ -92,11 +94,60 @@ class Desktop {
     return target;
   }
 
+  /**
+   * VS Code and its close relatives installed on this computer, best first. Each is the editor's
+   * own command-line tool, which can install an extension from a .vsix file.
+   */
+  findEditors() {
+    const p = this.platform;
+    const home = os.homedir();
+    const out = [];
+    const add = (name, cmd) => { if (cmd && !out.some((e) => e.cmd === cmd)) out.push({ name, cmd }); };
+    if (p === "darwin") {
+      for (const [name, app, bin] of [["VS Code", "Visual Studio Code.app", "code"], ["VS Code Insiders", "Visual Studio Code - Insiders.app", "code"], ["VSCodium", "VSCodium.app", "codium"], ["Cursor", "Cursor.app", "cursor"]]) {
+        for (const dir of ["/Applications", path.join(home, "Applications")]) {
+          const cmd = path.join(dir, app, "Contents", "Resources", "app", "bin", bin);
+          if (this.exists(cmd)) add(name, cmd);
+        }
+      }
+    } else if (p === "win32") {
+      const local = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+      const programs = process.env.ProgramFiles || "C:\\Program Files";
+      for (const [name, dir, bin] of [["VS Code", "Microsoft VS Code", "code.cmd"], ["VS Code Insiders", "Microsoft VS Code Insiders", "code-insiders.cmd"], ["VSCodium", "VSCodium", "codium.cmd"]]) {
+        for (const base of [path.join(local, "Programs"), programs]) {
+          const cmd = path.join(base, dir, "bin", bin);
+          if (this.exists(cmd)) add(name, cmd);
+        }
+      }
+    }
+    for (const [name, bin] of [["VS Code", "code"], ["VS Code Insiders", "code-insiders"], ["VSCodium", "codium"], ["Cursor", "cursor"]]) {
+      if (p !== "win32" && this.which(bin)) add(name, bin);
+    }
+    return out;
+  }
+
+  /** Installs a .vsix into the first editor found; false when there is none, so the file can be handed over instead. */
+  async installExtension(file) {
+    const editor = this.findEditors()[0];
+    if (!editor) return false;
+    // .cmd launchers on Windows need cmd.exe, and its quoting rules; the path is ours, not the store's.
+    const code = this.platform === "win32"
+      ? await this.run("cmd.exe", ["/d", "/s", "/c", `""${editor.cmd}" --install-extension "${file}" --force"`], { windowsVerbatimArguments: true })
+      : await this.run(editor.cmd, ["--install-extension", file, "--force"]);
+    if (code !== 0) throw new Error(`${editor.name} couldn't install the extension (code ${code}). Is it up to date?`);
+    return editor.name;
+  }
+
   /** Runs the installer the way that suits the file type and this OS. Returns how it was handled. */
   async runInstaller(file) {
     const ext = path.extname(file).toLowerCase();
     const name = path.basename(file).toLowerCase();
     const p = this.platform;
+    if (ext === ".vsix") {
+      if (await this.installExtension(file)) return "installed";
+      await this.openPath(file); // no editor command found: let the OS open it with whatever handles .vsix
+      return "opened";
+    }
     if (p === "win32" && ext === ".msi") {
       const code = await this.run("msiexec.exe", ["/i", file, "/passive", "/norestart"]);
       if (code === 1602) throw new Error("The installation was cancelled");

@@ -49,6 +49,7 @@ In Kofra Desktop, download buttons say **Install**. When you choose it, Kofra De
 | `.deb` (Ubuntu, Debian) | `pkexec apt-get install -y`: your system asks for your password |
 | `.rpm` (Fedora, openSUSE) | `pkexec dnf install -y` or `zypper install` |
 | `.AppImage` | Copied to `~/Applications` and made executable |
+| `.vsix` | Installed straight into VS Code (or Insiders, VSCodium, Cursor) with its own `--install-extension`, after the checksum is verified. VS Code may show a **Reload** button. With no editor found, the file opens with whatever handles `.vsix` |
 | `.dmg`, `.pkg`, `.msix`, `.appx`, `.apk` | Opened with the system's installer |
 | Anything else | Saved and shown in its folder |
 

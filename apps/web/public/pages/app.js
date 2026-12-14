@@ -15,10 +15,16 @@ export async function render(view, ctx, [slug]) {
   const primary = app.match && desktop
     ? `<button class="btn btn-primary btn-lg" type="button" data-install="${esc(app.slug)}">${icon("download")}<span>Install on this ${forOs} device</span></button>`
     : app.match
-    ? `<a class="btn btn-primary btn-lg" href="${esc(app.match.url)}" download data-download>${icon("download")}<span>Download for ${forOs}</span></a>`
+    ? `<a class="btn btn-primary btn-lg" href="${esc(app.match.url)}" download data-download data-file="${esc(app.match.fileName)}">${icon("download")}<span>Download for ${forOs}</span></a>`
     : latest
       ? `<a class="btn btn-secondary btn-lg" href="#versions">${icon("download")}<span>See downloads</span></a>`
       : "";
+  // A .vsix can't be added to VS Code from a link, so offer the command and the step-by-step guide.
+  const isVsix = (f) => /\.vsix$/i.test(f?.fileName ?? "");
+  const vsix = !desktop && isVsix(app.match) ? app.match : null;
+  // The file name is chosen by the publisher and ends up in the person's terminal, so only plain names are put in the command.
+  const safeName = vsix && /^[A-Za-z0-9._+() @-]+$/.test(vsix.fileName) ? vsix.fileName : "<file>.vsix";
+  const installCmd = app.client.os === "windows" ? `code --install-extension "$HOME\\Downloads\\${safeName}"` : `code --install-extension "$HOME/Downloads/${safeName}"`;
   const matchNote = app.match
     ? `<span class="mono">${esc(app.match.fileName)}</span> · ${bytes(app.match.size)}`
     : latest ? `No build for ${esc(platformLabel(app.client))}. Available for ${esc([...new Set(latest.files.map((f) => osLabel(f.os)))].join(", "))}.` : "";
@@ -33,12 +39,19 @@ export async function render(view, ctx, [slug]) {
           <p class="detail-summary">${esc(app.summary)}</p>
           <div class="detail-actions">
             ${primary}
+            ${vsix ? `<button class="btn btn-secondary btn-lg" type="button" data-copy-cmd="${esc(installCmd)}" title="Paste it in a terminal after downloading. Assumes the file is in your Downloads folder.">${icon("copy")}<span>Copy install command</span></button>` : ""}
             ${otherFiles.length ? `<div class="menu-wrap"><button class="btn btn-secondary btn-lg" type="button" data-action="other" aria-expanded="false">${icon("chevron-down")}<span>Other downloads</span></button>
               <div class="menu" id="other-menu" hidden>${otherFiles.map((f) => `<a href="/download/${f.id}" download data-download class="menu-item">
                 ${icon((OS[f.os] ?? OS.any).icon)}<span><b>${esc(platformLabel(f))}</b><span class="mono">${esc(f.fileName)}</span></span><span class="text-muted">${bytes(f.size)}</span></a>`).join("")}</div></div>` : ""}
             ${ctx.user ? `<button class="btn btn-secondary btn-lg btn-icon like ${app.likes.likedByMe ? "on" : ""}" type="button" data-action="like" aria-pressed="${app.likes.likedByMe}" title="Like">${icon("heart")}</button>` : ""}
           </div>
           ${matchNote ? `<p class="detail-match">${matchNote}</p>` : ""}
+          ${vsix ? `<div class="vsix-next" id="vsix-next" hidden>
+            <p><b>Downloaded. Now add it to VS Code.</b> Open the Extensions view, choose <b>…</b> then <b>Install from VSIX…</b>, and pick the file.</p>
+            <p><a class="btn btn-secondary btn-sm" href="/guides/vscode" data-link>${icon("code-xml")}<span>Step-by-step guide with screenshots</span></a>
+              <button class="btn btn-ghost btn-sm" type="button" data-copy-cmd="${esc(installCmd)}">${icon("copy")}<span>Copy install command</span></button></p>
+            <p class="help"><code>${esc(installCmd)}</code>${app.client.os === "windows" ? " (PowerShell)" : ""}</p></div>
+          <p class="detail-match"><a class="text-link" href="/guides/vscode" data-link>How to install a .vsix in VS Code</a></p>` : ""}
         </div>
         ${app.canManage || ctx.user?.role === "admin" ? `<div class="detail-tools" aria-label="Publisher tools">
           ${app.canManage ? `<a class="btn btn-secondary btn-sm" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>
@@ -122,6 +135,13 @@ export async function render(view, ctx, [slug]) {
   box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
 
   view.addEventListener("click", async (e) => {
+    const cmd = e.target.closest("[data-copy-cmd]");
+    if (cmd) {
+      await navigator.clipboard.writeText(cmd.dataset.copyCmd).then(() => toast("Command copied. Paste it in a terminal."), () => toast("Couldn't copy. Select the command and copy it.", "error"));
+      return;
+    }
+    // After a .vsix download, show the next step.
+    if (/\.vsix$/i.test(e.target.closest("a[data-download]")?.dataset.file ?? "")) view.querySelector("#vsix-next")?.removeAttribute("hidden");
     const s = e.target.closest("[data-shot]");
     if (s) { show(+s.dataset.shot); box.showModal(); return; }
     const act = e.target.closest("[data-action]")?.dataset.action;

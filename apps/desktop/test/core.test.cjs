@@ -62,7 +62,7 @@ test("opens formats it can't install silently, and saves others", async () => {
   const runs = [];
   const d = make("darwin", runs);
   assert.equal((await d.install({ slug: "a", name: "A", version: "1", fileName: "a.dmg", url: `${base}/download/f1`, sha256: sha })).result, "opened");
-  assert.equal((await d.install({ slug: "b", name: "B", version: "1", fileName: "b.vsix", url: `${base}/download/f1`, sha256: sha })).result, "saved");
+  assert.equal((await d.install({ slug: "b", name: "B", version: "1", fileName: "b.txt", url: `${base}/download/f1`, sha256: sha })).result, "saved");
   assert.deepEqual(runs.map((r) => r[0]), ["open", "show"]);
 });
 
@@ -70,4 +70,39 @@ test("compares versions numerically", () => {
   assert.equal(compareVersions("1.10.0", "1.9.9"), 1);
   assert.equal(compareVersions("2.0", "2.0.0"), 0);
   assert.equal(compareVersions("0.3.0", "0.3.1"), -1);
+});
+
+test("installs a .vsix into VS Code through its command line, and hands the file over when there is no editor", async () => {
+  const code = "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code";
+  const runs = [];
+  const d = new Desktop({
+    dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "kofra-desktop-")), fetch, platform: "darwin",
+    exists: (p) => p === code, which: () => false,
+    run: async (cmd, args) => { runs.push([cmd, ...args]); return 0; },
+    openPath: async (p) => { runs.push(["open", p]); return ""; },
+  });
+  const info = { slug: "lens", name: "Lens", version: "0.9.4", fileName: "lens-0.9.4.vsix", url: `${base}/download/f1`, sha256: sha, size: body.length };
+  const r = await d.install(info);
+  assert.equal(r.result, "installed");
+  assert.deepEqual(runs[0].slice(0, 2), [code, "--install-extension"]);
+  assert.ok(runs[0].includes("--force"));
+  assert.equal((await d.installed()).lens.version, "0.9.4");
+
+  // A failing editor is reported, not hidden.
+  const failing = new Desktop({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "kofra-desktop-")), fetch, platform: "darwin", exists: (p) => p === code, which: () => false, run: async () => 1 });
+  await assert.rejects(failing.install(info), /VS Code couldn't install the extension/);
+
+  // No editor found: the OS opens the file.
+  const none = [];
+  const bare = new Desktop({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "kofra-desktop-")), fetch, platform: "linux", exists: () => false, which: () => false, run: async () => 0, openPath: async (p) => { none.push(p); return ""; } });
+  assert.equal((await bare.install(info)).result, "opened");
+  assert.equal(none.length, 1);
+
+  // Linux finds `code` on the PATH; Windows goes through cmd.exe.
+  assert.deepEqual(new Desktop({ dataDir: os.tmpdir(), fetch, platform: "linux", exists: () => false, which: (b) => b === "code" || b === "codium" }).findEditors().map((e) => e.cmd), ["code", "codium"]);
+  const winRuns = [];
+  const win = new Desktop({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "kofra-desktop-")), fetch, platform: "win32", exists: (p) => p.endsWith("code.cmd"), run: async (cmd, args) => { winRuns.push([cmd, ...args]); return 0; } });
+  await win.install(info);
+  assert.equal(winRuns[0][0], "cmd.exe");
+  assert.match(winRuns[0][4], /code\.cmd" --install-extension ".*lens-0\.9\.4\.vsix" --force"$/);
 });

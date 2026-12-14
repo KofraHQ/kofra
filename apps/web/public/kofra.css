@@ -1033,3 +1033,14 @@ td .select-sm { min-width: 120px; }
 .switch-inline { margin: 0; align-self: center; }
 .settings-smtp .row3 { display: grid; grid-template-columns: minmax(0, 1fr) 110px 170px; gap: var(--s-3); }
 @media (max-width: 700px) { .settings-smtp .row3 { grid-template-columns: 1fr; } }
+
+/* .vsix next-step callout and install guide */
+.vsix-next { margin-top: var(--s-3); padding: var(--s-3) var(--s-4); border: 1px solid var(--kofra-color-border); border-radius: var(--kofra-radius-md); background: var(--kofra-color-surface-sunken); }
+.vsix-next[hidden] { display: none; }
+.vsix-next p { margin: 0 0 var(--s-2); }
+.vsix-next code { word-break: break-all; }
+.guide { max-width: 820px; display: grid; gap: var(--s-4); }
+.guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-4); counter-reset: step; }
+.guide-step { padding: var(--s-4); counter-increment: step; }
+.guide-step h2::before { content: counter(step) ". "; color: var(--kofra-color-muted); }
+.guide-step img { display: block; max-width: 100%; height: auto; margin-top: var(--s-3); border: 1px solid var(--kofra-color-border); border-radius: 8px; }

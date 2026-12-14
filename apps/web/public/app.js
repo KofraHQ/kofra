@@ -22,6 +22,7 @@ const ROUTES = [
   [/^\/admin\/users$/, "admin-users", "admin"],
   [/^\/admin\/developers$/, "admin-developers", "admin"],
   [/^\/developer-access$/, "developer-access", "member"],
+  [/^\/guides\/vscode$/, "guide-vscode", "member"],
   [/^\/admin\/settings$/, "admin-settings", "admin"],
   [/^\/admin\/announcements$/, "admin-announcements", "admin"],
   [/^\/account$/, "account", "member"],
@@ -86,7 +87,8 @@ async function route() {
     if (ticket !== current) return;
     view.replaceChildren();
     await page.render(view, ctx, match.slice(1));
-    view.focus({ preventScroll: true });
+    // Moving focus to the page helps screen readers, but not when the page just focused its own search box.
+    if (!document.activeElement?.matches?.("input, textarea, select")) view.focus({ preventScroll: true });
   } catch (err) {
     if (ticket !== current) return;
     console.error(err);
@@ -155,9 +157,11 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// The search box is the filter on All apps; from any other page, go there with it focused.
 function openSearch() {
-  if (location.pathname !== "/") navigate("/?focus=1");
-  else document.getElementById("q")?.focus();
+  const q = document.getElementById("q");
+  if (location.pathname === "/browse" && q) q.focus();
+  else navigate("/browse?focus=1");
 }
 document.addEventListener("keydown", (e) => {
   if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName))) {

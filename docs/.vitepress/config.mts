@@ -28,6 +28,7 @@ export default defineConfig({
         text: "More",
         items: [
           { text: "Kofra Desktop", link: "/use/desktop" },
+          { text: "Installing a VS Code extension", link: "/use/vscode-extensions" },
           { text: "Roadmap", link: "/roadmap" },
           { text: "Contributing", link: "/contributing/development" },
           { text: "Releases", link: `${repo}/releases` },
