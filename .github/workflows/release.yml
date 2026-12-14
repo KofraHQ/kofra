@@ -1,7 +1,8 @@
 # Builds and publishes Kofra installers when a version tag is pushed:
 #   git tag v0.2.0 && git push origin v0.2.0
 # Produces kofra_<version>_amd64.deb, kofra_<version>_arm64.deb, kofra-<version>-x64.msi,
-# a Docker image on GitHub Container Registry, and SHA256SUMS, attached to a GitHub Release.
+# Kofra Desktop for Windows, Linux and macOS, a Docker image on GitHub Container Registry,
+# and SHA256SUMS, attached to a GitHub Release.
 name: release
 
 on:
@@ -134,6 +135,48 @@ jobs:
           name: msi
           path: out/*.msi
 
+  desktop:
+    name: Kofra Desktop (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, flag: --win }
+          - { name: Linux, os: ubuntu-latest, flag: --linux }
+          - { name: macOS, os: macos-latest, flag: --mac }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Set the version
+        shell: bash
+        run: npm pkg set version="${{ needs.build.outputs.version }}" --workspace apps/desktop
+      - name: Unit tests
+        run: npm test --workspace apps/desktop
+      - name: Build installers
+        shell: bash
+        working-directory: apps/desktop
+        env:
+          # Builds are unsigned until signing certificates are configured.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder ${{ matrix.flag }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.deb
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest*.yml
+          if-no-files-found: error
+
   docker:
     name: Docker image
     needs: build
@@ -164,7 +207,7 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [build, deb, msi]
+    needs: [build, deb, msi, desktop]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -173,7 +216,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: out
-          pattern: "{deb-*,msi}"
+          pattern: "{deb-*,msi,desktop-*}"
           merge-multiple: true
       - name: Checksums
         run: cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS

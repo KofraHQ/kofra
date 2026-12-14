@@ -13,7 +13,7 @@
     "test": "node --test test/*.test.cjs"
   },
   "devDependencies": {
-    "electron": "^33.4.11",
+    "electron": "33.4.11",
     "electron-builder": "^25.1.8"
   },
   "build": {
@@ -80,7 +80,7 @@
         "libnotify4",
         "libxtst6",
         "libnss3",
-        "policykit-1"
+        "pkexec | policykit-1"
       ]
     },
     "mac": {
@@ -90,11 +90,19 @@
           "arch": [
             "universal"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
         }
       ],
       "category": "public.app-category.developer-tools",
       "icon": "build/icon.png"
-    }
+    },
+    "electronVersion": "33.4.11",
+    "npmRebuild": false
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
