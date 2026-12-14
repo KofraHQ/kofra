@@ -209,13 +209,36 @@ export function sidebarHTML({ storeName, logo = null, path = "/", user, counts =
     </div>`;
 }
 
-export function topbarHTML(crumbs, { showPublish = true } = {}) {
+/* ---------- light / dark switch ---------- */
+
+/** The theme in use right now: the person's own choice, else the store default, else the OS. */
+export function effectiveTheme() {
+  const root = document.documentElement;
+  if (root.dataset.theme) return root.dataset.theme;
+  const scheme = getComputedStyle(root).colorScheme || "";
+  if (scheme.includes("dark") && scheme.includes("light")) return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return scheme.includes("dark") ? "dark" : "light";
+}
+export function themeToggleHTML(cls = "") {
+  const dark = effectiveTheme() === "dark";
+  return `<button class="btn btn-ghost btn-icon btn-sm theme-toggle ${cls}" type="button" data-theme-toggle aria-label="${dark ? "Switch to light theme" : "Switch to dark theme"}" title="${dark ? "Light theme" : "Dark theme"}">${icon(dark ? "sun" : "moon")}</button>`;
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.("[data-theme-toggle]")) return;
+  const next = effectiveTheme() === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("kofra-theme", next); } catch {}
+  document.querySelectorAll("[data-theme-toggle]").forEach((b) => b.outerHTML = themeToggleHTML(b.classList.contains("theme-corner") ? "theme-corner" : ""));
+});
+
+export function topbarHTML(crumbs, { showPublish = true, showTheme = true } = {}) {
   const items = (Array.isArray(crumbs) ? crumbs : [[crumbs]]).map(([label, href], i, all) =>
     i === all.length - 1 ? `<span aria-current="page">${esc(label)}</span>` : `<a href="${href}" data-link>${esc(label)}</a>${icon("chevron-right")}`).join("");
   return `
     <button class="btn btn-ghost btn-icon btn-sm menu-btn" type="button" aria-label="Open navigation" data-action="nav">${icon("list")}</button>
     <div class="crumbs">${items}</div>
     <button class="search-trigger" type="button" data-action="search">${icon("search", "icon-sm")}<span>Search apps…</span><kbd>⌘K</kbd></button>
+    ${showTheme ? themeToggleHTML() : ""}
     ${showPublish ? `<a class="btn btn-primary btn-sm" href="/publish" data-link>${icon("upload")}<span>Publish</span></a>` : ""}`;
 }
 

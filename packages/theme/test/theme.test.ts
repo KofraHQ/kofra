@@ -51,6 +51,6 @@ describe("css output", () => {
   it("quotes font names with spaces and strips anything that could break out", () => {
     const css = toCss({ ...DEFAULT_THEME, fonts: { ...DEFAULT_THEME.fonts, body: 'Evil"; } body { x' } });
     expect(css).toContain('--kofra-font-body: "Evil  body  x"');
-    expect(css.match(/}/g)?.length).toBe(3);
+    expect(css.match(/}/g)?.length).toBe(5); // root, OS-dark media block, and the two data-theme choices
   });
 });

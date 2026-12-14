@@ -1,4 +1,4 @@
-import { ApiError, api, crateMark, esc, icon, isWideLogo, storeLogoHTML } from "/assets/ui.js";
+import { ApiError, api, crateMark, esc, icon, isWideLogo, storeLogoHTML, themeToggleHTML } from "/assets/ui.js";
 
 const $ = (id) => document.getElementById(id);
 const status = await api("/api/v1/setup/status");
@@ -61,3 +61,4 @@ $("form").addEventListener("submit", async (e) => {
     $("submit").innerHTML = label;
   }
 });
+document.body.insertAdjacentHTML("beforeend", themeToggleHTML("theme-corner"));

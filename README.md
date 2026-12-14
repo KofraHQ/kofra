@@ -1,9 +1,8 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/kofra-logo-dark.svg">
-  <img src="docs/brand/kofra-logo.svg" alt="Kofra" width="280">
-</picture>
+<!-- Two images, each shown only in its GitHub theme. <picture> follows the OS setting, which can differ from the GitHub theme. -->
+<img src="docs/brand/kofra-logo.svg#gh-light-mode-only" alt="Kofra" width="280">
+<img src="docs/brand/kofra-logo-dark.svg#gh-dark-mode-only" alt="" width="280">
 
 ### Your own app store. Publish once, everyone gets it.
 

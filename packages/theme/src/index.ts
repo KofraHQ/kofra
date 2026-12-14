@@ -104,14 +104,16 @@ export function toCss(theme: ThemeTokens, scope = ":root"): string {
   const light = colorVars(theme.colors);
   const dark = colorVars(deriveDark(theme.colors));
 
+  // A person can pick light or dark for themselves (data-theme on the root); that wins over the store's default.
+  const choice = `\n${scope}[data-theme="dark"] {\n${dark.join("\n")}\n  color-scheme: dark;\n}\n${scope}[data-theme="light"] {\n${light.join("\n")}\n  color-scheme: light;\n}\n`;
   if (theme.mode === "dark") {
-    return `${scope} {\n${[...dark, ...common].join("\n")}\n  color-scheme: dark;\n}\n`;
+    return `${scope} {\n${[...dark, ...common].join("\n")}\n  color-scheme: dark;\n}\n${choice}`;
   }
   let css = `${scope} {\n${[...light, ...common].join("\n")}\n  color-scheme: ${theme.mode === "system" ? "light dark" : "light"};\n}\n`;
   if (theme.mode === "system") {
-    css += `\n@media (prefers-color-scheme: dark) {\n  ${scope} {\n${dark.map((l) => "  " + l).join("\n")}\n  }\n}\n`;
+    css += `\n@media (prefers-color-scheme: dark) {\n  ${scope}:not([data-theme]) {\n${dark.map((l) => "  " + l).join("\n")}\n  }\n}\n`;
   }
-  return css;
+  return css + choice;
 }
 
 function round(n: number): number {

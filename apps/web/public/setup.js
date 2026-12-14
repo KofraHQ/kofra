@@ -1,4 +1,4 @@
-import { TABLE_HEAD, appRowHTML, crateMark, esc, icon, sidebarHTML, topbarHTML } from "/assets/ui.js";
+import { TABLE_HEAD, appRowHTML, crateMark, esc, icon, sidebarHTML, themeToggleHTML, topbarHTML } from "/assets/ui.js";
 
 const status = await fetch("/api/v1/setup/status").then((r) => r.json());
 if (!status.setupRequired) {
@@ -74,7 +74,7 @@ function renderPreviewMarkup() {
     <div class="shell">
       <aside class="sidebar">${sidebarHTML({ storeName: name, path: "/", user: { name: form.adminName?.value || "You", email: form.email?.value || "admin@your-company.com", role: "admin" }, counts: { review: 2 } })}</aside>
       <div class="main">
-        <header class="topbar">${topbarHTML("Discover")}</header>
+        <header class="topbar">${topbarHTML("Discover", { showTheme: false })}</header>
         <div class="page">
           <div class="page-head"><div><h1>Discover</h1><p>${esc(form.tagline.value.trim() || "Every app published to this store, at its latest approved version.")}</p></div></div>
           <div class="card"><table>${TABLE_HEAD}<tbody>${SAMPLE.map((a) => appRowHTML(a, NOW)).join("")}</tbody></table></div>
@@ -213,3 +213,4 @@ form.addEventListener("submit", async (e) => {
   if (res.status === 401) { $("token-field").hidden = false; $("token-ok").hidden = true; show(3); }
   fail(p.title ?? "Something went wrong. Check the server log.");
 });
+document.body.insertAdjacentHTML("beforeend", themeToggleHTML("theme-corner"));
