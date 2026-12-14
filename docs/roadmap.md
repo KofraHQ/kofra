@@ -18,6 +18,9 @@
 
 **Accounts**
 - [x] Local accounts, LDAP / Active Directory with group → role mapping, roles (member, publisher, admin)
+- [x] Everyone starts as a member; people apply for developer access and an admin decides
+- [x] A connected directory leads the sign-in page and requires sign-in, so every download is tied to a person
+- [x] Password reset by email and changing your own password
 - [x] Session cookies with cross-site protection, sign-in throttling, password reset from the command line
 
 **Telemetry and AI**
@@ -28,9 +31,17 @@
 **Clients**
 - [x] Kofra Desktop for Windows, Linux and macOS: one-click installs with checksum checks, update checks, tray
 - [x] Featured apps in a Discover banner carousel; shelves of new, popular and top-rated apps
-- [x] Announcements: scheduled popups for news and app updates, by audience, shown once per person
+- [x] Announcements: scheduled popups for news and app updates, by audience, shown once per person, optionally emailed
+- [x] Kofra Desktop installs `.vsix` files straight into VS Code, Insiders, VSCodium or Cursor
+- [x] Install guide for VS Code extensions, with a copy-command button on the app page
+
+**Branding and email**
+- [x] Store name, brand colour, your own logo in any shape, and a light/dark switch on every page
+- [x] SMTP settings in the app (encrypted password), a test email, and the emails the store sends
 
 **Running Kofra**
+- [x] Updates from GitHub releases: one strip shows admins a new version, **Update** downloads, checks and installs it with a backup
+- [x] Moves the built-in database to PostgreSQL by itself when `DATABASE_URL` is set
 - [x] Built-in database (embedded PostgreSQL) or an external PostgreSQL server
 - [x] Automatic migrations; `.deb` with systemd and pre-upgrade backup; `.msi` with a Windows service;
       Docker image and Compose
@@ -48,4 +59,3 @@
 | Scale | S3-compatible file storage, multi-store mode, search with typo tolerance |
 | Clients | Signed Kofra Desktop builds, silent updates for MSI apps, uninstall from Kofra Desktop |
 | Telemetry | Retention settings, alerts when a new issue appears, release health per version, .NET and C++ SDKs |
-| Accounts | Change your own password, password reset by email |
