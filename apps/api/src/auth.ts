@@ -6,6 +6,7 @@ import type { LdapConfig } from "./config.js";
 import type { Db } from "./db.js";
 import { type Ctx, type CurrentUser, HttpError, type Role, requireUser } from "./http.js";
 import { hashPassword, newToken, verifyPassword } from "./passwords.js";
+import { resetAvailable } from "./password.js";
 
 export const SESSION_COOKIE = "kofra_session";
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -178,6 +179,7 @@ export const publicUser = (u: { id: string; email: string; name: string | null; 
 export function authRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get("/api/v1/auth/methods", async () => ({
     password: true,
+    passwordReset: await resetAvailable(ctx),
     ldap: ctx.config.ldap ? { label: ctx.config.ldap.label } : null,
   }));
 

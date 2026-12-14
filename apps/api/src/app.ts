@@ -16,6 +16,7 @@ import { type Ctx, HttpError, installErrorHandler, type StoreRow } from "./http.
 import { newToken } from "./passwords.js";
 import { Secrets } from "./secrets.js";
 import { LocalStorage } from "./storage.js";
+import { passwordRoutes } from "./password.js";
 import { storeRoutes } from "./store.js";
 import { telemetryRoutes } from "./telemetry.js";
 
@@ -73,6 +74,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
 
   storeRoutes(app, ctx, setupToken);
   authRoutes(app, ctx);
+  passwordRoutes(app, ctx);
   catalogueRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);
@@ -92,6 +94,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   };
   for (const route of SHELL_ROUTES) app.get(route, (_req, reply) => sendFile(reply, "app.html"));
   app.get("/login", (_req, reply) => sendFile(reply, "login.html"));
+  for (const route of ["/forgot-password", "/reset-password"]) app.get(route, (_req, reply) => sendFile(reply, "reset.html"));
   app.get("/setup", (_req, reply) => sendFile(reply, "setup.html"));
   app.get<{ Params: { file: string } }>("/assets/:file", (req, reply) => {
     if (!/^[\w.-]+\.(css|js|svg|png|ico)$/.test(req.params.file)) throw new HttpError(404, "Not found");

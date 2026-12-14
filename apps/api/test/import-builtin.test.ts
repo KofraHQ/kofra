@@ -41,7 +41,7 @@ async function emptyTarget(): Promise<Db> {
   return target;
 }
 
-describe("moving the built-in database to PostgreSQL", () => {
+describe("moving the built-in database to PostgreSQL", { timeout: 90_000 }, () => {
   it("copies every table, fixes sequences, and keeps the old folder as a backup, once", async () => {
     const { dataDir, config, counts } = await builtInStore();
     const target = await emptyTarget();

@@ -26,9 +26,11 @@ your directory's publisher group.
 ## Adding people
 
 **Add person** creates a local account with a name, an email, a temporary password (one is
-suggested for you) and a role. Share the password with them securely. There's no
-change-password page yet: to set a new password, use `kofra reset-password <email>` on the
-server, or `PATCH /api/v1/users/:id` with a `password` from the [API](/reference/api).
+suggested for you) and a role. Share the password with them securely. People can change it themselves
+under **Account → Password**. If someone forgets it, they can use **Forgot your password?** on the sign-in
+page when [email is set up](/configure/email#password-reset). Without email, set a new one with
+`kofra reset-password <email>` on the server, or `PATCH /api/v1/users/:id` with a `password` from the
+[API](/reference/api).
 
 With [LDAP or Active Directory](/configure/ldap), you don't need to add anyone: accounts are
 created the first time people sign in.

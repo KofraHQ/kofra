@@ -34,8 +34,11 @@ function setMode(m) {
   $("username").placeholder = d ? "username or name@company.com" : "name@company.com";
   $("submit").innerHTML = d ? `${icon("shield-check")}<span>Sign in with ${esc(dir)}</span>` : "Sign in";
   $("switch").textContent = d ? "Use a local account instead" : `Sign in with ${dir} instead`;
-  $("foot").textContent = d ? `Use the same sign-in as your ${dir}.` : "Local accounts are managed by a store admin.";
+  if (d) $("foot").textContent = `Use the same sign-in as your ${dir}.`;
+  else if (methods.passwordReset) $("foot").innerHTML = `<a class="link-btn" href="/forgot-password">Forgot your password?</a>`;
+  else $("foot").textContent = "Local accounts are managed by a store admin.";
 }
+if (methods.passwordReset && !dir) $("foot").innerHTML = `<a class="link-btn" href="/forgot-password">Forgot your password?</a>`;
 if (dir) { $("switch").hidden = false; $("switch").addEventListener("click", () => setMode(mode === "directory" ? "local" : "directory")); setMode("directory"); }
 
 $("form").addEventListener("submit", async (e) => {

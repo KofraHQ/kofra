@@ -26,6 +26,15 @@ export async function render(view, ctx) {
         <div class="panel-head"><h2>Developer access</h2><p>Want to publish apps here? Apply, and an admin will review it.</p></div>
         <a class="btn btn-secondary" href="/developer-access" data-link>${icon("user-check")}<span>Apply for developer access</span></a>
       </section>` : ""}
+      ${u.authSource !== "ldap" ? `<section class="card panel" style="margin-top:var(--s-6)">
+        <div class="panel-head"><h2>Password</h2><p>Changing it signs you out on your other devices.</p></div>
+        <form id="pw-form" class="stack-form" novalidate>
+          <div class="field"><label class="label" for="pw-cur">Current password</label><input class="input" id="pw-cur" type="password" autocomplete="current-password" required></div>
+          <div class="field"><label class="label" for="pw-new">New password</label><input class="input" id="pw-new" type="password" autocomplete="new-password" minlength="12" required><p class="help">At least 12 characters.</p></div>
+          <div id="pw-msg" role="alert"></div>
+          <div class="form-actions"><button class="btn btn-secondary" type="submit">Change password</button></div>
+        </form>
+      </section>` : ""}
       ${email.available ? `<section class="card panel" style="margin-top:var(--s-6)">
         <div class="panel-head"><h2>Email</h2></div>
         <label class="switch-row"><input type="checkbox" id="email-updates" ${email.updates ? "checked" : ""}><span><b>Email me store updates</b><span class="help">News and new versions the store's admins choose to send. Messages about your own requests, like developer access, are always sent.</span></span></label>
@@ -41,6 +50,20 @@ export async function render(view, ctx) {
         <ul class="token-list" id="tokens">${tokens.map(tokenRow).join("") || `<li class="token-empty">No tokens yet.</li>`}</ul>
       </section>` : ""}
     </div>`;
+
+  view.querySelector("#pw-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = view.querySelector("#pw-msg");
+    try {
+      await api("/api/v1/me/password", { method: "POST", body: { current: view.querySelector("#pw-cur").value, next: view.querySelector("#pw-new").value } });
+      e.target.reset();
+      msg.innerHTML = "";
+      toast("Password changed");
+    } catch (err) {
+      msg.innerHTML = `<p class="check-line bad">${icon("triangle-alert")}<span></span></p>`;
+      msg.querySelector("span").textContent = err.message ? `${err.message} ${err.detailText ?? ""}`.trim() : "Couldn't change the password";
+    }
+  });
 
   view.addEventListener("click", async (e) => {
     if (e.target.closest('[data-action="logout"]')) {
