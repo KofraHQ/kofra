@@ -163,7 +163,7 @@ export function toast(message, kind = "success") {
 export function sidebarHTML({ storeName, path = "/", user, counts = {} }) {
   const role = user?.role ?? "member";
   const link = (href, label, ic, count) => {
-    const current = href === "/" ? path === "/" : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
+    const current = href === "/" || href === "/admin" ? path === href : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
     return `<a href="${href}" data-link ${current ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${count ? `<span class="count">${count}</span>` : ""}</a>`;
   };
   const publishing = role !== "member"
@@ -212,7 +212,7 @@ export function getButton(a, cls = "btn-secondary btn-sm") {
   if (a.match) {
     return `<a class="btn ${cls}" href="${esc(a.match.url)}" download data-download title="${esc(a.match.fileName)}">${icon("download")}<span>Get</span></a>`;
   }
-  return `<a class="btn btn-ghost btn-sm" href="/apps/${esc(a.slug)}" data-link>View</a>`;
+  return `<a class="btn ${cls}" href="/apps/${esc(a.slug)}" data-link title="No build for this device">View</a>`;
 }
 
 export function appRowHTML(a, now = Date.now()) {
@@ -221,9 +221,9 @@ export function appRowHTML(a, now = Date.now()) {
   return `<tr data-href="/apps/${esc(a.slug)}">
     <td><a class="cell-app" href="/apps/${esc(a.slug)}" data-link>${appTile(a, "sm")}<div style="min-width:0"><b>${esc(a.name)}</b><span>${esc(a.summary)}</span></div></a></td>
     <td class="col-type"><span class="badge">${icon(t.icon)}${esc(t.label)}</span></td>
-    <td><span class="version"><span class="mono">${esc(a.version ?? "–")}</span>${a.channel && a.channel !== "stable" ? `<span class="badge badge-info">${esc(a.channel)}</span>` : ""}</span></td>
+    <td class="col-version"><span class="version"><span class="mono">${esc(a.version ?? "–")}</span>${a.channel && a.channel !== "stable" ? `<span class="badge">${esc(a.channel)}</span>` : ""}</span></td>
     <td class="col-platforms"><span class="platforms">${platforms}</span></td>
-    <td class="col-rating">${a.ratingCount ? `<span class="rating-inline">${icon("star", "icon-sm")}${(+a.rating).toFixed(1)}</span>` : `<span class="text-subtle">–</span>`}</td>
+    <td class="col-rating">${a.ratingCount ? `<span class="rating-inline">${icon("star", "icon-sm")}${(+a.rating).toFixed(1)}</span>` : `<span class="text-muted">–</span>`}</td>
     <td class="col-updated text-muted">${esc(timeAgo(a.updatedAt, now))}</td>
     <td class="right col-downloads text-muted num">${a.downloads ? compact(a.downloads) : "–"}</td>
     <td class="right">${getButton(a)}</td>
@@ -231,7 +231,7 @@ export function appRowHTML(a, now = Date.now()) {
 }
 
 export const TABLE_HEAD = `<thead><tr>
-  <th>App</th><th class="col-type">Type</th><th>Version</th><th class="col-platforms">Platforms</th><th class="col-rating">Rating</th>
+  <th>App</th><th class="col-type">Type</th><th class="col-version">Version</th><th class="col-platforms">Platforms</th><th class="col-rating">Rating</th>
   <th class="col-updated">Updated</th><th class="right col-downloads">Installs</th><th class="right"><span class="sr-only">Actions</span></th>
 </tr></thead>`;
 
@@ -285,22 +285,32 @@ export function shelf(id, title, subtitle, items, render = appCard) {
 
 /* ---------- charts ---------- */
 
-/** Small SVG line/area chart. series: [{ label, values, color }], labels: x-axis labels. */
-export function lineChart(series, labels, { height = 180, area = true } = {}) {
-  const W = 600, H = height, P = { l: 36, r: 8, t: 10, b: 22 };
+/**
+ * Line chart. series: [{ label, values, color, dashed? }] where color is any CSS colour (tokens
+ * welcome); the first series gets a soft area fill. The SVG stretches to the card, so text lives
+ * in HTML (it would distort inside a stretched SVG) and strokes don't scale.
+ */
+export function lineChart(series, labels, { height = 200 } = {}) {
   const max = Math.max(1, ...series.flatMap((s) => s.values));
-  const nice = max <= 5 ? 5 : Math.ceil(max / 4 / 10 ** Math.floor(Math.log10(max / 4))) * 10 ** Math.floor(Math.log10(max / 4)) * 4;
+  const mag = 10 ** Math.floor(Math.log10(max / 4));
+  const top = max <= 4 ? 4 : Math.ceil(max / 4 / mag) * mag * 4;
   const n = Math.max(1, labels.length - 1);
-  const x = (i) => P.l + (i / n) * (W - P.l - P.r);
-  const y = (v) => P.t + (1 - v / nice) * (H - P.t - P.b);
-  const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(f * nice)}" y2="${y(f * nice)}" class="grid"/><text x="${P.l - 6}" y="${y(f * nice) + 4}" text-anchor="end">${compact(Math.round(f * nice))}</text>`).join("");
-  const step = Math.ceil(labels.length / 6);
-  const xl = labels.map((l, i) => (i % step === 0 || i === labels.length - 1 ? `<text x="${x(i)}" y="${H - 4}" text-anchor="middle">${esc(l)}</text>` : "")).join("");
-  const paths = series.map((s) => {
-    const pts = s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
-    const line = `M${pts.join("L")}`;
-    return `${area ? `<path d="${line}L${x(s.values.length - 1)},${y(0)}L${x(0)},${y(0)}Z" fill="${s.color}" opacity=".12"/>` : ""}<path d="${line}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const x = (i) => (i / n) * 1000;
+  const y = (v) => 100 - (v / top) * 100;
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  const grid = ticks.map((f) => `<line x1="0" x2="1000" y1="${y(f * top)}" y2="${y(f * top)}" vector-effect="non-scaling-stroke"/>`).join("");
+  const paths = series.map((s, k) => {
+    const pts = s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(2)}`).join("L");
+    const area = k === 0 ? `<path d="M${pts}L1000,100L0,100Z" style="fill:${s.color};opacity:.1"/>` : "";
+    return `${area}<path d="M${pts}" style="stroke:${s.color}" ${s.dashed ? 'stroke-dasharray="4 4"' : ""} vector-effect="non-scaling-stroke"/>`;
   }).join("");
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(series.map((s) => s.label).join(", "))}">${grid}${paths}${xl}</svg>
+  const step = Math.ceil(labels.length / 6);
+  const xl = labels.map((l, i) => (i % step === 0 || i === labels.length - 1) && !(i !== labels.length - 1 && labels.length - 1 - i < step / 2)
+    ? `<span style="left:${(i / n) * 100}%">${esc(l)}</span>` : "").join("");
+  return `<figure class="chart" style="--chart-h:${height}px" role="img" aria-label="${esc(series.map((s) => s.label).join(", "))} over time">
+      <div class="chart-y" aria-hidden="true">${ticks.map((f) => `<span style="bottom:${f * 100}%">${compact(Math.round(f * top))}</span>`).join("")}</div>
+      <svg class="chart-plot" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><g class="chart-grid">${grid}</g><g class="chart-lines">${paths}</g></svg>
+      <div class="chart-x" aria-hidden="true">${xl}</div>
+    </figure>
     <div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join("")}</div>`;
 }

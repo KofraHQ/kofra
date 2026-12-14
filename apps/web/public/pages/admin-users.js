@@ -12,7 +12,7 @@ export async function render(view, ctx) {
       <button class="btn btn-primary" type="button" data-action="add">${icon("plus")}<span>Add person</span></button></div>
     <div class="card"><div class="toolbar"><label class="input-icon"><span class="sr-only">Filter</span>${icon("search", "icon-sm")}<input class="input" id="filter" type="search" placeholder="Filter by name or email"></label>
       <span class="meta">${items.length} people</span></div>
-      <div class="table-wrap"><table><thead><tr><th>Person</th><th>Role</th><th>Sign-in</th><th class="col-updated">Last active</th><th>Status</th><th></th></tr></thead>
+      <div class="table-wrap"><table><thead><tr><th>Person</th><th>Role</th><th class="col-signin">Sign-in</th><th class="col-updated">Last active</th><th>Status</th><th></th></tr></thead>
       <tbody id="rows">${items.map((u) => row(u, ctx.user.id)).join("")}</tbody></table></div></div>
     <dialog class="modal" id="add-dialog"><form id="add-form" novalidate>
       <h2>Add person</h2><p class="text-muted">They sign in with this email and password. Share the password with them securely.</p>
@@ -78,9 +78,9 @@ export async function render(view, ctx) {
 function row(u, me) {
   const self = u.id === me;
   return `<tr>
-    <td><div class="person"><span class="avatar">${esc(initials(u.name || u.email))}</span><div><b>${esc(u.name || u.email.split("@")[0])}</b>${self ? ` <span class="badge">You</span>` : ""}<span>${esc(u.email)}</span></div></div></td>
+    <td><div class="person"><span class="avatar">${esc(initials(u.name || u.email))}</span><div class="person-text"><span class="name-line"><b>${esc(u.name || u.email.split("@")[0])}</b>${self ? `<span class="badge">You</span>` : ""}</span><span class="email">${esc(u.email)}</span></div></div></td>
     <td><select class="select select-sm" data-role="${u.id}" ${self ? "disabled" : ""} aria-label="Role for ${esc(u.email)}">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === u.role ? "selected" : ""}>${v}</option>`).join("")}</select></td>
-    <td><span class="badge">${u.authSource === "ldap" ? `${icon("users")}Directory` : `${icon("key-round")}Password`}</span></td>
+    <td class="col-signin"><span class="badge">${u.authSource === "ldap" ? `${icon("users")}Directory` : `${icon("key-round")}Password`}</span></td>
     <td class="col-updated text-muted">${u.lastLoginAt ? esc(timeAgo(u.lastLoginAt)) : "Never"}</td>
     <td>${u.status === "active" ? `<span class="badge badge-dot badge-success">Active</span>` : `<span class="badge badge-dot">Disabled</span>`}</td>
     <td class="right">${self ? "" : u.status === "active"

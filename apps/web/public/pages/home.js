@@ -103,6 +103,20 @@ export async function render(view, ctx) {
     if (!b) return;
     const [id, dir] = b.dataset.scroll.split(":");
     const t = view.querySelector(`[data-track="${id}"]`);
-    t.scrollBy({ left: Number(dir) * t.clientWidth * 0.9, behavior: reduce ? "auto" : "smooth" });
+    t.scrollBy({ left: Number(dir) * t.clientWidth, behavior: reduce ? "auto" : "smooth" });
+  });
+  // Arrows only when there is somewhere to go: hidden when the row fits, disabled at either end.
+  const syncShelf = (t) => {
+    const nav = t.parentElement.querySelector(".shelf-nav");
+    const max = t.scrollWidth - t.clientWidth;
+    nav.hidden = max <= 1;
+    const [prev, next] = nav.querySelectorAll("button");
+    prev.disabled = t.scrollLeft <= 1;
+    next.disabled = t.scrollLeft >= max - 1;
+  };
+  view.querySelectorAll(".shelf-track").forEach((t) => {
+    syncShelf(t);
+    t.addEventListener("scroll", () => syncShelf(t), { passive: true });
+    new ResizeObserver(() => syncShelf(t)).observe(t);
   });
 }

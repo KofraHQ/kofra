@@ -37,12 +37,14 @@ export async function render(view, ctx, [slug]) {
               <div class="menu" id="other-menu" hidden>${otherFiles.map((f) => `<a href="/download/${f.id}" download data-download class="menu-item">
                 ${icon((OS[f.os] ?? OS.any).icon)}<span><b>${esc(platformLabel(f))}</b><span class="mono">${esc(f.fileName)}</span></span><span class="text-muted">${bytes(f.size)}</span></a>`).join("")}</div></div>` : ""}
             ${ctx.user ? `<button class="btn btn-secondary btn-lg btn-icon like ${app.likes.likedByMe ? "on" : ""}" type="button" data-action="like" aria-pressed="${app.likes.likedByMe}" title="Like">${icon("heart")}</button>` : ""}
-            ${app.canManage ? `<a class="btn btn-ghost btn-lg" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>
-              <a class="btn btn-ghost btn-lg" href="/insights/${esc(app.slug)}" data-link>${icon("chart-column")}<span>Insights</span></a>` : ""}
-            ${ctx.user?.role === "admin" ? `<button class="btn btn-ghost btn-lg" type="button" data-action="promote">${icon("sparkles")}<span>${app.promoted?.p ? "Featured" : "Feature"}</span></button>` : ""}
           </div>
           ${matchNote ? `<p class="detail-match">${matchNote}</p>` : ""}
         </div>
+        ${app.canManage || ctx.user?.role === "admin" ? `<div class="detail-tools" aria-label="Publisher tools">
+          ${app.canManage ? `<a class="btn btn-secondary btn-sm" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>
+            <a class="btn btn-secondary btn-sm" href="/insights/${esc(app.slug)}" data-link>${icon("chart-column")}<span>Insights</span></a>` : ""}
+          ${ctx.user?.role === "admin" ? `<button class="btn btn-secondary btn-sm" type="button" data-action="promote">${icon("megaphone")}<span>${app.promoted?.p ? "Featured" : "Feature"}</span></button>` : ""}
+        </div>` : ""}
       </header>
 
       <dl class="stat-strip">
@@ -50,7 +52,7 @@ export async function render(view, ctx, [slug]) {
         <div><dt>Installs</dt><dd>${compact(app.downloads.total)}</dd><span>${compact(app.downloads.last30Days)} in 30 days</span></div>
         <div><dt>Likes</dt><dd id="like-count">${compact(app.likes.count)}</dd><span>people</span></div>
         <div><dt>Version</dt><dd class="mono">${esc(latest?.version ?? "–")}</dd><span>${latest ? esc(timeAgo(latest.publishedAt)) : "Not released"}</span></div>
-        <div><dt>Type</dt><dd>${icon(t.icon, "icon-sm")} ${esc(t.label)}</dd><span>${latest ? esc([...new Set(latest.files.map((f) => osLabel(f.os)))].join(", ")) : ""}</span></div>
+        <div><dt>Type</dt><dd>${icon(t.icon)}<span>${esc(t.label)}</span></dd><span>${latest ? esc([...new Set(latest.files.map((f) => osLabel(f.os)))].join(", ")) : ""}</span></div>
       </dl>
 
       ${app.screenshots.length ? `<section class="detail-section"><h2>Screenshots</h2>

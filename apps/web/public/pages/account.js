@@ -29,7 +29,7 @@ export async function render(view, ctx) {
           <button class="btn btn-primary" type="submit">Create token</button>
         </form>
         <div id="new-token"></div>
-        <ul class="token-list" id="tokens">${tokens.map(tokenRow).join("") || `<li class="text-muted">No tokens yet.</li>`}</ul>
+        <ul class="token-list" id="tokens">${tokens.map(tokenRow).join("") || `<li class="token-empty">No tokens yet.</li>`}</ul>
       </section>` : ""}
     </div>`;
 

@@ -1,6 +1,11 @@
 import { ApiError, OS, api, appTile, compact, date, emptyState, esc, icon, lineChart, osLabel, timeAgo, toast } from "/assets/ui.js";
 
-const COLORS = { sessions: "#6366F1", users: "#0EA5E9", errors: "#F43F5E" };
+// Sessions are the headline series, so they carry the brand colour; users is context, so it's
+// neutral and dashed; errors use the danger colour because that's what they are.
+const COLORS = { sessions: "var(--kofra-color-primary)", users: "var(--kofra-color-muted)", errors: "var(--c-danger)" };
+
+/** Colour only when it needs attention: under 99% is a warning, under 95% is a problem. */
+const crashTone = (v) => (v == null || v >= 0.99 ? "" : v >= 0.95 ? "warn" : "bad");
 
 export async function render(view, ctx, [slug]) {
   const app = await api(`/api/v1/apps/${slug}`);
@@ -86,7 +91,7 @@ except Exception as e:
         <div class="card kpi"><span><i class="pulse"></i>Active now</span><b class="num" id="active-now">${t.activeNow}</b><small>devices, last 5 minutes</small></div>
         <div class="card kpi"><span>Users</span><b class="num">${compact(t.users)}</b><small>distinct devices</small></div>
         <div class="card kpi"><span>Sessions</span><b class="num">${compact(t.sessions)}</b><small>${compact(t.events)} events</small></div>
-        <div class="card kpi"><span>Crash-free sessions</span><b class="num ${s.crashFreeSessions != null && s.crashFreeSessions < 0.99 ? "bad" : "good"}">${crashFree}</b><small>${compact(t.crashes)} crashes</small></div>
+        <div class="card kpi"><span>Crash-free sessions</span><b class="num ${crashTone(s.crashFreeSessions)}">${crashFree}</b><small>${compact(t.crashes)} crashes</small></div>
         <div class="card kpi"><span>Errors</span><b class="num">${compact(t.errors)}</b><small>handled errors reported</small></div>
       </div>
       ${empty ? `<div class="card">${emptyState("chart-column", key ? "Waiting for data" : "No data yet", key ? "Once a version of the app with the SDK runs, sessions and crashes appear here within seconds." : "Create an ingest key below and add the SDK to your app.")}</div>` : `
@@ -94,7 +99,7 @@ except Exception as e:
         <section class="card panel span-2"><div class="panel-head"><h2>Activity</h2></div>
           ${lineChart([
             { label: "Sessions", values: s.series.map((p) => p.sessions), color: COLORS.sessions },
-            { label: "Users", values: s.series.map((p) => p.users), color: COLORS.users },
+            { label: "Users", values: s.series.map((p) => p.users), color: COLORS.users, dashed: true },
             { label: "Errors and crashes", values: s.series.map((p) => p.errors), color: COLORS.errors },
           ], labels)}
         </section>
@@ -109,9 +114,9 @@ except Exception as e:
           ${s.topEvents.length ? `<table class="compact"><thead><tr><th>Event</th><th class="right">Count</th><th class="right">Users</th></tr></thead>
           <tbody>${s.topEvents.map((e) => `<tr><td class="mono">${esc(e.name ?? "–")}</td><td class="right num">${compact(e.count)}</td><td class="right num">${compact(e.users)}</td></tr>`).join("")}</tbody></table>` : `<p class="text-muted">Call <code>track("name")</code> to count what people do.</p>`}
         </section>
-        <section class="card panel"><div class="panel-head"><h2>Live</h2><p>Events as they arrive</p></div><ul class="feed" id="feed"><li class="text-muted">Waiting for events…</li></ul></section>
+        <section class="card panel"><div class="panel-head"><h2>Live</h2><p>Events as they arrive</p></div><p class="feed-empty" id="feed-empty">Waiting for events…</p><ul class="feed" id="feed"></ul></section>
       </div>`}
-      <section class="section">
+      <section class="section issues-section">
         <div class="section-head"><h2>Issues</h2>
           <div class="segmented seg-inline" role="radiogroup" aria-label="Issue status">
             ${[["open", "Open"], ["resolved", "Resolved"], ["ignored", "Ignored"]].map(([v, l]) => `<label><input type="radio" name="istatus" value="${v}" ${v === issueStatus ? "checked" : ""}>${l}</label>`).join("")}
@@ -129,7 +134,7 @@ except Exception as e:
           <button class="issue-row" type="button" aria-expanded="false">
             <span class="badge badge-dot ${i.kind === "crash" ? "badge-danger" : "badge-warning"}">${i.kind === "crash" ? "Crash" : "Error"}</span>
             <span class="issue-title"><b>${esc(i.title)}</b><span class="mono">${esc(i.culprit ?? "")}</span></span>
-            <span class="issue-meta"><b class="num">${compact(i.count)}</b> ${i.count === 1 ? "event" : "events"} · ${compact(i.users)} ${i.users === 1 ? "user" : "users"}<br><span class="text-muted">${esc(timeAgo(i.lastSeen))} · ${esc(i.lastVersion ?? "")}</span></span>
+            <span class="issue-meta"><span class="num">${compact(i.count)} ${i.count === 1 ? "event" : "events"} · ${compact(i.users)} ${i.users === 1 ? "user" : "users"}</span><span class="text-muted">${esc(timeAgo(i.lastSeen))}${i.lastVersion ? ` · ${esc(i.lastVersion)}` : ""}</span></span>
           </button><div class="issue-detail" hidden></div></li>`).join("")}</ul>`
       : emptyState("circle-check", issueStatus === "open" ? "No open issues" : `No ${issueStatus} issues`, issueStatus === "open" ? "Crashes and errors your app reports show up here, grouped by cause." : "");
   }
@@ -181,10 +186,12 @@ except Exception as e:
       const ev = JSON.parse(m.data);
       const feed = view.querySelector("#feed");
       if (!feed) return;
-      if (feed.firstElementChild?.classList.contains("text-muted")) feed.innerHTML = "";
+      view.querySelector("#feed-empty")?.remove();
       const li = document.createElement("li");
       li.className = `feed-${ev.type}`;
-      li.innerHTML = `<span class="feed-dot"></span><span><b>${esc(ev.type === "event" ? ev.name ?? "event" : ev.type)}</b> ${esc(ev.type === "crash" || ev.type === "error" ? ev.message ?? ev.name ?? "" : "")}</span><span class="text-muted">${esc([ev.version, ev.os].filter(Boolean).join(" · "))}</span>`;
+      const what = ev.type === "event" ? `<code>${esc(ev.name ?? "event")}</code>` : ev.type === "session" ? "Session started"
+        : `${ev.type === "crash" ? "Crash" : "Error"}: ${esc(ev.message ?? ev.name ?? "")}`;
+      li.innerHTML = `<span class="feed-dot"></span><span class="feed-what">${what}</span><span class="text-muted">${esc([ev.version, ev.os].filter(Boolean).join(" · "))}</span>`;
       feed.prepend(li);
       while (feed.children.length > 40) feed.lastElementChild.remove();
     };

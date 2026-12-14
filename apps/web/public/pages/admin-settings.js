@@ -32,7 +32,7 @@ export async function render(view, ctx) {
           <option value="auto" ${p.reviewMode === "auto" ? "selected" : ""}>Never — publish immediately</option></select>
           <p class="help">Admins' own releases are always published immediately.</p></div>
         <div class="field"><label class="label" for="max">Largest file people can upload</label>
-          <div class="input-group"><input class="input num" id="max" name="maxUploadMb" type="number" min="1" max="65536" value="${Math.round(p.maxUploadBytes / 1024 ** 2)}"><span class="addon" style="border-left:0;border-right:1px solid var(--kofra-color-border-strong);border-radius:0 var(--kofra-radius-md) var(--kofra-radius-md) 0">MB</span></div></div>
+          <div class="input-group"><input class="input num" id="max" name="maxUploadMb" type="number" min="1" max="65536" value="${Math.round(p.maxUploadBytes / 1024 ** 2)}"><span class="addon addon-end">MB</span></div></div>
       </section>
 
       <section class="card panel"><div class="panel-head"><h2>Sign-in</h2></div>
@@ -45,10 +45,10 @@ export async function render(view, ctx) {
         <p class="help">App types accepted: ${s.enabledAppTypes.map((t) => esc(typeOf(t).label)).join(", ")}.</p>
       </section>
 
-      <div class="form-actions sticky-actions"><button class="btn btn-primary" type="submit">Save settings</button></div>
+      <div class="form-actions"><span class="help">Changes apply to everyone as soon as you save.</span><button class="btn btn-primary" type="submit">Save settings</button></div>
     </form>
 
-    <form class="card panel settings-ai" id="ai" style="max-width:760px;margin-top:var(--s-6)">
+    <form class="card panel settings-ai" id="ai">
       <div class="panel-head panel-head-row"><div><h2>${icon("sparkles")} AI assistant</h2>
         <p>Any OpenAI-compatible endpoint: OpenAI, Azure OpenAI, Ollama, vLLM, LM Studio or your own model server. It drafts descriptions and release notes, writes screenshot alt text and analyses the store. People review everything before it's saved.</p></div>
         <span class="badge badge-dot ${ai ? "badge-success" : ""}">${ai ? "Connected" : "Off"}</span></div>
@@ -62,7 +62,7 @@ export async function render(view, ctx) {
         <p class="help">Stored encrypted. It's never shown again or sent to browsers.</p></div>
       <div id="ai-msg" role="status"></div>
       <div class="form-actions">${ai ? `<button class="btn btn-ghost" type="button" data-action="ai-off" style="margin-right:auto">Turn off</button>` : ""}
-        <button class="btn btn-secondary" type="button" data-action="ai-test">Test connection</button><button class="btn btn-primary" type="submit">Save</button></div>
+        <button class="btn btn-secondary" type="button" data-action="ai-test">Test connection</button><button class="btn btn-primary" type="submit">Save AI settings</button></div>
     </form>`;
 
   const form = view.querySelector("#form");

@@ -24,7 +24,7 @@ export async function render(view, ctx) {
           <input class="input" id="summary" name="summary" required maxlength="140" placeholder="What it does, in a sentence">
           <p class="help"><span id="summary-count">0</span>/140 · shown in lists and search.</p></div>
         <div class="field"><div class="label-row"><label class="label" for="description">Description <span class="optional">(optional)</span></label>
-          ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm ai-btn" type="button" id="ai-draft">${icon("sparkles")}<span>Draft with AI</span></button>` : ""}</div>
+          ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm" type="button" id="ai-draft">${icon("sparkles")}<span>Draft with AI</span></button>` : ""}</div>
           <textarea class="input textarea" id="description" name="description" rows="6" maxlength="10000" placeholder="What it's for, who should use it, and anything people need before installing."></textarea></div>
         <div class="row2">
           <div class="field"><label class="label" for="category">Category <span class="optional">(optional)</span></label>

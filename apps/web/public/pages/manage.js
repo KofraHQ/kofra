@@ -49,7 +49,7 @@ export async function render(view, ctx, [slug]) {
               <select class="select" id="channel" name="channel"><option value="stable">Stable</option><option value="beta">Beta</option><option value="nightly">Nightly</option></select></div>
           </div>
           <div class="field"><div class="label-row"><label class="label" for="notes">What's new</label>
-            ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm ai-btn" type="button" data-action="ai-notes">${icon("sparkles")}<span>Draft from changes</span></button>` : ""}</div>
+            ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm" type="button" data-action="ai-notes">${icon("sparkles")}<span>Draft from changes</span></button>` : ""}</div>
             <textarea class="input textarea" id="notes" name="notes" rows="3" maxlength="10000" placeholder="Changes people will notice in this version"></textarea></div>
           <div class="field"><span class="label">Files</span>
             <label class="dropzone" id="dropzone">
@@ -79,7 +79,7 @@ export async function render(view, ctx, [slug]) {
 
       <section class="card panel">
         <div class="panel-head panel-head-row"><h2>Listing</h2>
-          ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm ai-btn" type="button" data-action="ai-listing">${icon("sparkles")}<span>Improve with AI</span></button>` : ""}</div>
+          ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm" type="button" data-action="ai-listing">${icon("sparkles")}<span>Improve with AI</span></button>` : ""}</div>
         <form id="listing-form">
           <div class="icon-row">${appTile(app, "lg")}<label class="btn btn-secondary btn-sm file-btn">${icon("image")}<span>Change icon</span>
             <input type="file" id="icon-input" accept="image/png,image/jpeg,image/webp"></label><span class="help">Square, at least 256×256.</span></div>
@@ -167,7 +167,8 @@ export async function render(view, ctx, [slug]) {
   const renderShots = () => {
     $("shots").innerHTML = app.screenshots.length
       ? app.screenshots.map((s) => `<div class="shot-item"><figure><img src="${esc(s.url)}" alt="${esc(s.caption ?? "")}" loading="lazy"><button class="btn btn-secondary btn-icon btn-sm" type="button" data-shot-del="${s.id}" aria-label="Delete screenshot">${icon("trash-2")}</button></figure>
-          <p class="shot-caption">${s.caption ? esc(s.caption) : `<span class="text-subtle">No alt text</span>`}${ctx.store.aiEnabled ? ` <button class="link-btn ai-btn" type="button" data-describe="${s.id}">${icon("sparkles", "icon-sm")}${s.caption ? "Rewrite" : "Describe"}</button>` : ""}</p></div>`).join("")
+          <p class="shot-caption ${s.caption ? "" : "is-empty"}" title="${esc(s.caption ?? "")}">${s.caption ? esc(s.caption) : "No alt text yet"}</p>
+          ${ctx.store.aiEnabled ? `<button class="link-btn" type="button" data-describe="${s.id}">${icon("sparkles", "icon-sm")}<span>${s.caption ? "Rewrite alt text" : "Write alt text"}</span></button>` : ""}</div>`).join("")
       : `<p class="text-muted">No screenshots yet. Apps with screenshots get noticeably more installs.</p>`;
   };
   renderShots();
@@ -275,10 +276,10 @@ function releaseList(app, isAdmin) {
   const STATE = { published: ["badge-success", "Live"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
   return `<div class="table-wrap"><table class="compact"><thead><tr><th>Version</th><th>Status</th><th>Files</th><th>Date</th><th></th></tr></thead><tbody>
     ${app.releases.map((r) => `<tr>
-      <td><span class="mono">${esc(r.version)}</span>${r.channel !== "stable" ? ` <span class="badge badge-info">${esc(r.channel)}</span>` : ""}</td>
+      <td><span class="mono">${esc(r.version)}</span>${r.channel !== "stable" ? ` <span class="badge">${esc(r.channel)}</span>` : ""}</td>
       <td><span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>${r.reviewNote && r.state === "rejected" ? `<div class="help">${esc(r.reviewNote)}</div>` : ""}</td>
-      <td class="text-muted">${r.files.map((f) => esc(platformLabel(f))).join(", ")}</td>
-      <td class="text-muted">${esc(date(r.publishedAt ?? r.createdAt))}</td>
+      <td><span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span class="text-muted">${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span></td>
+      <td class="text-muted nowrap">${esc(date(r.publishedAt ?? r.createdAt))}</td>
       <td class="right">${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</td>
     </tr>`).join("")}</tbody></table></div>`;
 }
