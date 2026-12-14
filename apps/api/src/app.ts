@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
 import Fastify, { type FastifyInstance } from "fastify";
 import {
   BUILT_IN_APP_TYPES,
@@ -17,7 +20,17 @@ export interface AppOptions {
   /** One-time token required by POST /api/v1/setup. Generated if not given. */
   setupToken?: string;
   logger?: boolean;
+  /** Folder with the web UI. Defaults to apps/web/public in this repository. */
+  webRoot?: string;
 }
+
+const DEFAULT_WEB_ROOT = fileURLToPath(new URL("../../web/public/", import.meta.url));
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".svg": "image/svg+xml",
+};
 
 export interface KofraApi {
   app: FastifyInstance;
@@ -124,6 +137,22 @@ export function buildApp(opts: AppOptions): KofraApi {
       .header("cache-control", "public, max-age=300")
       .send(toCss(store?.theme ?? DEFAULT_THEME));
   });
+
+  const webRoot = opts.webRoot ?? DEFAULT_WEB_ROOT;
+  const sendFile = async (reply: import("fastify").FastifyReply, name: string) => {
+    const safe = normalize(name).replace(/^(\.\.[/\\])+/, "");
+    try {
+      const body = await readFile(join(webRoot, safe));
+      return reply.type(MIME[extname(safe)] ?? "application/octet-stream").send(body);
+    } catch {
+      return reply.code(404).type(PROBLEM).send(problem(404, "Not found"));
+    }
+  };
+  app.get("/", (_req, reply) => sendFile(reply, "index.html"));
+  app.get("/setup", (_req, reply) => sendFile(reply, "setup.html"));
+  app.get<{ Params: { file: string } }>("/assets/:file", (req, reply) =>
+    /^[\w.-]+\.(css|js|svg)$/.test(req.params.file) ? sendFile(reply, req.params.file) : reply.code(404).send(),
+  );
 
   return { app, setupToken };
 }

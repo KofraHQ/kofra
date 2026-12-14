@@ -82,3 +82,15 @@ describe("passwords", () => {
     expect(await verifyPassword("another long password", h)).toBe(false);
   });
 });
+
+describe("web ui", () => {
+  it("serves the setup page, storefront and assets", async () => {
+    const { app } = fresh();
+    const setup = await app.inject({ url: "/setup" });
+    expect(setup.statusCode).toBe(200);
+    expect(setup.headers["content-type"]).toContain("text/html");
+    expect((await app.inject({ url: "/" })).body).toContain("/assets/store.js");
+    expect((await app.inject({ url: "/assets/setup.js" })).headers["content-type"]).toContain("javascript");
+    expect((await app.inject({ url: "/assets/..%2Fpackage.json" })).statusCode).toBe(404);
+  });
+});

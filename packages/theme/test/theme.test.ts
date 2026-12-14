@@ -38,3 +38,12 @@ describe("css output", () => {
     expect(css).not.toContain('";');
   });
 });
+
+describe("text on brand colours", () => {
+  it("keeps button text readable in light and dark", () => {
+    const css = toCss({ ...DEFAULT_THEME, mode: "dark" });
+    const get = (name: string) => css.match(new RegExp(`--kofra-color-${name}: (#[0-9A-F]{6});`))![1]!;
+    expect(contrastRatio(get("on-primary"), get("primary"))).toBeGreaterThan(4.5);
+    expect(contrastRatio("#FFFFFF", get("bar"))).toBeGreaterThan(4.5);
+  });
+});

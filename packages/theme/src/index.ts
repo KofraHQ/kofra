@@ -41,8 +41,18 @@ export function deriveDark(colors: ThemeTokens["colors"]): ThemeTokens["colors"]
 
 const RADIUS_SCALE = { sm: 0.5, md: 1, lg: 1.6 } as const;
 
-function vars(colors: ThemeTokens["colors"]): string[] {
-  return Object.entries(colors).map(([k, v]) => `  --kofra-color-${k}: ${v};`);
+/**
+ * Colours derived from the palette: `bar` for the top bar and `on-primary` for text on
+ * primary-coloured buttons. In dark mode the primary is lightened, so its text turns dark.
+ */
+function derived(base: ThemeTokens["colors"], dark: boolean): Record<string, string> {
+  return dark
+    ? { bar: mix(base.primary, "#000000", 0.45), "on-primary": "#0A0E16" }
+    : { bar: base.primary, "on-primary": "#FFFFFF" };
+}
+
+function vars(colors: ThemeTokens["colors"], extra: Record<string, string>): string[] {
+  return Object.entries({ ...colors, ...extra }).map(([k, v]) => `  --kofra-color-${k}: ${v};`);
 }
 
 /** Renders theme tokens as the CSS custom properties every component reads. */
@@ -55,8 +65,8 @@ export function toCss(theme: ThemeTokens): string {
     ...Object.entries(RADIUS_SCALE).map(([k, f]) => `  --kofra-radius-${k}: ${Math.round(theme.radius * f)}px;`),
     `  --kofra-space-unit: ${theme.density === "compact" ? 6 : 8}px;`,
   ];
-  const dark = vars(deriveDark(theme.colors));
-  const light = vars(theme.colors);
+  const dark = vars(deriveDark(theme.colors), derived(theme.colors, true));
+  const light = vars(theme.colors, derived(theme.colors, false));
 
   const blocks: string[] = [];
   if (theme.mode === "dark") {

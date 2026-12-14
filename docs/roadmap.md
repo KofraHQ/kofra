@@ -22,4 +22,5 @@ must pass on a fresh install.
 - [ ] Postgres-backed repository (the API currently uses an in-memory store)
 - [ ] Sessions and passkeys
 - [ ] Storage drivers (local disk, S3-compatible)
-- [ ] Web setup wizard with live theme preview
+- [x] Web setup wizard with live theme preview
+- [x] Storefront home with empty state and app types

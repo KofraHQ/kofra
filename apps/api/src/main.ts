@@ -12,5 +12,5 @@ await app.listen({ port, host });
 
 if (!(await repo.getStore())) {
   const line = "-".repeat(64);
-  console.log(`\n${line}\n  Kofra is not set up yet.\n  Setup token: ${setupToken}\n  Open http://localhost:${port}/setup or POST /api/v1/setup\n  with header  x-setup-token: <token>\n${line}\n`);
+  console.log(`\n${line}\n  Kofra is not set up yet.\n  Setup token: ${setupToken}\n  Open http://localhost:${port}/setup?token=${setupToken}\n${line}\n`);
 }

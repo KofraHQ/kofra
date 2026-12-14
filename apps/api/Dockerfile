@@ -5,6 +5,7 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json .npmrc tsconfig.base.json ./
 COPY packages ./packages
 COPY apps/api ./apps/api
+COPY apps/web ./apps/web
 RUN npm ci --workspace @kofra/api --include-workspace-root && npm cache clean --force
 USER node
 EXPOSE 8080
