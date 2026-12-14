@@ -15,6 +15,7 @@ export async function render(view, ctx, [slug]) {
   let range = "24h";
   let issueStatus = "open";
   let { key } = await api(`/api/v1/apps/${slug}/telemetry/key`);
+  let alerts = await api(`/api/v1/apps/${slug}/telemetry/alerts`);
 
   view.innerHTML = `
     <div class="page-head">
@@ -40,6 +41,7 @@ export async function render(view, ctx, [slug]) {
       ${key ? `<div class="key-row"><code id="key">${esc(key)}</code>
           <button class="btn btn-secondary btn-sm" type="button" data-copy-key>${icon("copy")}<span>Copy</span></button>
           <button class="btn btn-ghost btn-sm" type="button" data-rotate>${icon("refresh-cw")}<span>Replace key</span></button></div>
+        <label class="switch-row"><input type="checkbox" id="alerts" ${alerts.email ? "checked" : ""}><span><b>Email me when something new goes wrong</b><span class="help">${alerts.mailConfigured ? "A new crash or error, or one you resolved coming back. At most one email every ten minutes." : "Email isn't set up for this store yet, so nothing is sent. An admin can add it under Settings."}</span></span></label>
         <div class="tabs" role="tablist">${["JavaScript", "Python", "HTTP"].map((t, i) => `<button type="button" role="tab" data-tab="${t}" aria-selected="${i === 0}">${t}</button>`).join("")}</div>
         <pre class="code" data-panel="JavaScript"><code>// Browser, Node.js or Electron. Copy kofra-telemetry.js from ${server}/assets/sdk/kofra-telemetry.js
 import { init, track, captureException } from "./kofra-telemetry.js";
@@ -63,6 +65,11 @@ except Exception as e:
         <p class="help">Each event can carry <code>type</code> (session, event, error, crash), <code>name</code>, <code>message</code>, <code>stack</code>, <code>version</code>, <code>os</code>, <code>arch</code>, <code>deviceId</code>, <code>sessionId</code> and <code>props</code>. Examples for .NET, C++, Go and firmware are in the <a class="text-link" href="https://vineetjk.github.io/kofra/telemetry/http" target="_blank" rel="noopener">telemetry docs</a>.</p>`
       : `<button class="btn btn-primary" type="button" data-rotate>${icon("key-round")}<span>Create an ingest key</span></button>`}`;
   }
+  $("setup").addEventListener("change", async (e) => {
+    if (e.target.id !== "alerts") return;
+    try { alerts = { ...alerts, ...(await api(`/api/v1/apps/${slug}/telemetry/alerts`, { method: "PUT", body: { email: e.target.checked } })) }; toast(alerts.email ? "You'll get alert emails" : "Alert emails off"); }
+    catch (err) { e.target.checked = !e.target.checked; toast(err.message, "error"); }
+  });
   $("setup").addEventListener("click", async (e) => {
     const tab = e.target.closest("[data-tab]");
     if (tab) {

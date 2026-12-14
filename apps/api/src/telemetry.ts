@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { type Ctx, HttpError, requireUser } from "./http.js";
+import { inBackground, Mailer } from "./mail.js";
 import { policyOf } from "./store.js";
 
 /*
@@ -67,6 +68,35 @@ export function startRetention(app: FastifyInstance, ctx: Ctx) {
   app.addHook("onClose", async () => { clearTimeout(first); clearInterval(daily); });
 }
 
+const alertedAt = new Map<string, number>();
+/** For tests: forget when alerts were last sent. */
+export const alertedReset = () => alertedAt.clear();
+
+/** One email per app per ten minutes, however many new issues arrive, so a bad release can't flood an inbox. */
+function alertOwner(ctx: Ctx, a: { id: string; slug: string; owner_id: string | null }, found: Array<{ title: string; kind: string; version?: string; why: "new" | "back" }>) {
+  const last = alertedAt.get(a.id) ?? 0;
+  if (Date.now() - last < 10 * 60_000 || !a.owner_id) return;
+  alertedAt.set(a.id, Date.now());
+  inBackground((async () => {
+    const mailer = await Mailer.of(ctx);
+    if (!mailer) return;
+    const owner = await ctx.db.one<{ email: string }>("SELECT email FROM users WHERE id = $1 AND status = 'active' AND email NOT LIKE '%@ldap.local'", [a.owner_id]);
+    const name = (await ctx.db.one<{ title: string }>("SELECT title FROM listings WHERE app_id = $1 AND locale = 'en'", [a.id]))?.title ?? a.slug;
+    if (!owner) return;
+    const shown = found.slice(0, 5);
+    const lines = shown.map((f) => `${f.why === "back" ? "Back again" : f.kind === "crash" ? "New crash" : "New error"}: ${f.title}${f.version ? ` (version ${f.version})` : ""}`);
+    if (found.length > shown.length) lines.push(`…and ${found.length - shown.length} more.`);
+    const heading = found.length === 1 ? `${name}: ${lines[0]}` : `${name}: ${found.length} new problems reported`;
+    await mailer.trySend({
+      to: owner.email, subject: heading.slice(0, 150),
+      ...mailer.compose({
+        heading: `${name} reported something new`, paragraphs: [lines.join("\n"), "You get at most one of these emails every ten minutes per app. You can turn them off on the app's Insights page."],
+        button: { label: "Open Insights", path: `/insights/${a.slug}` },
+      }),
+    });
+  })().catch((err) => ctx.log?.warn({ err: String(err) }, "Issue alert failed")));
+}
+
 const buckets = new Map<string, { n: number; reset: number }>();
 function rateLimit(key: string, n: number) {
   const now = Date.now();
@@ -79,8 +109,8 @@ function rateLimit(key: string, n: number) {
 async function manageableApp(ctx: Ctx, req: FastifyRequest, slug: string) {
   const u = requireUser(req, "publisher");
   const store = await ctx.store();
-  const a = await ctx.db.one<{ id: string; owner_id: string | null; ingest_key: string | null }>(
-    "SELECT id, owner_id, ingest_key FROM apps WHERE store_id = $1 AND slug = $2 AND archived_at IS NULL",
+  const a = await ctx.db.one<{ id: string; owner_id: string | null; ingest_key: string | null; alert_new_issues: boolean }>(
+    "SELECT id, owner_id, ingest_key, alert_new_issues FROM apps WHERE store_id = $1 AND slug = $2 AND archived_at IS NULL",
     [store?.id, slug],
   );
   if (!a) throw new HttpError(404, "App not found");
@@ -109,7 +139,8 @@ export function telemetryRoutes(app: FastifyInstance, ctx: Ctx) {
     cors(reply);
     const key = String(req.headers["x-kofra-key"] ?? req.query.key ?? "");
     if (!/^kti_[A-Za-z0-9_-]{20,}$/.test(key)) throw new HttpError(401, "Missing or invalid ingest key");
-    const a = await ctx.db.one<{ id: string; store_id: string }>("SELECT id, store_id FROM apps WHERE ingest_key = $1 AND archived_at IS NULL", [key]);
+    const a = await ctx.db.one<{ id: string; store_id: string; slug: string; owner_id: string | null; alert_new_issues: boolean }>(
+      "SELECT id, store_id, slug, owner_id, alert_new_issues FROM apps WHERE ingest_key = $1 AND archived_at IS NULL", [key]);
     if (!a) throw new HttpError(401, "Missing or invalid ingest key");
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
     const { events } = Batch.parse(body);
@@ -125,6 +156,7 @@ export function telemetryRoutes(app: FastifyInstance, ctx: Ctx) {
       return { e, at, fp };
     });
 
+    const alerts = new Map<string, { title: string; kind: string; version?: string; why: "new" | "back" }>();
     await ctx.db.tx(async (db) => {
       for (const { e, at, fp } of rows) {
         await db.query(
@@ -134,6 +166,8 @@ export function telemetryRoutes(app: FastifyInstance, ctx: Ctx) {
             e.os ?? null, e.arch ?? null, e.deviceId ?? null, e.sessionId ?? null, e.props ?? null, at],
         );
         if (fp) {
+          const before = await db.one<{ status: string }>("SELECT status FROM issues WHERE app_id = $1 AND fingerprint = $2", [a.id, fp.fp]);
+          if (!before || before.status === "resolved") alerts.set(fp.fp, { title: fp.title, kind: e.type, version: e.version, why: before ? "back" : "new" });
           await db.query(
             `INSERT INTO issues (store_id, app_id, fingerprint, kind, title, culprit, stack, count, first_seen, last_seen, first_version, last_version)
              VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $8, $9, $9)
@@ -148,6 +182,7 @@ export function telemetryRoutes(app: FastifyInstance, ctx: Ctx) {
         }
       }
     });
+    if (alerts.size && a.alert_new_issues) alertOwner(ctx, a, [...alerts.values()]);
     for (const { e, at } of rows) {
       live.emit(a.id, { type: e.type, name: e.name, message: e.message?.slice(0, 300), version: e.version, os: e.os, at: at.toISOString() });
     }
@@ -165,6 +200,18 @@ export function telemetryRoutes(app: FastifyInstance, ctx: Ctx) {
     const key = `kti_${randomBytes(24).toString("base64url")}`;
     await ctx.db.query("UPDATE apps SET ingest_key = $2 WHERE id = $1", [a.id, key]);
     return { key, note: a.ingest_key ? "The previous key stops working now. Ship the new key with your next release." : undefined };
+  });
+
+  app.get<{ Params: { slug: string } }>("/api/v1/apps/:slug/telemetry/alerts", async (req) => {
+    const a = await manageableApp(ctx, req, req.params.slug);
+    return { email: a.alert_new_issues, mailConfigured: !!(await Mailer.of(ctx)) };
+  });
+
+  app.put<{ Params: { slug: string } }>("/api/v1/apps/:slug/telemetry/alerts", async (req) => {
+    const a = await manageableApp(ctx, req, req.params.slug);
+    const { email } = z.object({ email: z.boolean() }).parse(req.body);
+    await ctx.db.query("UPDATE apps SET alert_new_issues = $2 WHERE id = $1", [a.id, email]);
+    return { email };
   });
 
   app.get<{ Params: { slug: string }; Querystring: { range?: string } }>("/api/v1/apps/:slug/telemetry/summary", async (req) => {

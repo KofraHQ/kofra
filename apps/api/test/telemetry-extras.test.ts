@@ -38,3 +38,58 @@ describe("telemetry retention", () => {
     expect((await admin.patch("/api/v1/store", { policy: { telemetryRetentionDays: -1 } })).statusCode).toBe(422);
   });
 });
+
+describe("new-issue alerts", () => {
+  const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", password: "pw-pw-pw", from: "Apps <apps@example.com>" };
+  async function withMail() {
+    const sent: Array<{ to: string; subject: string; text: string }> = [];
+    const { app, db } = await freshApp({ publicUrl: "https://apps.example.com" }, { mailTransport: () => ({ sendMail: async (m: never) => { sent.push(m); } }) });
+    const admin = await setupStore(app, { reviewMode: "auto" });
+    await admin.put("/api/v1/admin/smtp", SMTP);
+    const pub = await userAgent(app, admin, "pub@example.com", "publisher");
+    await pub.post("/api/v1/apps", { slug: "ff", name: "FF", type: "windows", summary: "s" });
+    await pub.post("/api/v1/apps/ff/releases", releaseForm("1.0.0", { "ff-x64.msi": "x" }));
+    const { key } = (await pub.post("/api/v1/apps/ff/telemetry/key")).json();
+    const send = (events: unknown[]) => new Agent(app).req("POST", "/ingest/v1/events", { events }, { "x-kofra-key": key });
+    return { sent, db, pub, send };
+  }
+  const crash = (msg: string, extra = {}) => ({ type: "crash", name: "Error", message: msg, stack: `Error\n    at ${msg.split(" ")[0]} (a.js:1:1)`, version: "1.0.0", ...extra });
+
+  it("emails the owner about a new issue, a regression, and not about repeats", async () => {
+    const { mailIdle } = await import("../src/mail.js");
+    const { sent, db, pub, send } = await withMail();
+    await send([crash("alpha broke"), crash("alpha broke")]);
+    await mailIdle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: "pub@example.com", subject: "FF: New crash: Error: alpha broke (version 1.0.0)" });
+    expect(sent[0]!.text).toContain("https://apps.example.com/insights/ff");
+
+    // Known issue again, and a second new issue inside ten minutes: nothing more is sent.
+    await send([crash("alpha broke"), crash("beta broke")]);
+    await mailIdle();
+    expect(sent).toHaveLength(1);
+
+    // After the quiet period, a resolved issue that comes back is reported as back again.
+    const { alertedReset } = await import("../src/telemetry.js");
+    alertedReset();
+    const id = (await pub.get("/api/v1/apps/ff/issues")).json().items.find((i: { title: string }) => i.title.includes("alpha")).id;
+    await pub.patch(`/api/v1/apps/ff/issues/${id}`, { status: "resolved" });
+    await send([crash("alpha broke")]);
+    await mailIdle();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.text).toContain("Back again: Error: alpha broke");
+    void db;
+  });
+
+  it("can be turned off per app", async () => {
+    const { mailIdle } = await import("../src/mail.js");
+    const { alertedReset } = await import("../src/telemetry.js");
+    alertedReset();
+    const { sent, pub, send } = await withMail();
+    expect((await pub.get("/api/v1/apps/ff/telemetry/alerts")).json()).toEqual({ email: true, mailConfigured: true });
+    expect((await pub.put("/api/v1/apps/ff/telemetry/alerts", { email: false })).statusCode).toBe(200);
+    await send([crash("gamma broke")]);
+    await mailIdle();
+    expect(sent).toHaveLength(0);
+  });
+});

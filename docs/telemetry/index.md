@@ -74,6 +74,13 @@ happens. Two reports are the same issue when they share:
 An issue becomes a crash if any of its reports is a crash. See
 [The Insights console](./console) for working with issues.
 
+## Alerts
+
+The app's owner gets an email when a new kind of crash or error shows up, or when one marked
+resolved comes back. It needs [email](/configure/email) to be set up. To keep a bad release from
+flooding an inbox, there's at most one email per app every ten minutes, listing up to five problems.
+Turn it off with **Email me when something new goes wrong** on the app's Insights page.
+
 ## Privacy
 
 - The device ID is a **random UUID** made on first run. It isn't derived from the hardware, the
