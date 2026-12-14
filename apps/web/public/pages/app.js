@@ -1,5 +1,6 @@
 import {
-  ApiError, OS, api, appTile, bytes, compact, date, emptyState, esc, icon, initials, osLabel, platformLabel, stars, timeAgo, toast, typeOf,
+  ApiError, OS, TONES, api, appTile, bytes, compact, date, desktop, emptyState, esc, gradient, icon, initials, osLabel, platformLabel, stars, timeAgo, toast,
+  toneOf, typeOf,
 } from "/assets/ui.js";
 
 export async function render(view, ctx, [slug]) {
@@ -10,8 +11,11 @@ export async function render(view, ctx, [slug]) {
   const latest = app.latest;
   const otherFiles = (latest?.files ?? []).filter((f) => f.id !== app.match?.id);
 
-  const primary = app.match
-    ? `<a class="btn btn-primary btn-lg" href="${esc(app.match.url)}" download data-download>${icon("download")}<span>Download for ${esc(osLabel(app.match.os === "any" ? app.client.os : app.match.os))}</span></a>`
+  const forOs = esc(osLabel(app.match?.os === "any" ? app.client.os : app.match?.os));
+  const primary = app.match && desktop
+    ? `<button class="btn btn-primary btn-lg" type="button" data-install="${esc(app.slug)}">${icon("download")}<span>Install on this ${forOs} device</span></button>`
+    : app.match
+    ? `<a class="btn btn-primary btn-lg" href="${esc(app.match.url)}" download data-download>${icon("download")}<span>Download for ${forOs}</span></a>`
     : latest
       ? `<a class="btn btn-secondary btn-lg" href="#versions">${icon("download")}<span>See downloads</span></a>`
       : "";
@@ -33,7 +37,9 @@ export async function render(view, ctx, [slug]) {
               <div class="menu" id="other-menu" hidden>${otherFiles.map((f) => `<a href="/download/${f.id}" download data-download class="menu-item">
                 ${icon((OS[f.os] ?? OS.any).icon)}<span><b>${esc(platformLabel(f))}</b><span class="mono">${esc(f.fileName)}</span></span><span class="text-muted">${bytes(f.size)}</span></a>`).join("")}</div></div>` : ""}
             ${ctx.user ? `<button class="btn btn-secondary btn-lg btn-icon like ${app.likes.likedByMe ? "on" : ""}" type="button" data-action="like" aria-pressed="${app.likes.likedByMe}" title="Like">${icon("heart")}</button>` : ""}
-            ${app.canManage ? `<a class="btn btn-ghost btn-lg" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>` : ""}
+            ${app.canManage ? `<a class="btn btn-ghost btn-lg" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>
+              <a class="btn btn-ghost btn-lg" href="/insights/${esc(app.slug)}" data-link>${icon("chart-column")}<span>Insights</span></a>` : ""}
+            ${ctx.user?.role === "admin" ? `<button class="btn btn-ghost btn-lg" type="button" data-action="promote">${icon("sparkles")}<span>${app.promoted?.p ? "Featured" : "Feature"}</span></button>` : ""}
           </div>
           ${matchNote ? `<p class="detail-match">${matchNote}</p>` : ""}
         </div>
@@ -65,11 +71,38 @@ export async function render(view, ctx, [slug]) {
         </aside>
       </div>
     </article>
+    <dialog class="modal" id="promote-dialog"><form method="dialog">
+      <h2>Feature on Discover</h2><p class="text-muted">Featured apps lead the banner carousel at the top of Discover.</p>
+      <div class="field"><label class="label" for="promo-headline">Headline</label><input class="input" id="promo-headline" maxlength="120" placeholder="${esc(app.summary)}" value="${esc(app.promoted?.headline ?? "")}"></div>
+      <div class="field"><span class="label">Colour</span><div class="tone-picker" role="radiogroup">${TONES.map((_, i) => `<button type="button" role="radio" aria-checked="${(app.promoted?.p ? app.promoted.tone : toneOf(app.slug)) === i}" data-tone="${i}" style="background:${gradient(i)}" aria-label="Colour ${i + 1}"></button>`).join("")}</div></div>
+      <div class="form-actions">${app.promoted?.p ? `<button class="btn btn-ghost" value="remove" style="margin-right:auto">Stop featuring</button>` : ""}<button class="btn btn-ghost" value="cancel">Cancel</button><button class="btn btn-primary" value="save">${app.promoted?.p ? "Save" : "Feature it"}</button></div>
+    </form></dialog>
     <dialog class="lightbox" id="lightbox"><button class="btn btn-ghost btn-icon close" type="button" data-action="close" aria-label="Close">${icon("x")}</button>
       <button class="btn btn-ghost btn-icon prev" type="button" data-action="prev" aria-label="Previous">${icon("chevron-left")}</button>
       <img alt=""><button class="btn btn-ghost btn-icon next" type="button" data-action="next" aria-label="Next">${icon("chevron-right")}</button></dialog>`;
 
   renderReviews(view.querySelector("#reviews"), app, ctx);
+  view.querySelector(".detail-head").style.setProperty("--detail-wash", gradient(app.promoted?.p ? app.promoted.tone : toneOf(app.slug)));
+
+  const promo = view.querySelector("#promote-dialog");
+  let tone = app.promoted?.p ? app.promoted.tone : toneOf(app.slug);
+  promo.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-tone]");
+    if (!t) return;
+    tone = +t.dataset.tone;
+    promo.querySelectorAll("[data-tone]").forEach((b) => b.setAttribute("aria-checked", String(b === t)));
+  });
+  promo.addEventListener("close", async () => {
+    if (promo.returnValue === "save") {
+      await api(`/api/v1/apps/${slug}/promote`, { method: "PUT", body: { headline: promo.querySelector("#promo-headline").value.trim() || undefined, tone } });
+      toast(`${app.name} is featured on Discover`);
+      ctx.navigate(location.pathname, { replace: true });
+    } else if (promo.returnValue === "remove") {
+      await api(`/api/v1/apps/${slug}/promote`, { method: "DELETE" });
+      toast("No longer featured");
+      ctx.navigate(location.pathname, { replace: true });
+    }
+  });
 
   // Lightbox for screenshots.
   const box = view.querySelector("#lightbox");
@@ -89,6 +122,7 @@ export async function render(view, ctx, [slug]) {
     const s = e.target.closest("[data-shot]");
     if (s) { show(+s.dataset.shot); box.showModal(); return; }
     const act = e.target.closest("[data-action]")?.dataset.action;
+    if (act === "promote") return promo.showModal();
     if (act === "close") box.close();
     if (act === "prev") show(shot - 1);
     if (act === "next") show(shot + 1);

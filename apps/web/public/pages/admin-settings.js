@@ -3,7 +3,7 @@ import { ApiError, api, esc, icon, toast, typeOf } from "/assets/ui.js";
 export async function render(view, ctx) {
   ctx.setTitle("Settings");
   ctx.setCrumbs([["Admin"], ["Settings"]]);
-  const s = await api("/api/v1/store/settings");
+  const [s, ai] = await Promise.all([api("/api/v1/store/settings"), api("/api/v1/ai/settings")]);
   const p = s.policy;
   view.innerHTML = `
     <div class="page-head"><div><h1>Settings</h1><p>How ${esc(s.name)} looks and who can do what.</p></div></div>
@@ -46,6 +46,23 @@ export async function render(view, ctx) {
       </section>
 
       <div class="form-actions sticky-actions"><button class="btn btn-primary" type="submit">Save settings</button></div>
+    </form>
+
+    <form class="card panel settings-ai" id="ai" style="max-width:760px;margin-top:var(--s-6)">
+      <div class="panel-head panel-head-row"><div><h2>${icon("sparkles")} AI assistant</h2>
+        <p>Any OpenAI-compatible endpoint: OpenAI, Azure OpenAI, Ollama, vLLM, LM Studio or your own model server. It drafts descriptions and release notes, writes screenshot alt text and analyses the store. People review everything before it's saved.</p></div>
+        <span class="badge badge-dot ${ai ? "badge-success" : ""}">${ai ? "Connected" : "Off"}</span></div>
+      <div class="field"><label class="label" for="ai-url">Endpoint base URL</label><input class="input mono" id="ai-url" name="baseUrl" type="url" required placeholder="https://api.openai.com/v1  ·  http://localhost:11434/v1" value="${esc(ai?.baseUrl ?? "")}">
+        <p class="help">The address that ends before <code>/chat/completions</code>.</p></div>
+      <div class="row2">
+        <div class="field"><label class="label" for="ai-model">Model</label><input class="input mono" id="ai-model" name="model" required placeholder="gpt-4o-mini · qwen2.5:14b" value="${esc(ai?.model ?? "")}"></div>
+        <div class="field"><label class="label" for="ai-vision">Vision model <span class="optional">(for screenshots)</span></label><input class="input mono" id="ai-vision" name="visionModel" placeholder="Same as model" value="${esc(ai?.visionModel ?? "")}"></div>
+      </div>
+      <div class="field"><label class="label" for="ai-key">API key <span class="optional">(if the endpoint needs one)</span></label><input class="input mono" id="ai-key" name="apiKey" type="password" autocomplete="off" placeholder="${ai?.hasApiKey ? "Saved — leave empty to keep it" : "sk-…"}">
+        <p class="help">Stored encrypted. It's never shown again or sent to browsers.</p></div>
+      <div id="ai-msg" role="status"></div>
+      <div class="form-actions">${ai ? `<button class="btn btn-ghost" type="button" data-action="ai-off" style="margin-right:auto">Turn off</button>` : ""}
+        <button class="btn btn-secondary" type="button" data-action="ai-test">Test connection</button><button class="btn btn-primary" type="submit">Save</button></div>
     </form>`;
 
   const form = view.querySelector("#form");
@@ -61,6 +78,43 @@ export async function render(view, ctx) {
   view.querySelector("#primary-picker").addEventListener("input", (e) => { form.primary.value = e.target.value.toUpperCase(); check(); });
   form.primary.addEventListener("input", check);
   check();
+
+  const aiForm = view.querySelector("#ai");
+  const aiBody = () => {
+    const f = new FormData(aiForm);
+    const body = { baseUrl: f.get("baseUrl"), model: f.get("model"), visionModel: f.get("visionModel") || undefined };
+    if (f.get("apiKey")) body.apiKey = f.get("apiKey");
+    return body;
+  };
+  const aiMsg = (ok, text) => {
+    view.querySelector("#ai-msg").innerHTML = `<p class="check-line ${ok ? "ok" : "bad"}">${icon(ok ? "circle-check" : "triangle-alert")}<span></span></p>`;
+    view.querySelector("#ai-msg span").textContent = text;
+  };
+  aiForm.addEventListener("click", async (e) => {
+    const act = e.target.closest("[data-action]")?.dataset.action;
+    if (act === "ai-test") {
+      if (!aiForm.reportValidity()) return;
+      aiMsg(true, "Testing…");
+      try {
+        const r = await api("/api/v1/ai/test", { method: "POST", body: aiBody() });
+        aiMsg(true, `Connected. The model answered in ${(r.ms / 1000).toFixed(1)} s.`);
+      } catch (err) { aiMsg(false, `${err.message}${err.detailText ? ` — ${err.detailText}` : ""}`); }
+    }
+    if (act === "ai-off" && confirm("Turn off the AI assistant? The saved key is deleted.")) {
+      await api("/api/v1/ai/settings", { method: "DELETE" });
+      toast("AI assistant turned off");
+      setTimeout(() => location.reload(), 500);
+    }
+  });
+  aiForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/v1/ai/settings", { method: "PUT", body: aiBody() });
+      toast("AI assistant connected");
+      setTimeout(() => location.reload(), 600);
+    } catch (err) { aiMsg(false, `${err.message} ${err.detailText}`); }
+  });
+  if (location.hash === "#ai") aiForm.scrollIntoView();
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();

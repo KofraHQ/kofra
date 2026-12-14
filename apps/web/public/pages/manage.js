@@ -33,7 +33,8 @@ export async function render(view, ctx, [slug]) {
   view.innerHTML = `
     <div class="page-head">
       <div class="manage-head">${appTile(app, "lg")}<div><h1>${esc(app.name)}</h1><p>${esc(app.summary)}</p></div></div>
-      <a class="btn btn-secondary" href="/apps/${esc(slug)}" data-link>${icon("eye")}<span>View in store</span></a>
+      <div class="head-actions"><a class="btn btn-secondary" href="/insights/${esc(slug)}" data-link>${icon("chart-column")}<span>Insights</span></a>
+      <a class="btn btn-secondary" href="/apps/${esc(slug)}" data-link>${icon("eye")}<span>View in store</span></a></div>
     </div>
     ${isNew ? `<div class="alert alert-success" style="margin:0 0 var(--s-6)">${icon("circle-check")}<span>App created. Upload the first release below — it goes live once it's approved.</span></div>` : ""}
 
@@ -47,7 +48,8 @@ export async function render(view, ctx, [slug]) {
             <div class="field"><label class="label" for="channel">Channel</label>
               <select class="select" id="channel" name="channel"><option value="stable">Stable</option><option value="beta">Beta</option><option value="nightly">Nightly</option></select></div>
           </div>
-          <div class="field"><label class="label" for="notes">What's new</label>
+          <div class="field"><div class="label-row"><label class="label" for="notes">What's new</label>
+            ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm ai-btn" type="button" data-action="ai-notes">${icon("sparkles")}<span>Draft from changes</span></button>` : ""}</div>
             <textarea class="input textarea" id="notes" name="notes" rows="3" maxlength="10000" placeholder="Changes people will notice in this version"></textarea></div>
           <div class="field"><span class="label">Files</span>
             <label class="dropzone" id="dropzone">
@@ -76,7 +78,8 @@ export async function render(view, ctx, [slug]) {
       </section>
 
       <section class="card panel">
-        <div class="panel-head"><h2>Listing</h2></div>
+        <div class="panel-head panel-head-row"><h2>Listing</h2>
+          ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm ai-btn" type="button" data-action="ai-listing">${icon("sparkles")}<span>Improve with AI</span></button>` : ""}</div>
         <form id="listing-form">
           <div class="icon-row">${appTile(app, "lg")}<label class="btn btn-secondary btn-sm file-btn">${icon("image")}<span>Change icon</span>
             <input type="file" id="icon-input" accept="image/png,image/jpeg,image/webp"></label><span class="help">Square, at least 256×256.</span></div>
@@ -163,7 +166,8 @@ export async function render(view, ctx, [slug]) {
   /* ---------- screenshots ---------- */
   const renderShots = () => {
     $("shots").innerHTML = app.screenshots.length
-      ? app.screenshots.map((s) => `<figure><img src="${esc(s.url)}" alt="" loading="lazy"><button class="btn btn-secondary btn-icon btn-sm" type="button" data-shot-del="${s.id}" aria-label="Delete screenshot">${icon("trash-2")}</button></figure>`).join("")
+      ? app.screenshots.map((s) => `<div class="shot-item"><figure><img src="${esc(s.url)}" alt="${esc(s.caption ?? "")}" loading="lazy"><button class="btn btn-secondary btn-icon btn-sm" type="button" data-shot-del="${s.id}" aria-label="Delete screenshot">${icon("trash-2")}</button></figure>
+          <p class="shot-caption">${s.caption ? esc(s.caption) : `<span class="text-subtle">No alt text</span>`}${ctx.store.aiEnabled ? ` <button class="link-btn ai-btn" type="button" data-describe="${s.id}">${icon("sparkles", "icon-sm")}${s.caption ? "Rewrite" : "Describe"}</button>` : ""}</p></div>`).join("")
       : `<p class="text-muted">No screenshots yet. Apps with screenshots get noticeably more installs.</p>`;
   };
   renderShots();
@@ -179,6 +183,18 @@ export async function render(view, ctx, [slug]) {
     } catch (err) { toast(err.message, "error"); }
   });
   $("shots").addEventListener("click", async (e) => {
+    const d = e.target.closest("[data-describe]");
+    if (d) {
+      d.disabled = true;
+      d.lastChild.textContent = "Describing…";
+      try {
+        const r = await api(`/api/v1/apps/${slug}/screenshots/${d.dataset.describe}/describe`, { method: "POST" });
+        app.screenshots.find((x) => x.id === d.dataset.describe).caption = r.caption;
+        renderShots();
+        toast("Alt text added");
+      } catch (err) { toast(err.message, "error"); renderShots(); }
+      return;
+    }
     const id = e.target.closest("[data-shot-del]")?.dataset.shotDel;
     if (!id) return;
     await api(`/api/v1/apps/${slug}/screenshots/${id}`, { method: "DELETE" });
@@ -205,6 +221,39 @@ export async function render(view, ctx, [slug]) {
     } catch (err) { toast(err instanceof ApiError ? `${err.message} ${err.detailText}` : "Couldn't save", "error"); }
   });
 
+  /* ---------- AI helpers ---------- */
+  view.addEventListener("click", async (e) => {
+    const act = e.target.closest("[data-action]")?.dataset.action;
+    if (act === "ai-listing") {
+      const btn = e.target.closest("button");
+      const f = $("listing-form");
+      btn.disabled = true;
+      try {
+        const r = await api("/api/v1/ai/listing", { method: "POST", body: {
+          name: f.name.value, type: app.type, summary: f.summary.value, description: f.description.value,
+          notes: app.latest?.notes ?? undefined, fileNames: app.latest?.files.map((x) => x.fileName),
+        } });
+        f.summary.value = r.summary;
+        f.description.value = r.description;
+        if (r.category && !f.category.value) f.category.value = r.category;
+        toast("Draft filled in. Review it, then save.");
+      } catch (err) { toast(err.message, "error"); }
+      btn.disabled = false;
+    }
+    if (act === "ai-notes") {
+      const changes = prompt("Paste the changes in this version (commit messages, a changelog or a few notes):");
+      if (!changes?.trim()) return;
+      const btn = e.target.closest("button");
+      btn.disabled = true;
+      try {
+        const r = await api("/api/v1/ai/release-notes", { method: "POST", body: { name: app.name, version: $("release-form").version.value || "next", changes } });
+        $("release-form").notes.value = r.notes;
+        toast("Release notes drafted. Edit them as you like.");
+      } catch (err) { toast(err.message, "error"); }
+      btn.disabled = false;
+    }
+  });
+
   $("releases").addEventListener("click", async (e) => {
     const id = e.target.closest("[data-yank]")?.dataset.yank;
     if (!id || !confirm("Withdraw this release? People won't be able to download it any more.")) return;
@@ -224,12 +273,12 @@ function suggestVersion(v) {
 function releaseList(app, isAdmin) {
   if (!app.releases.length) return `<p class="text-muted">No releases yet.</p>`;
   const STATE = { published: ["badge-success", "Live"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
-  return `<table class="compact"><thead><tr><th>Version</th><th>Status</th><th>Files</th><th>Date</th><th></th></tr></thead><tbody>
+  return `<div class="table-wrap"><table class="compact"><thead><tr><th>Version</th><th>Status</th><th>Files</th><th>Date</th><th></th></tr></thead><tbody>
     ${app.releases.map((r) => `<tr>
       <td><span class="mono">${esc(r.version)}</span>${r.channel !== "stable" ? ` <span class="badge badge-info">${esc(r.channel)}</span>` : ""}</td>
       <td><span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>${r.reviewNote && r.state === "rejected" ? `<div class="help">${esc(r.reviewNote)}</div>` : ""}</td>
       <td class="text-muted">${r.files.map((f) => esc(platformLabel(f))).join(", ")}</td>
       <td class="text-muted">${esc(date(r.publishedAt ?? r.createdAt))}</td>
       <td class="right">${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</td>
-    </tr>`).join("")}</tbody></table>`;
+    </tr>`).join("")}</tbody></table></div>`;
 }

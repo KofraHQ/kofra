@@ -10,6 +10,7 @@ const $ = (id) => document.getElementById(id);
 const form = $("form");
 const sections = [...form.querySelectorAll("section[data-step]")];
 let step = 1;
+const LAST = 4;
 
 $("kofra-mark").innerHTML = crateMark;
 $("host").textContent = location.host;
@@ -120,7 +121,8 @@ function show(n) {
     li.querySelector(".dot").innerHTML = state === "done" ? icon("check") : String(i + 1);
   });
   $("back").hidden = n === 1;
-  $("next").textContent = n === 3 ? "Create store" : "Continue";
+  $("next").textContent = n === LAST ? "Create store" : "Continue";
+  $("skip").hidden = n !== LAST;
   $("msg").innerHTML = "";
   sections[n - 1].querySelector("input:not([type=radio]):not([type=color])")?.focus();
 }
@@ -164,6 +166,14 @@ function fail(text) {
   $("msg").querySelector("span").textContent = text;
 }
 
+let skipAi = false;
+$("skip").addEventListener("click", () => {
+  skipAi = true;
+  form.aiUrl.value = "";
+  form.aiModel.value = "";
+  form.aiKey.value = "";
+  form.requestSubmit();
+});
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   clearErrors();
@@ -173,7 +183,9 @@ form.addEventListener("submit", async (e) => {
     invalid[0].focus();
     return;
   }
-  if (step < 3) return show(step + 1);
+  if (step < LAST) return show(step + 1);
+  const ai = { baseUrl: form.aiUrl.value.trim(), model: form.aiModel.value.trim(), apiKey: form.aiKey.value };
+  if (!skipAi && (ai.baseUrl || ai.model) && !(ai.baseUrl && ai.model)) return fail("Enter both the endpoint and the model, or skip this step.");
 
   const btn = $("next");
   btn.disabled = true;
@@ -187,10 +199,17 @@ form.addEventListener("submit", async (e) => {
       theme: theme(),
     }),
   });
-  if (res.ok) return location.replace("/");
+  if (res.ok) {
+    if (!skipAi && ai.baseUrl && ai.model) {
+      // Signed in as the new admin now; connect the assistant (Settings can fix it later).
+      await fetch("/api/v1/ai/settings", { method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ baseUrl: ai.baseUrl, model: ai.model, ...(ai.apiKey ? { apiKey: ai.apiKey } : {}) }) }).catch(() => {});
+    }
+    return location.replace("/");
+  }
   const p = await res.json().catch(() => ({}));
   btn.disabled = false;
   btn.textContent = "Create store";
-  if (res.status === 401) { $("token-field").hidden = false; $("token-ok").hidden = true; }
+  if (res.status === 401) { $("token-field").hidden = false; $("token-ok").hidden = true; show(3); }
   fail(p.title ?? "Something went wrong. Check the server log.");
 });

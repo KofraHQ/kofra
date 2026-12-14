@@ -6,8 +6,20 @@ export const esc = (s) =>
 export const icon = (name, cls = "") =>
   `<svg class="icon ${cls}" aria-hidden="true"><use href="/assets/icons.svg#i-${name}"></use></svg>`;
 
-/** The Kofra crate mark. Stores without their own logo show it on their brand colour. */
-export const crateMark = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16v9.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h15A1.5 1.5 0 0 1 21 5.5V9H3z"/><path d="M10 13h4"/></svg>`;
+/** The Kofra mark: stacked crates with a lid, over a wave. Drawn in currentColor. */
+export const crateMark = `<svg viewBox="0 0 120 120" aria-hidden="true"><rect x="22" y="20" width="76" height="14" rx="5" fill="currentColor" opacity=".65"/><rect x="26" y="38" width="68" height="22" rx="6" fill="currentColor"/><rect x="26" y="64" width="68" height="22" rx="6" fill="currentColor"/><path d="M14 102q11.5-8 23 0t23 0t23 0t23 0" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>`;
+
+/** Eight colour pairs used for app icons and banners. */
+export const TONES = [
+  ["#F59E0B", "#EA580C"], ["#8B5CF6", "#6366F1"], ["#0EA5E9", "#2563EB"], ["#10B981", "#0D9488"],
+  ["#F43F5E", "#DB2777"], ["#64748B", "#1E293B"], ["#84CC16", "#16A34A"], ["#D946EF", "#9333EA"],
+];
+export function toneOf(key) {
+  let h = 0;
+  for (const c of String(key ?? "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h % TONES.length;
+}
+export const gradient = (tone, angle = 135) => `linear-gradient(${angle}deg, ${TONES[tone % TONES.length][0]}, ${TONES[tone % TONES.length][1]})`;
 
 export const APP_TYPES = {
   generic: { label: "File", plural: "Files", icon: "file-archive", tone: 0 },
@@ -70,8 +82,13 @@ export function stars(value, size = "") {
 export function appTile(app, size = "") {
   if (app.iconUrl) return `<span class="app-tile ${size} has-img"><img src="${esc(app.iconUrl)}" alt="" loading="lazy"></span>`;
   const t = typeOf(app.type ?? app);
-  return `<span class="app-tile ${size}" data-tone="${t.tone}">${icon(t.icon)}</span>`;
+  return `<span class="app-tile ${size}" style="background:${gradient(toneOf(app.slug ?? app.name ?? app.type))}">${icon(t.icon)}</span>`;
 }
+
+/* ---------- Kofra Desktop ---------- */
+
+/** Present when the store is opened inside the Kofra Desktop app. */
+export const desktop = typeof window !== "undefined" ? window.kofraDesktop ?? null : null;
 
 /** Centered empty state. `text` may contain markup; callers escape user content. */
 export function emptyState(ic, title, text, actions = "") {
@@ -146,7 +163,7 @@ export function toast(message, kind = "success") {
 export function sidebarHTML({ storeName, path = "/", user, counts = {} }) {
   const role = user?.role ?? "member";
   const link = (href, label, ic, count) => {
-    const current = href === "/" ? path === "/" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
+    const current = href === "/" ? path === "/" : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
     return `<a href="${href}" data-link ${current ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${count ? `<span class="count">${count}</span>` : ""}</a>`;
   };
   const publishing = role !== "member"
@@ -166,10 +183,11 @@ export function sidebarHTML({ storeName, path = "/", user, counts = {} }) {
       <span class="store-logo">${crateMark}</span>
       <span style="min-width:0"><span class="name">${esc(storeName)}</span><span class="sub">App store</span></span>
     </a>
-    <nav class="nav-group nav" aria-label="Browse">${link("/", "Discover", "compass")}</nav>
+    <nav class="nav-group nav" aria-label="Browse">${link("/", "Discover", "compass")}${link("/browse", "All apps", "layout-grid")}</nav>
     ${publishing}
     ${admin}
     <div class="sidebar-foot">
+      ${desktop ? "" : `<a class="desktop-link" href="/desktop" data-link>${icon("monitor")}<span><b>Kofra Desktop</b><span>Install apps in one click</span></span></a>`}
       ${user ? `<a class="user" href="/account" data-link><span class="avatar">${esc(initials(user.name || user.email))}</span>
         <span class="who"><b>${esc(user.name || user.email.split("@")[0])}</b><span>${esc(user.email)}</span></span></a>` : ""}
     </div>`;
@@ -188,6 +206,9 @@ export function topbarHTML(crumbs, { showPublish = true } = {}) {
 /* ---------- catalogue rows ---------- */
 
 export function getButton(a, cls = "btn-secondary btn-sm") {
+  if (a.match && desktop) {
+    return `<button class="btn ${cls}" type="button" data-install="${esc(a.slug)}" title="${esc(a.match.fileName)}">${icon("download")}<span>Install</span></button>`;
+  }
   if (a.match) {
     return `<a class="btn ${cls}" href="${esc(a.match.url)}" download data-download title="${esc(a.match.fileName)}">${icon("download")}<span>Get</span></a>`;
   }
@@ -213,3 +234,73 @@ export const TABLE_HEAD = `<thead><tr>
   <th>App</th><th class="col-type">Type</th><th>Version</th><th class="col-platforms">Platforms</th><th class="col-rating">Rating</th>
   <th class="col-updated">Updated</th><th class="right col-downloads">Installs</th><th class="right"><span class="sr-only">Actions</span></th>
 </tr></thead>`;
+
+/* ---------- cards and banners ---------- */
+
+export function appCard(a) {
+  return `<article class="app-card">
+    <a class="app-card-link" href="/apps/${esc(a.slug)}" data-link>
+      ${appTile(a, "lg")}
+      <div class="app-card-text"><b>${esc(a.name)}</b><span>${esc(a.publisher ?? typeOf(a.type).label)}</span></div>
+    </a>
+    <p>${esc(a.summary)}</p>
+    <div class="app-card-foot">
+      ${a.ratingCount ? `<span class="rating-inline">${icon("star", "icon-sm")}${(+a.rating).toFixed(1)}</span>` : `<span class="badge">${esc(typeOf(a.type).label)}</span>`}
+      <span class="text-muted">${a.downloads ? `${compact(a.downloads)} installs` : esc(timeAgo(a.updatedAt))}</span>
+      ${getButton(a)}
+    </div>
+  </article>`;
+}
+
+export function banner(a, index) {
+  const tone = a.promotedAt ? a.promoTone ?? 0 : toneOf(a.slug);
+  return `<article class="banner" style="background:${gradient(tone)}" data-index="${index}" aria-roledescription="slide">
+    <div class="banner-copy">
+      <span class="banner-kicker">${a.promotedAt ? "Featured" : "Popular"} · ${esc(typeOf(a.type).label)}</span>
+      <h2>${esc(a.promoHeadline || a.name)}</h2>
+      <p>${esc(a.promoHeadline ? `${a.name} — ${a.summary}` : a.summary)}</p>
+      <div class="banner-actions">
+        ${a.match ? (desktop
+          ? `<button class="btn btn-light" type="button" data-install="${esc(a.slug)}">${icon("download")}<span>Install</span></button>`
+          : `<a class="btn btn-light" href="${esc(a.match.url)}" download data-download>${icon("download")}<span>Get it</span></a>`) : ""}
+        <a class="btn btn-glass" href="/apps/${esc(a.slug)}" data-link>Learn more</a>
+      </div>
+    </div>
+    <div class="banner-art" aria-hidden="true">
+      <span class="banner-tile">${a.iconUrl ? `<img src="${esc(a.iconUrl)}" alt="">` : icon(typeOf(a.type).icon)}</span>
+    </div>
+  </article>`;
+}
+
+/** Horizontally scrolling row with previous/next buttons. */
+export function shelf(id, title, subtitle, items, render = appCard) {
+  if (!items.length) return "";
+  return `<section class="section shelf" id="${id}">
+    <div class="section-head"><div><h2>${esc(title)}</h2>${subtitle ? `<p class="text-muted">${esc(subtitle)}</p>` : ""}</div>
+      <div class="shelf-nav"><button class="btn btn-ghost btn-icon btn-sm" type="button" data-scroll="${id}:-1" aria-label="Scroll ${esc(title)} left">${icon("chevron-left")}</button>
+      <button class="btn btn-ghost btn-icon btn-sm" type="button" data-scroll="${id}:1" aria-label="Scroll ${esc(title)} right">${icon("chevron-right")}</button></div></div>
+    <div class="shelf-track" data-track="${id}">${items.map(render).join("")}</div>
+  </section>`;
+}
+
+/* ---------- charts ---------- */
+
+/** Small SVG line/area chart. series: [{ label, values, color }], labels: x-axis labels. */
+export function lineChart(series, labels, { height = 180, area = true } = {}) {
+  const W = 600, H = height, P = { l: 36, r: 8, t: 10, b: 22 };
+  const max = Math.max(1, ...series.flatMap((s) => s.values));
+  const nice = max <= 5 ? 5 : Math.ceil(max / 4 / 10 ** Math.floor(Math.log10(max / 4))) * 10 ** Math.floor(Math.log10(max / 4)) * 4;
+  const n = Math.max(1, labels.length - 1);
+  const x = (i) => P.l + (i / n) * (W - P.l - P.r);
+  const y = (v) => P.t + (1 - v / nice) * (H - P.t - P.b);
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(f * nice)}" y2="${y(f * nice)}" class="grid"/><text x="${P.l - 6}" y="${y(f * nice) + 4}" text-anchor="end">${compact(Math.round(f * nice))}</text>`).join("");
+  const step = Math.ceil(labels.length / 6);
+  const xl = labels.map((l, i) => (i % step === 0 || i === labels.length - 1 ? `<text x="${x(i)}" y="${H - 4}" text-anchor="middle">${esc(l)}</text>` : "")).join("");
+  const paths = series.map((s) => {
+    const pts = s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+    const line = `M${pts.join("L")}`;
+    return `${area ? `<path d="${line}L${x(s.values.length - 1)},${y(0)}L${x(0)},${y(0)}Z" fill="${s.color}" opacity=".12"/>` : ""}<path d="${line}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }).join("");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(series.map((s) => s.label).join(", "))}">${grid}${paths}${xl}</svg>
+    <div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join("")}</div>`;
+}

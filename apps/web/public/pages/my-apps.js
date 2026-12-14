@@ -19,7 +19,7 @@ export async function render(view, ctx) {
         <td class="col-updated text-muted">${esc(timeAgo(a.updatedAt))}</td>
         <td class="right col-downloads num text-muted">${compact(a.downloads)}</td>
         <td class="right col-rating text-muted">${a.ratingCount ? `${(+a.rating).toFixed(1)} ★` : "–"}</td>
-        <td class="right"><a class="btn btn-secondary btn-sm" href="/manage/${esc(a.slug)}" data-link>Manage</a></td>
+        <td class="right"><div class="row-actions"><a class="btn btn-ghost btn-sm" href="/insights/${esc(a.slug)}" data-link title="Insights">${icon("chart-column")}</a><a class="btn btn-secondary btn-sm" href="/manage/${esc(a.slug)}" data-link>Manage</a></div></td>
       </tr>`).join("")}</tbody></table></div></div>`
       : `<div class="card">${emptyState("package", "You haven't published anything yet", "Create a listing, upload your installers and they'll appear in Discover once approved.",
           `<a class="btn btn-primary" href="/publish" data-link>${icon("plus")}<span>Publish your first app</span></a>`)}</div>`}`;

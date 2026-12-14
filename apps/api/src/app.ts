@@ -29,6 +29,7 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  ".py": "text/x-python; charset=utf-8",
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
@@ -89,6 +90,11 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   app.get<{ Params: { file: string } }>("/assets/pages/:file", (req, reply) => {
     if (!/^[\w-]+\.js$/.test(req.params.file)) throw new HttpError(404, "Not found");
     return sendFile(reply, `pages/${req.params.file}`);
+  });
+  app.get<{ Params: { file: string } }>("/assets/sdk/:file", (req, reply) => {
+    if (!/^[\w-]+\.(js|py)$/.test(req.params.file)) throw new HttpError(404, "Not found");
+    reply.header("access-control-allow-origin", "*");
+    return sendFile(reply, `sdk/${req.params.file}`);
   });
   app.get<{ Params: { file: string } }>("/assets/fonts/:file", (req, reply) => {
     if (!/^[\w.-]+\.woff2$/.test(req.params.file)) throw new HttpError(404, "Not found");

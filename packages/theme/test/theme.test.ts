@@ -18,7 +18,7 @@ describe("contrast", () => {
   });
 
   it("picks dark button text on a light brand colour", () => {
-    expect(onColor("#FDE047")).toBe("#0C0A09");
+    expect(onColor("#FDE047")).toBe("#09090B");
     expect(onColor("#B45309")).toBe("#FFFFFF");
   });
 });

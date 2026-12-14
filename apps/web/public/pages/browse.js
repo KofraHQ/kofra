@@ -1,10 +1,10 @@
-import { OS, TABLE_HEAD, api, appRowHTML, appTile, emptyState, esc, getButton, icon, osLabel, platformLabel, timeAgo, typeOf } from "/assets/ui.js";
+import { OS, TABLE_HEAD, api, appRowHTML, emptyState, esc, icon, osLabel, platformLabel, typeOf } from "/assets/ui.js";
 
 const DEVICE_KEY = "kofra.device";
 
 export async function render(view, ctx) {
-  ctx.setTitle("Discover");
-  ctx.setCrumbs([["Discover"]]);
+  ctx.setTitle("All apps");
+  ctx.setCrumbs([["Discover", "/"], ["All apps"]]);
   const params = new URLSearchParams(location.search);
 
   // A visitor can override the detected device; remembered in this browser.
@@ -17,17 +17,12 @@ export async function render(view, ctx) {
   view.innerHTML = `
     <div class="page-head">
       <div>
-        <h1>Discover</h1>
-        <p>${esc(ctx.store.tagline ?? "Every app published to this store, at its latest approved version.")}</p>
+        <h1>All apps</h1>
+        <p>Every app in ${esc(ctx.store.name)}, at its latest approved version.</p>
       </div>
     </div>
     <div class="device-bar" id="device"></div>
-    <section class="section" id="featured-section" hidden>
-      <div class="section-head"><h2>Recently updated</h2></div>
-      <div class="featured" id="featured"></div>
-    </section>
     <section class="section">
-      <div class="section-head"><h2>All apps</h2></div>
       <div class="card">
         <div class="toolbar">
           <label class="input-icon">
@@ -73,21 +68,6 @@ export async function render(view, ctx) {
     });
   }
 
-  function renderFeatured() {
-    const recent = [...apps()].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 3);
-    $("featured-section").hidden = !recent.length;
-    $("featured").innerHTML = recent.map((a) => `
-      <article class="card feature">
-        <a class="feature-head" href="/apps/${esc(a.slug)}" data-link>${appTile(a)}<div><b>${esc(a.name)}</b><span>${esc(a.publisher ?? "")}</span></div></a>
-        <p>${esc(a.summary)}</p>
-        <div class="feature-foot">
-          <span class="badge"><span class="mono">${esc(a.version)}</span></span>
-          <span>Updated ${esc(timeAgo(a.updatedAt))}</span>
-          ${getButton(a)}
-        </div>
-      </article>`).join("");
-  }
-
   function renderTable() {
     const q = $("q").value.trim().toLowerCase();
     const type = $("type").value;
@@ -130,7 +110,6 @@ export async function render(view, ctx) {
       .map((t) => `<option value="${esc(t)}">${esc(typeOf(t).plural)}</option>`).join("");
     $("type").value = keep;
     renderDevice();
-    renderFeatured();
     renderTable();
   }
 
@@ -141,5 +120,7 @@ export async function render(view, ctx) {
   });
   if (data.client.os === "any") $("platform").value = "";
   renderAll();
+  if (params.get("type")) $("type").value = params.get("type"), $("platform").value = "", renderTable();
+  if (params.get("q")) $("q").value = params.get("q"), $("platform").value = "", renderTable();
   if (params.get("focus")) $("q").focus();
 }

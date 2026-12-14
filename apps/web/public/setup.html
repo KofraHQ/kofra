@@ -17,6 +17,7 @@
       <li data-state="current"><span class="dot">1</span>Store</li>
       <li><span class="dot">2</span>Appearance</li>
       <li><span class="dot">3</span>Admin</li>
+      <li><span class="dot">4</span>AI</li>
     </ol>
 
     <form id="form" novalidate>
@@ -96,9 +97,29 @@
         <p class="check-line ok" id="token-ok" hidden></p>
       </section>
 
+      <!-- 4. AI (optional) -->
+      <section data-step="4" hidden>
+        <h1>Connect an AI assistant <span class="badge">Optional</span></h1>
+        <p class="lead">Kofra can use any OpenAI-compatible endpoint — OpenAI, Azure, or a model you host with Ollama or vLLM — to draft descriptions, write screenshot alt text and give you insights about the store. You can do this later in Settings.</p>
+        <div class="field">
+          <label class="label" for="ai-url">Endpoint base URL</label>
+          <input class="input mono" id="ai-url" name="aiUrl" type="url" placeholder="https://api.openai.com/v1" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="label" for="ai-model">Model</label>
+          <input class="input mono" id="ai-model" name="aiModel" placeholder="gpt-4o-mini · qwen2.5:14b" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="label" for="ai-key">API key <span class="optional">(if needed)</span></label>
+          <input class="input mono" id="ai-key" name="aiKey" type="password" autocomplete="off">
+          <p class="help">Stored encrypted on your server.</p>
+        </div>
+      </section>
+
       <div id="msg" role="alert"></div>
       <div class="setup-actions">
         <button type="button" class="btn btn-ghost" id="back" hidden>Back</button>
+        <button type="button" class="btn btn-ghost" id="skip" hidden>Skip for now</button>
         <button type="submit" class="btn btn-primary" id="next">Continue</button>
       </div>
     </form>

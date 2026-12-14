@@ -1,4 +1,4 @@
-import { ApiError, api, emptyState, esc, icon, sidebarHTML, toast, topbarHTML } from "/assets/ui.js";
+import { ApiError, api, desktop, emptyState, esc, icon, sidebarHTML, toast, topbarHTML } from "/assets/ui.js";
 
 /*
  * The signed-in shell: loads the store and the user, renders the sidebar and routes between
@@ -6,7 +6,10 @@ import { ApiError, api, emptyState, esc, icon, sidebarHTML, toast, topbarHTML } 
  */
 
 const ROUTES = [
-  [/^\/$/, "discover", "member"],
+  [/^\/$/, "home", "member"],
+  [/^\/browse$/, "browse", "member"],
+  [/^\/desktop$/, "desktop", "member"],
+  [/^\/insights\/([a-z0-9-]+)$/, "insights", "publisher"],
   [/^\/apps\/([a-z0-9-]+)$/, "app", "member"],
   [/^\/my-apps$/, "my-apps", "publisher"],
   [/^\/publish$/, "publish", "publisher"],
@@ -118,6 +121,32 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("a[data-download]")) setTimeout(() => toast("Download started"), 50);
 });
 window.addEventListener("popstate", route);
+
+// Inside Kofra Desktop, "Install" downloads, verifies and runs the installer on this machine.
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-install]");
+  if (!b || !desktop) return;
+  e.preventDefault();
+  const label = b.querySelector("span");
+  const before = label?.textContent;
+  b.disabled = true;
+  try {
+    const app = await api(`/api/v1/apps/${b.dataset.install}`);
+    if (!app.match) throw new Error("There's no build for this device");
+    const f = app.match;
+    await desktop.install({
+      slug: app.slug, name: app.name, version: app.latest.version, fileId: f.id, fileName: f.fileName,
+      sha256: f.sha256, size: f.size, url: new URL(f.url, location.origin).href,
+    }, (p) => { if (label) label.textContent = p.stage === "download" ? `${Math.round(p.progress * 100)}%` : "Installing…"; });
+    toast(`${app.name} ${app.latest.version} installed`);
+    if (label) label.textContent = "Installed";
+  } catch (err) {
+    toast(err.message || "Install failed", "error");
+    if (label) label.textContent = before;
+  } finally {
+    b.disabled = false;
+  }
+});
 
 function openSearch() {
   if (location.pathname !== "/") navigate("/?focus=1");

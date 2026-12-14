@@ -23,7 +23,8 @@ export async function render(view, ctx) {
         <div class="field"><label class="label" for="summary">One-line summary</label>
           <input class="input" id="summary" name="summary" required maxlength="140" placeholder="What it does, in a sentence">
           <p class="help"><span id="summary-count">0</span>/140 · shown in lists and search.</p></div>
-        <div class="field"><label class="label" for="description">Description <span class="optional">(optional)</span></label>
+        <div class="field"><div class="label-row"><label class="label" for="description">Description <span class="optional">(optional)</span></label>
+          ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm ai-btn" type="button" id="ai-draft">${icon("sparkles")}<span>Draft with AI</span></button>` : ""}</div>
           <textarea class="input textarea" id="description" name="description" rows="6" maxlength="10000" placeholder="What it's for, who should use it, and anything people need before installing."></textarea></div>
         <div class="row2">
           <div class="field"><label class="label" for="category">Category <span class="optional">(optional)</span></label>
@@ -66,6 +67,25 @@ export async function render(view, ctx) {
       msg.innerHTML = `<div class="alert alert-danger">${icon("triangle-alert")}<span></span></div>`;
       msg.querySelector("span").textContent = err instanceof ApiError ? `${err.message}${err.detailText ? ` — ${err.detailText}` : ""}` : "Something went wrong";
     }
+  });
+  view.querySelector("#ai-draft")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    if (!form.name.value.trim()) { form.name.focus(); return; }
+    btn.disabled = true;
+    btn.lastChild.textContent = "Drafting…";
+    try {
+      const r = await api("/api/v1/ai/listing", { method: "POST", body: {
+        name: form.name.value.trim(), type: form.type.value, summary: form.summary.value || undefined, description: form.description.value || undefined,
+      } });
+      form.summary.value = r.summary;
+      form.description.value = r.description;
+      if (r.category && !form.category.value) form.category.value = r.category;
+      view.querySelector("#summary-count").textContent = form.summary.value.length;
+    } catch (err) {
+      view.querySelector("#msg").innerHTML = `<div class="alert alert-danger">${icon("triangle-alert")}<span>${esc(err.message)}</span></div>`;
+    }
+    btn.disabled = false;
+    btn.lastChild.textContent = "Draft with AI";
   });
   form.name.focus();
 }

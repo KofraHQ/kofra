@@ -13,7 +13,7 @@ export interface ContrastIssue {
 
 /** The background and text that sit on a filled colour: whichever of white or near-black reads better. */
 export function onColor(fill: string): string {
-  return contrastRatio("#FFFFFF", fill) >= contrastRatio("#0C0A09", fill) ? "#FFFFFF" : "#0C0A09";
+  return contrastRatio("#FFFFFF", fill) >= contrastRatio("#09090B", fill) ? "#FFFFFF" : "#09090B";
 }
 
 /** Checks the pairs the UI actually draws against WCAG 2.2 AA. */
@@ -46,14 +46,14 @@ function liftFor(color: string, background: string, ratio: number): string {
  * far as needed to stay readable, so the store keeps its identity.
  */
 export function deriveDark(colors: Palette): Palette {
-  const background = "#0C0A09";
+  const background = "#09090B";
   return {
     primary: liftFor(colors.primary, background, 4.5),
     accent: liftFor(colors.accent, background, 4.5),
     background,
-    surface: "#161412",
-    text: "#FAFAF9",
-    muted: "#A8A29E",
+    surface: "#111113",
+    text: "#FAFAFA",
+    muted: "#A1A1AA",
   };
 }
 
@@ -67,8 +67,8 @@ export function semanticColors(c: Palette): Record<string, string> {
     text: c.text,
     muted: c.muted,
     subtle: mix(c.muted, c.background, 0.3),
-    border: mix(c.text, c.background, 0.89),
-    "border-strong": mix(c.text, c.background, 0.8),
+    border: mix(c.text, c.background, 0.9),
+    "border-strong": mix(c.text, c.background, 0.84),
     primary: c.primary,
     "primary-hover": mix(c.primary, onColor(c.primary) === "#FFFFFF" ? "#000000" : "#FFFFFF", 0.1),
     "on-primary": onColor(c.primary),

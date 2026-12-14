@@ -112,7 +112,7 @@ const LIST_SQL = `
       SELECT * FROM releases r WHERE r.app_id = a.id AND r.state = 'published'
        ORDER BY r.published_at DESC LIMIT 1) r ON true
     LEFT JOIN LATERAL (
-      SELECT json_agg(json_build_object('id', f.id, 'fileName', f.file_name, 'os', f.os, 'arch', f.arch, 'size', f.size, 'signed', f.signer_fingerprint IS NOT NULL) ORDER BY f.file_name) AS files
+      SELECT json_agg(json_build_object('id', f.id, 'fileName', f.file_name, 'os', f.os, 'arch', f.arch, 'size', f.size, 'sha256', f.sha256, 'signed', f.signer_fingerprint IS NOT NULL) ORDER BY f.file_name) AS files
         FROM artifacts f WHERE f.release_id = r.id) f ON true
     LEFT JOIN LATERAL (SELECT count(*) AS n FROM downloads d WHERE d.app_id = a.id) d ON true
     LEFT JOIN LATERAL (SELECT count(*) AS n FROM downloads d WHERE d.app_id = a.id AND d.at > now() - interval '30 days') d30 ON true
@@ -130,7 +130,7 @@ interface ListRow {
   summary: string;
   version: string | null;
   updatedAt: string | null;
-  files: Array<{ id: string; fileName: string; os: string; arch: string; size: number; signed: boolean }>;
+  files: Array<{ id: string; fileName: string; os: string; arch: string; size: number; sha256: string; signed: boolean }>;
   [k: string]: unknown;
 }
 
@@ -144,7 +144,7 @@ function presentListRow(row: ListRow, client: { os: string; arch: string }) {
     iconUrl: iconKey ? `/media/icon/${row.slug}` : null,
     platforms,
     files,
-    match: match ? { id: match.id, fileName: match.fileName, os: match.os, arch: match.arch, size: match.size, url: `/download/${match.id}` } : null,
+    match: match ? { id: match.id, fileName: match.fileName, os: match.os, arch: match.arch, size: match.size, sha256: (match as { sha256?: string }).sha256, url: `/download/${match.id}` } : null,
   };
 }
 

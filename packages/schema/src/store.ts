@@ -26,15 +26,15 @@ export const DEFAULT_THEME: ThemeTokens = {
     // Kofra amber, dark enough for white button text (5:1).
     primary: "#B45309",
     accent: "#0E7490",
-    // Warm stone neutrals.
+    // Zinc neutrals (shadcn/ui).
     background: "#FFFFFF",
-    surface: "#FAFAF9",
-    text: "#1C1917",
-    muted: "#57534E",
+    surface: "#FAFAFA",
+    text: "#09090B",
+    muted: "#71717A",
   },
   // Geist ships with Kofra; nothing is loaded from outside the store.
   fonts: { heading: "Geist", body: "Geist", mono: "Geist Mono" },
-  radius: 8,
+  radius: 10,
   density: "comfortable",
   mode: "system",
 };
