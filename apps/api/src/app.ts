@@ -3,14 +3,17 @@ import { extname, join } from "node:path";
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import { aiRoutes } from "./ai.js";
 import { authRoutes, installAuth } from "./auth.js";
 import { catalogueRoutes } from "./catalogue.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import { type Ctx, HttpError, installErrorHandler, type StoreRow } from "./http.js";
 import { newToken } from "./passwords.js";
+import { Secrets } from "./secrets.js";
 import { LocalStorage } from "./storage.js";
 import { storeRoutes } from "./store.js";
+import { telemetryRoutes } from "./telemetry.js";
 
 export interface KofraApi {
   app: FastifyInstance;
@@ -29,7 +32,7 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/apps/:slug", "/publish", "/manage/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/settings", "/account"];
+export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/settings", "/account", "/desktop"];
 
 export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object }): KofraApi {
   const { db, config } = opts;
@@ -41,6 +44,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
     db,
     config,
     storage: new LocalStorage(config.filesDir),
+    secrets: new Secrets({ secret: config.secret, keyFile: join(config.dataDir, "secret.key") }),
     async store() {
       if (!cached) cached = await db.one<StoreRow>("SELECT id, slug, name, domain, settings, theme, policy FROM stores ORDER BY created_at LIMIT 1");
       return cached;
@@ -63,6 +67,8 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   storeRoutes(app, ctx, setupToken);
   authRoutes(app, ctx);
   catalogueRoutes(app, ctx);
+  aiRoutes(app, ctx);
+  telemetryRoutes(app, ctx);
 
   /* ---------- web UI ---------- */
   const sendFile = async (reply: FastifyReply, name: string, cache = "no-cache") => {

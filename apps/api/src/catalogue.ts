@@ -100,7 +100,11 @@ const LIST_SQL = `
          coalesce(d.n, 0)::int AS downloads,
          coalesce(rv.avg, 0)::float AS rating, coalesce(rv.n, 0)::int AS "ratingCount",
          coalesce(lk.n, 0)::int AS likes,
-         (SELECT count(*) FROM releases x WHERE x.app_id = a.id AND x.state = 'in_review')::int AS "pendingReleases"
+         (SELECT count(*) FROM releases x WHERE x.app_id = a.id AND x.state = 'in_review')::int AS "pendingReleases",
+         (SELECT min(x.published_at) FROM releases x WHERE x.app_id = a.id AND x.state IN ('published', 'deprecated')) AS "firstPublishedAt",
+         coalesce(d30.n, 0)::int AS "downloads30d",
+         a.promoted_at AS "promotedAt", a.promo_headline AS "promoHeadline", a.promo_tone AS "promoTone",
+         l.description
     FROM apps a
     JOIN listings l ON l.app_id = a.id AND l.locale = 'en'
     LEFT JOIN users u ON u.id = a.owner_id
@@ -111,6 +115,7 @@ const LIST_SQL = `
       SELECT json_agg(json_build_object('id', f.id, 'fileName', f.file_name, 'os', f.os, 'arch', f.arch, 'size', f.size, 'signed', f.signer_fingerprint IS NOT NULL) ORDER BY f.file_name) AS files
         FROM artifacts f WHERE f.release_id = r.id) f ON true
     LEFT JOIN LATERAL (SELECT count(*) AS n FROM downloads d WHERE d.app_id = a.id) d ON true
+    LEFT JOIN LATERAL (SELECT count(*) AS n FROM downloads d WHERE d.app_id = a.id AND d.at > now() - interval '30 days') d30 ON true
     LEFT JOIN LATERAL (SELECT avg(rating) AS avg, count(*) AS n FROM reviews v WHERE v.app_id = a.id) rv ON true
     LEFT JOIN LATERAL (SELECT count(*) AS n FROM likes k WHERE k.app_id = a.id) lk ON true
    WHERE a.store_id = $1 AND a.archived_at IS NULL`;
@@ -130,7 +135,8 @@ interface ListRow {
 }
 
 function presentListRow(row: ListRow, client: { os: string; arch: string }) {
-  const { iconKey, files, ...rest } = row;
+  const { iconKey, files, description, ...rest } = row;
+  void description;
   const match = pickArtifact(files, client);
   const platforms = [...new Set(files.map((f) => f.os))];
   return {
@@ -273,7 +279,23 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       myReview: myReview ?? null,
       canManage: manage,
       isOwner: !!user && user.id === a.owner_id,
+      promoted: (await ctx.db.one<{ p: boolean; headline: string | null; tone: number }>("SELECT promoted_at IS NOT NULL AS p, promo_headline AS headline, promo_tone AS tone FROM apps WHERE id = $1", [a.id])) ?? null,
     };
+  });
+
+  /* ---------- promotion (admins) ---------- */
+  app.put<{ Params: { slug: string } }>("/api/v1/apps/:slug/promote", async (req) => {
+    requireUser(req, "admin");
+    const a = await loadApp(ctx, req.params.slug);
+    const body = z.object({ headline: z.string().trim().max(120).optional(), tone: z.number().int().min(0).max(7).default(0) }).parse(req.body ?? {});
+    await ctx.db.query("UPDATE apps SET promoted_at = coalesce(promoted_at, now()), promo_headline = $2, promo_tone = $3 WHERE id = $1", [a.id, body.headline || null, body.tone]);
+    return { ok: true };
+  });
+  app.delete<{ Params: { slug: string } }>("/api/v1/apps/:slug/promote", async (req) => {
+    requireUser(req, "admin");
+    const a = await loadApp(ctx, req.params.slug);
+    await ctx.db.query("UPDATE apps SET promoted_at = NULL, promo_headline = NULL WHERE id = $1", [a.id]);
+    return { ok: true };
   });
 
   app.patch<{ Params: { slug: string } }>("/api/v1/apps/:slug", async (req) => {

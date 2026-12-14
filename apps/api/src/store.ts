@@ -56,6 +56,7 @@ export function publicStore(s: StoreRow) {
     poweredByFooter: settings.poweredByFooter ?? true,
     theme: themeOf(s),
     requireSignIn: policy.requireSignIn,
+    aiEnabled: !!(settings.ai as { baseUrl?: string } | undefined)?.baseUrl,
   };
 }
 
@@ -116,7 +117,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
   app.get("/api/v1/store", async () => {
     const store = await ctx.store();
     if (!store) throw new HttpError(503, "Store is not set up yet");
-    return publicStore(store);
+    return { ...publicStore(store), desktopUrl: ctx.config.desktopUrl };
   });
 
   app.get("/api/v1/store/settings", async (req) => {

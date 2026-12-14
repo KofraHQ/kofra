@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ZodError, type ZodType } from "zod";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
+import type { Secrets } from "./secrets.js";
 import type { LocalStorage } from "./storage.js";
 
 export type Role = "admin" | "publisher" | "member";
@@ -31,6 +32,7 @@ export interface Ctx {
   db: Db;
   config: Config;
   storage: LocalStorage;
+  secrets: Secrets;
   store(): Promise<StoreRow | undefined>;
   invalidateStore(): void;
   /** Runs after first-run setup, before the response (demo mode seeds the catalogue here). */

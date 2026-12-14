@@ -35,6 +35,10 @@ export interface Config {
   demo: boolean;
   ldap?: LdapConfig;
   logLevel: string;
+  /** Encrypts stored secrets; defaults to a random key in <data dir>/secret.key. */
+  secret?: string;
+  /** Where the desktop client can be downloaded; shown in the store. */
+  desktopUrl: string;
 }
 
 /**
@@ -87,6 +91,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionDays: Number(get("KOFRA_SESSION_DAYS") ?? 14),
     demo: bool("KOFRA_DEMO", false),
     logLevel: get("KOFRA_LOG_LEVEL") ?? "info",
+    secret: get("KOFRA_SECRET") || undefined,
+    desktopUrl: get("KOFRA_DESKTOP_URL") ?? "https://github.com/vineetjk/kofra/releases/latest",
     ldap: ldapUrl
       ? {
           url: ldapUrl,

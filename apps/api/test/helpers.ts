@@ -12,7 +12,7 @@ export const ORIGIN = "http://localhost:80";
 const MIGRATIONS = fileURLToPath(new URL("../../../db/migrations/", import.meta.url));
 
 let shared: Db | undefined;
-const TABLES = "downloads, likes, reviews, screenshots, sessions, api_tokens, audit_events, check_results, trusted_publishers, artifacts, releases, listings, apps, memberships, organizations, identities, passkeys, users, stores";
+const TABLES = "telemetry_events, issues, downloads, likes, reviews, screenshots, sessions, api_tokens, audit_events, check_results, trusted_publishers, artifacts, releases, listings, apps, memberships, organizations, identities, passkeys, users, stores";
 
 /** One embedded database per test file, wiped between tests. */
 export async function freshApp(overrides: Partial<Config> = {}) {
@@ -21,7 +21,8 @@ export async function freshApp(overrides: Partial<Config> = {}) {
     await migrate(shared, MIGRATIONS);
   }
   await shared.exec(`TRUNCATE ${TABLES} CASCADE`);
-  const config: Config = { ...loadConfig({}), filesDir: mkdtempSync(join(tmpdir(), "kofra-files-")), setupToken: TOKEN, ...overrides };
+  const dataDir = mkdtempSync(join(tmpdir(), "kofra-test-"));
+  const config: Config = { ...loadConfig({}), dataDir, filesDir: join(dataDir, "files"), setupToken: TOKEN, ...overrides };
   const { app, ctx } = buildApp({ db: shared, config });
   await app.ready();
   return { app, ctx, db: shared };
