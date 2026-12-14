@@ -195,7 +195,7 @@ BEGIN
              AND r.state IN ('published', 'deprecated', 'yanked')) THEN
     RAISE EXCEPTION 'artifacts of a published release are immutable';
   END IF;
-  RETURN NEW;
+  RETURN COALESCE(NEW, OLD);
 END;
 $$ LANGUAGE plpgsql;
 
