@@ -3,13 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "description": "Kofra: an open, self-hostable, white-label app store. Publish once, everyone gets it.",
-  "workspaces": ["packages/*", "apps/*"],
-  "engines": { "node": ">=22" },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "node scripts/build.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
-    "dev:api": "npm run dev -w @kofra/api"
+    "dev:api": "npm run dev -w @kofra/api",
+    "start": "node dist/kofra/server.mjs",
+    "dev:demo": "KOFRA_DEMO=1 npm run dev -w @kofra/api"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

@@ -1,26 +1,39 @@
 # Roadmap
 
-A usable store ships at the end of Phase 1. Each phase ends at a gate: an exit check that
-must pass on a fresh install.
+## Available now
 
-| Phase | Scope | Exit gate |
-| --- | --- | --- |
-| 0. Foundations | Monorepo and CI, auth, first-run setup, theme tokens, storage drivers, multi-store-ready schema | A fresh install becomes a branded store in under 15 minutes with no config-file editing |
-| 1. MVP store | Web publishing; adapters for generic files, Windows, Android APK, VSIX, Python; scanning and review; storefront and search; API tokens; CLI; GitHub Action | The same release published from the web and from CI gives identical results and audit entries |
-| 2. Automation and AI | OIDC trusted publishing, release import, webhooks, MCP (local and remote), AI listing drafts, signer checks, provenance | A release goes from a laptop to the store through MCP with no browser |
-| 3. Reach | Native feeds (PyPI, winget, F-Droid, Open VSX, APT, RPM), macOS / Linux / iOS / firmware adapters, OTA, staged rollout, SBOM and CVE alerts, VS Code companion | Users install with native tools only |
-| 4. Scale | Multi-store mode, semantic search, analytics, adapter SDK, desktop and Android clients, Homebrew tap | Two stores on one deployment pass a security review |
+**Store**
+- [x] First-run setup wizard with branding, live preview and contrast checks; light and dark mode
+- [x] Discover with device detection (client hints and user agent), manual override, filters and sorting
+- [x] App pages: icon, screenshot gallery, about, what's new, versions with files and SHA-256,
+      download button for the visitor's OS and CPU, other downloads
+- [x] Ratings with histogram, reviews (one per person, editable, admin moderation), likes
+- [x] Install statistics per app (30 days) and store-wide (per day, per platform, top apps)
 
-## Phase 0 checklist
+**Publishing**
+- [x] Create apps; upload releases with per-file platform detection and override; screenshots and icon
+- [x] Review queue: approve, send back with a note, withdraw; review policy (new apps / every release / never)
+- [x] Immutable versions
+- [x] API tokens; GitHub Action and a portable publish script for any CI
 
-- [x] Monorepo, TypeScript, tests, CI
-- [x] Shared domain schemas and `kofra.yaml` manifest
-- [x] Theme tokens to CSS variables with WCAG contrast checks
-- [x] PostgreSQL schema with `store_id` on every table
-- [x] API: setup token, first-run setup, store settings, `/theme.css`
-- [x] Docker Compose for a single VM
-- [ ] Postgres-backed repository (the API currently uses an in-memory store)
-- [ ] Sessions and passkeys
-- [ ] Storage drivers (local disk, S3-compatible)
-- [x] Web setup wizard with live theme preview
-- [x] Storefront home with empty state and app types
+**Accounts**
+- [x] Local accounts, LDAP / Active Directory with group → role mapping, roles (member, publisher, admin)
+- [x] Session cookies with cross-site protection, sign-in throttling, password reset from the command line
+
+**Running Kofra**
+- [x] Built-in database (embedded PostgreSQL) or an external PostgreSQL server
+- [x] Automatic migrations; `.deb` with systemd and pre-upgrade backup; `.msi` with a Windows service;
+      Docker image and Compose
+- [x] Release workflow building `.deb` (x64, ARM64), `.msi` and the image on every version tag
+
+## Next
+
+| Area | Items |
+| --- | --- |
+| Trust | Virus scanning (ClamAV), signature checks for MSI/APK/VSIX, SBOM, two-factor sign-in |
+| Publishing | AI-drafted listings (OpenAI-compatible, self-hosted models), MCP server for publishing from a laptop, `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
+| Sign-in | OIDC / SAML single sign-on (Entra ID, Google, Okta) |
+| Store | Categories page, update notifications, collections, per-app access (private apps for one team) |
+| Native installs | winget source, PyPI index, Open VSX for VS Code, APT/RPM repositories, F-Droid |
+| Scale | S3-compatible file storage, multi-store mode, search with typo tolerance |
+| Clients | Desktop companion that keeps installed apps up to date |

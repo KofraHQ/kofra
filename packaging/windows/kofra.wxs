@@ -1,0 +1,72 @@
+<!--
+  Kofra Windows installer (WiX Toolset v5).
+  Built by build-msi.ps1, which stages the app folder and passes:
+    -d Version=1.2.3   -bindpath app=<staged folder>
+  Upgrades: installing a newer MSI replaces the old one (MajorUpgrade); data and
+  configuration in C:\ProgramData\Kofra are kept.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
+     xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
+  <Package Name="Kofra" Manufacturer="Kofra" Version="$(Version)" Scope="perMachine"
+           UpgradeCode="6e243d6a-4617-4e6d-9c4a-354973484c12" Compressed="yes" InstallerVersion="500">
+    <SummaryInformation Description="Kofra self-hosted app store" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Kofra is already installed." Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/vineetjk/kofra" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/vineetjk/kofra/blob/main/docs/install.md" />
+    <Property Id="ARPCOMMENTS" Value="Data and settings are kept in C:\ProgramData\Kofra" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Kofra" />
+    </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DATAROOT" Name="Kofra">
+        <Directory Id="DATAFOLDER" Name="data" />
+        <Directory Id="LOGFOLDER" Name="logs" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MENUFOLDER" Name="Kofra" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Kofra" Level="1">
+      <!-- Server, web UI, migrations, embedded database and Node.js runtime. -->
+      <Files Directory="INSTALLFOLDER" Include="!(bindpath.app)\**">
+        <Exclude Files="!(bindpath.app)\kofra-service.exe" />
+        <Exclude Files="!(bindpath.app)\kofra-service.xml" />
+      </Files>
+
+      <!-- Windows service, wrapped by WinSW (kofra-service.exe reads kofra-service.xml). -->
+      <Component Id="Service" Directory="INSTALLFOLDER">
+        <File Id="ServiceExe" Source="!(bindpath.app)\kofra-service.exe" KeyPath="yes" />
+        <File Id="ServiceXml" Source="!(bindpath.app)\kofra-service.xml" />
+        <ServiceInstall Id="KofraService" Name="Kofra" DisplayName="Kofra" Description="Kofra self-hosted app store"
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes">
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart"
+                              ThirdFailureActionType="restart" RestartServiceDelayInSeconds="10" ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="KofraServiceControl" Name="Kofra" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <fw:FirewallException Id="KofraFirewall" Name="Kofra app store" Port="8080" Protocol="tcp" Scope="any" />
+      </Component>
+
+      <!-- Settings file: created once, never overwritten or removed by upgrades. -->
+      <Component Id="Config" Directory="DATAROOT" Permanent="yes" NeverOverwrite="yes">
+        <File Id="KofraEnv" Name="kofra.env" Source="!(bindpath.app)\kofra.env.default" KeyPath="yes" />
+      </Component>
+      <Component Id="DataFolders" Directory="DATAFOLDER" Permanent="yes" Guid="7b2a1d64-3f0e-4a59-9a77-1d6f1c0c2b11">
+        <CreateFolder />
+        <CreateFolder Directory="LOGFOLDER" />
+      </Component>
+
+      <Component Id="Shortcuts" Directory="MENUFOLDER" Guid="2d9b8c1e-5a44-4b8e-8f62-0f3c7e9a4d21">
+        <util:InternetShortcut Id="OpenKofra" Name="Open Kofra" Target="http://localhost:8080/" />
+        <Shortcut Id="KofraSettings" Name="Kofra settings" Target="[DATAROOT]kofra.env" />
+        <Shortcut Id="KofraData" Name="Kofra data and setup link" Target="[DATAFOLDER]" />
+        <RemoveFolder Id="RemoveMenu" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="Software\Kofra" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

@@ -1,0 +1,19 @@
+<!-- WinSW service definition. %BASE% is the folder of kofra-service.exe. -->
+<service>
+  <id>Kofra</id>
+  <name>Kofra</name>
+  <description>Kofra self-hosted app store</description>
+  <executable>%BASE%\node\node.exe</executable>
+  <arguments>"%BASE%\server.mjs" serve</arguments>
+  <workingdirectory>%ProgramData%\Kofra</workingdirectory>
+  <env name="KOFRA_CONFIG" value="%ProgramData%\Kofra\kofra.env" />
+  <env name="KOFRA_HOME" value="%BASE%" />
+  <startmode>Automatic</startmode>
+  <stoptimeout>30 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec" />
+  <logpath>%ProgramData%\Kofra\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

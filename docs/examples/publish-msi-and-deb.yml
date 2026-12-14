@@ -1,0 +1,91 @@
+# Example workflow for an app repository: build a Windows MSI and a Linux .deb on every
+# version tag, then publish both to your Kofra store as one release.
+#
+# Setup:
+#   1. In Kofra, create the app (Publish an app) and note its short name.
+#   2. In Kofra, Account → API tokens → create a token. Save it in GitHub as the secret KOFRA_TOKEN.
+#   3. Save your store address as the repository variable KOFRA_SERVER, e.g. https://apps.example.com
+#   4. Copy this file to .github/workflows/release.yml and replace the build steps with yours.
+#   5. Release:  git tag v1.4.0 && git push origin v1.4.0
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  APP: my-tool            # the app's short name in Kofra
+  VERSION: ${{ github.ref_name }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Replace with your own build. This example packages the files in .\build with WiX.
+      - name: Build the app
+        run: |
+          mkdir build
+          echo "hello" > build\README.txt
+      - name: Build the MSI with WiX
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $v = "$env:VERSION" -replace '^v', ''
+          @"
+          <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+            <Package Name="My Tool" Manufacturer="My Team" Version="$v" UpgradeCode="PUT-A-FIXED-GUID-HERE-0000-000000000000">
+              <MajorUpgrade DowngradeErrorMessage="A newer version is already installed." />
+              <MediaTemplate EmbedCab="yes" />
+              <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="My Tool" /></StandardDirectory>
+              <Feature Id="Main"><Files Directory="INSTALLFOLDER" Include="build\**" /></Feature>
+            </Package>
+          </Wix>
+          "@ | Set-Content app.wxs
+          New-Item -ItemType Directory -Force dist | Out-Null
+          wix build app.wxs -arch x64 -o "dist\my-tool-$v-x64.msi"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/*.msi }
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Replace with your own build.
+      - name: Build the app
+        run: mkdir -p build && printf '#!/bin/sh\necho hello\n' > build/my-tool && chmod +x build/my-tool
+      - name: Build the .deb with nFPM
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.1
+          cat > nfpm.yaml <<NFPM
+          name: my-tool
+          arch: amd64
+          version: ${VERSION#v}
+          maintainer: My Team <team@example.com>
+          description: My internal tool
+          contents:
+            - src: build/my-tool
+              dst: /usr/bin/my-tool
+          NFPM
+          mkdir -p dist && ~/go/bin/nfpm package --packager deb --target dist/
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/*.deb }
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - uses: vineetjk/kofra/integrations/github-action@main
+        id: kofra
+        with:
+          server: ${{ vars.KOFRA_SERVER }}
+          token: ${{ secrets.KOFRA_TOKEN }}
+          app: ${{ env.APP }}
+          version: ${{ env.VERSION }}
+          files: |
+            dist/*.msi
+            dist/*.deb
+          notes: Release ${{ env.VERSION }} — see the changelog in the repository.
+      - run: echo "Release is ${{ steps.kofra.outputs.state }} at ${{ steps.kofra.outputs.url }}"

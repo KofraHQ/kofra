@@ -93,13 +93,15 @@ export async function render(view, ctx, [slug]) {
 
       <section class="card panel">
         <div class="panel-head"><h2>Publish from CI</h2><p>Releases can come straight from your pipeline with an API token.</p></div>
-        <pre class="code"><code>- uses: kofra/publish@v1
+        <pre class="code"><code>- uses: vineetjk/kofra/integrations/github-action@main
   with:
     server: ${esc(location.origin)}
     token: \${{ secrets.KOFRA_TOKEN }}
     app: ${esc(slug)}
     version: \${{ github.ref_name }}
-    files: dist/*</code></pre>
+    files: |
+      dist/*.msi
+      dist/*.deb</code></pre>
         <a class="btn btn-secondary btn-sm" href="/account" data-link>${icon("key-round")}<span>Create an API token</span></a>
       </section>
     </div>`;

@@ -1,79 +1,104 @@
 # Kofra
 
-**Your own app store, on your own servers. Publish once, everyone gets it.**
+**Your own app store.** Kofra is a self-hosted, white-label app store for companies, teams,
+colleges and communities. Publish once — from the browser or your CI pipeline — and everyone
+gets the right build for their device, from one trusted place inside your network.
 
-Kofra is an open-source, self-hostable, white-label app store. Any company, community,
-college or product team can run its own copy, brand it as its own, and use it as the one
-trusted place for every app it makes: Python scripts, Windows tools, VS Code extensions,
-mobile apps, firmware and more.
+- **Any kind of app:** Windows (MSI, EXE, MSIX), Linux (.deb, .rpm, AppImage), macOS (DMG, PKG),
+  Android (APK), VS Code extensions, Python packages, firmware images, MCP servers and plain files.
+- **Right build for every device:** Kofra detects the visitor's operating system and CPU and
+  offers the matching download first. Apps with a build for your device sort to the top.
+- **Store experience:** app pages with icon, screenshots, description, what's new, version
+  history, ratings, reviews, likes and install statistics.
+- **Publish from anywhere:** drag-and-drop in the browser, or straight from GitHub Actions (or
+  any CI) with an API token. Optional review before a release goes live.
+- **Sign in your way:** local accounts and LDAP / Active Directory, with directory groups
+  mapped to admin and publisher roles.
+- **Yours:** your name, colours and corner style, set in a three-step setup wizard. Dark mode
+  and accessible contrast are worked out for you.
+- **Easy to run:** one installer (`.deb` or `.msi`) or one container. A database is built in;
+  an external PostgreSQL server is optional.
 
-The name comes from *coffer*, a strongbox for valuables, and *Koffer*, the German and Dutch
-word for a suitcase.
+## Install
 
-## Why
+| Platform | How |
+| --- | --- |
+| Ubuntu / Debian | `sudo apt install ./kofra_<version>_amd64.deb` |
+| Windows Server / Windows | Run `kofra-<version>-x64.msi` |
+| Docker | `docker run -d -p 8080:8080 -v kofra-data:/var/lib/kofra ghcr.io/vineetjk/kofra` |
 
-Teams share their own software the messy way: builds sent over chat or email, links that
-expire, nobody sure which version is the latest, and files leaving the organisation. Kofra
-gives every group a store it controls:
+Download installers from the [Releases](https://github.com/vineetjk/kofra/releases) page. After
+installing, open the setup link the installer prints (or the one in the server's data folder)
+to name your store and create the first admin account.
 
-- **One trusted place**: every app, every version, checksums and provenance shown.
-- **Publish once**: from the browser, from CI (OIDC, no stored secrets) or from an AI
-  assistant through MCP.
-- **Stays in-house**: runs on your servers; AI features are optional and work with local
-  models.
-- **Any app type**: format support lives in sandboxed adapters, not in the core.
-- **White-label**: logo, colours, fonts and layout are set in a first-run wizard, with no
-  rebuild.
+The full guide — configuration, LDAP / Active Directory, HTTPS, upgrades, backups — is in
+**[docs/install.md](docs/install.md)**.
 
-## Repository layout
+## Publish an app
 
-```text
-apps/
-  api/            REST API, first-run setup, theme service (Fastify, TypeScript)
-packages/
-  schema/         shared domain schemas (Zod): apps, releases, artifacts, kofra.yaml
-  theme/          design tokens -> CSS variables, contrast checks
-db/
-  migrations/     PostgreSQL schema
-deploy/
-  compose/        Docker Compose for a single-VM install
-docs/             architecture and decisions
+1. Sign in as a publisher and choose **Publish an app**.
+2. Fill in the listing, then upload your installers (one per platform) and screenshots.
+3. If your store reviews new apps, an admin approves the first release. It's then live.
+
+To publish from CI, create an API token under **Account** and add this step to your workflow:
+
+```yaml
+- uses: vineetjk/kofra/integrations/github-action@main
+  with:
+    server: https://apps.example.com
+    token: ${{ secrets.KOFRA_TOKEN }}
+    app: my-tool
+    version: ${{ github.ref_name }}
+    files: |
+      dist/*.msi
+      dist/*.deb
 ```
 
-Planned next: `apps/web` (storefront, publisher console, setup wizard), `apps/worker`
-(processing pipeline), `adapters/`, `cli/` (Go CLI and local MCP server) and
-`integrations/` (GitHub Action, GitLab component, VS Code companion).
+See **[docs/publishing.md](docs/publishing.md)** for the full guide, including a complete
+workflow that builds an MSI and a .deb, and how to publish from other CI systems.
 
-## Getting started
+## Develop
 
-Requirements: Node.js 22+.
+Requirements: Node.js 22+. On Linux, `slapd` (OpenLDAP) enables the directory sign-in tests.
 
 ```bash
-npm install
-npm test            # run all tests
-npm run dev:api     # start the API on http://localhost:8080
+npm ci
+npm test               # unit and API tests (embedded Postgres, real OpenLDAP when installed)
+npm run dev:demo       # dev server with sample apps on http://localhost:8080
+npm run build          # self-contained server in dist/kofra
 ```
 
-On first start the server prints a link with a one-time **setup token**. Open it to run the
-setup wizard: name the store, pick its brand colour (with a live preview) and create the admin
-account.
+The dev server prints a setup link on first start. Data is kept in `.kofra-data/`; delete it
+to start over.
 
-To explore with sample apps in the catalogue:
+| Path | What it is |
+| --- | --- |
+| `apps/api` | Server: HTTP API, sign-in, storage, CLI (`serve`, `migrate`, `reset-password`) |
+| `apps/web/public` | Web UI: plain HTML, CSS and ES modules, no build step |
+| `packages/schema` | Shared data rules (zod) and the `kofra.yaml` format |
+| `packages/theme` | Theme tokens → CSS variables, contrast checks, dark palette |
+| `db/migrations` | SQL migrations, applied automatically on start |
+| `packaging/` | `.deb` (systemd) and `.msi` (WiX + WinSW) builders |
+| `deploy/` | Dockerfile and Docker Compose |
+| `integrations/github-action` | Action for publishing from CI |
+| `docs/` | Install, publishing, API, architecture, roadmap |
+
+UI rules: colours, fonts and radii come from the store theme as `--kofra-*` CSS variables;
+one typeface (Geist, bundled); a 4 px spacing grid; hairline borders rather than shadows; the
+brand colour marks primary actions, focus and the current location only. Nothing is loaded
+from outside the store.
+
+## Releasing Kofra
+
+Push a version tag. The [release workflow](.github/workflows/release.yml) runs the tests,
+builds the `.deb` (x64 and ARM64), the `.msi` and the container image, smoke-tests the
+installers and attaches them to a GitHub Release with `SHA256SUMS`.
 
 ```bash
-KOFRA_DEMO=1 npm run dev:api
+git tag v0.2.0 && git push origin v0.2.0
 ```
-
-The UI is plain HTML, CSS and ES modules in `apps/web/public`, served by the API. Design rules:
-
-- Colours, fonts and radii come from the store theme as `--kofra-*` CSS variables
-  (`/theme.css`); components never hard-code brand colours.
-- One typeface (Geist, bundled), a 4px spacing grid and a fixed type scale.
-- Hairline borders rather than shadows; the brand colour marks primary actions, focus and the
-  current location only.
-- Every theme is checked against WCAG 2.2 AA, and the dark palette is derived to pass.
-- Nothing is loaded from outside the store: fonts and icons (Lucide) ship with Kofra.
 
 ## Status
 
-Phase 0 (foundations) is in progress. See [docs/roadmap.md](docs/roadmap.md).
+Kofra is young. What works today and what's next is in [docs/roadmap.md](docs/roadmap.md).
+The API is documented in [docs/api.md](docs/api.md).

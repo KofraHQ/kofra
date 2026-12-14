@@ -170,7 +170,8 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     }
     const rows = (await ctx.db.query<ListRow>(sql, params)).map((r) => presentListRow(r, client));
     // Apps with a build for this device come first, then the most recently updated.
-    rows.sort((a, b) => Number(!!b.match) - Number(!!a.match) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
+    const time = (v: unknown) => (v ? new Date(v as string).getTime() : 0);
+    rows.sort((a, b) => Number(!!b.match) - Number(!!a.match) || time(b.updatedAt) - time(a.updatedAt));
     void user;
     return { client, items: rows, total: rows.length };
   });

@@ -155,3 +155,17 @@ describe("web pages", () => {
     expect((await a.get("/assets/..%2Fpackage.json")).statusCode).toBe(404);
   });
 });
+
+describe("ordering", () => {
+  it("lists the most recently updated matching app first", async () => {
+    const { pub, member, db } = await storeWithPublisher({ reviewMode: "auto" });
+    await pub.post("/api/v1/apps", { ...APP, slug: "older", name: "Older" });
+    await pub.post("/api/v1/apps/older/releases", releaseForm("1.0.0", { "o-x64.msi": "o" }));
+    await pub.post("/api/v1/apps/fleet-flasher/releases", releaseForm("1.0.0", { "f-x64.msi": "f" }));
+    // Make "older" a Monday release and the other a Sunday one a day later, so text sorting would get it wrong.
+    await db.query("UPDATE releases SET published_at = '2026-12-07T10:00:00Z' WHERE version = '1.0.0' AND app_id = (SELECT id FROM apps WHERE slug = 'older')");
+    await db.query("UPDATE releases SET published_at = '2026-12-13T10:00:00Z' WHERE version = '1.0.0' AND app_id = (SELECT id FROM apps WHERE slug = 'fleet-flasher')");
+    const items = (await member.get("/api/v1/apps", WIN)).json().items;
+    expect(items.map((i: { slug: string }) => i.slug)).toEqual(["fleet-flasher", "older"]);
+  });
+});

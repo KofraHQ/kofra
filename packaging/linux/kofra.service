@@ -1,0 +1,32 @@
+[Unit]
+Description=Kofra self-hosted app store
+Documentation=https://github.com/vineetjk/kofra
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kofra
+Group=kofra
+Environment=KOFRA_CONFIG=/etc/kofra/kofra.env
+Environment=KOFRA_HOME=/opt/kofra
+ExecStart=/opt/kofra/node/bin/node /opt/kofra/server.mjs serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/kofra
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

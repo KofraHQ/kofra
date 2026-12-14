@@ -1,3 +1,5 @@
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { migrate, openDb } from "./db.js";
@@ -50,13 +52,16 @@ async function main() {
   const { app, ctx, setupToken } = buildApp({ db, config, logger: { level: config.logLevel } });
   if (applied.length) app.log.info({ applied }, "database migrated");
 
+  const linkFile = join(config.dataDir, "setup-link.txt");
+  const seed = config.demo ? async () => { if (await seedDemo(ctx)) app.log.info("demo catalogue added"); } : async () => {};
+  ctx.afterSetup = async () => {
+    await rm(linkFile, { force: true });
+    await seed();
+  };
+
   if (config.demo) {
     // Seed as soon as a store exists: now, or right after setup completes.
-    const trySeed = async () => {
-      if (await seedDemo(ctx)) app.log.info("demo catalogue added");
-    };
-    ctx.afterSetup = trySeed;
-    await trySeed();
+    await seed();
   }
 
   const shutdown = async () => {
@@ -72,7 +77,10 @@ async function main() {
   if (!(await ctx.store())) {
     const base = config.publicUrl ?? `http://localhost:${config.port}`;
     const line = "-".repeat(72);
-    console.log(`\n${line}\n  Kofra is not set up yet. Open this link to finish setup:\n\n    ${base}/setup?token=${setupToken}\n\n  (database: ${db.kind}, data: ${config.dataDir})\n${line}\n`);
+    const link = `${base}/setup?token=${setupToken}`;
+    console.log(`\n${line}\n  Kofra is not set up yet. Open this link to finish setup:\n\n    ${link}\n\n  (database: ${db.kind}, data: ${config.dataDir})\n${line}\n`);
+    await mkdir(config.dataDir, { recursive: true });
+    await writeFile(linkFile, `Open this link to finish setting up Kofra:\n\n${link}\n\nThis file is deleted when setup is complete.\n`, { mode: 0o600 });
   }
 }
 

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+# Before an upgrade, keep a copy of the built-in database so it can be rolled back.
+if [ "$1" = "upgrade" ] && [ -d /var/lib/kofra/db ]; then
+  if [ -d /run/systemd/system ]; then systemctl stop kofra.service 2>/dev/null || true; fi
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  mkdir -p /var/lib/kofra/backups
+  cp -a /var/lib/kofra/db "/var/lib/kofra/backups/db-before-$2-$stamp"
+  # Keep the five most recent backups.
+  ls -1dt /var/lib/kofra/backups/db-before-* 2>/dev/null | tail -n +6 | xargs -r rm -rf
+fi
+exit 0

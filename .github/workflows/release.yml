@@ -1,0 +1,178 @@
+# Builds and publishes Kofra installers when a version tag is pushed:
+#   git tag v0.2.0 && git push origin v0.2.0
+# Produces kofra_<version>_amd64.deb, kofra_<version>_arm64.deb, kofra-<version>-x64.msi,
+# a Docker image on GitHub Container Registry, and SHA256SUMS, attached to a GitHub Release.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build without releasing, e.g. 0.2.0-test"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22.12.0"
+  WINSW_VERSION: "v2.12.0"
+
+jobs:
+  build:
+    name: Test and bundle
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: v
+        run: echo "version=$(echo '${{ inputs.version || github.ref_name }}' | sed 's/^v//')" >> "$GITHUB_OUTPUT"
+      - name: Install OpenLDAP for the directory sign-in tests
+        run: sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q slapd && (sudo systemctl stop slapd || true)
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          KOFRA_VERSION: ${{ steps.v.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: dist/kofra
+          retention-days: 7
+
+  deb:
+    name: Debian package (${{ matrix.arch }})
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            node: linux-x64
+          - arch: arm64
+            node: linux-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: dist/kofra
+      - name: Download Node.js ${{ env.NODE_VERSION }} (${{ matrix.node }})
+        run: |
+          base="https://nodejs.org/dist/v${NODE_VERSION}"
+          file="node-v${NODE_VERSION}-${{ matrix.node }}.tar.xz"
+          curl -fsSLO "$base/$file"
+          curl -fsSL "$base/SHASUMS256.txt" | grep " $file\$" | sha256sum -c -
+          mkdir node && tar -xJf "$file" -C node --strip-components=1
+      - run: packaging/linux/build-deb.sh "${{ needs.build.outputs.version }}" "${{ matrix.arch }}" node out
+      - name: Smoke test (amd64)
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo dpkg -i out/*.deb
+          for i in $(seq 1 60); do curl -sf localhost:8080/healthz && break; sleep 1; done
+          curl -sf localhost:8080/api/v1/setup/status | grep -q '"setupRequired":true'
+          test "$(kofra version)" = "${{ needs.build.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-${{ matrix.arch }}
+          path: out/*.deb
+
+  msi:
+    name: Windows installer
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: dist/kofra
+      - name: Download Node.js and WinSW
+        shell: pwsh
+        run: |
+          $file = "node-v$env:NODE_VERSION-win-x64.zip"
+          Invoke-WebRequest "https://nodejs.org/dist/v$env:NODE_VERSION/$file" -OutFile $file
+          $sums = (Invoke-WebRequest "https://nodejs.org/dist/v$env:NODE_VERSION/SHASUMS256.txt").Content
+          $expected = ($sums -split "`n" | Where-Object { $_ -match " $([regex]::Escape($file))$" }).Split(" ")[0]
+          if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "Node.js checksum mismatch" }
+          Expand-Archive $file -DestinationPath nodezip
+          Invoke-WebRequest "https://github.com/winsw/winsw/releases/download/$env:WINSW_VERSION/WinSW-x64.exe" -OutFile WinSW-x64.exe
+      - name: Install WiX Toolset
+        run: dotnet tool install --global wix --version 5.0.2
+      - name: Build MSI
+        shell: pwsh
+        run: |
+          $node = (Get-ChildItem nodezip -Directory | Select-Object -First 1).FullName
+          ./packaging/windows/build-msi.ps1 -Version "${{ needs.build.outputs.version }}" -NodeDir $node -WinSW "$PWD\WinSW-x64.exe" -OutDir out
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem out\*.msi).FullName
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /l*v install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 60; throw "install failed: $($p.ExitCode)" }
+          for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod http://localhost:8080/healthz; break } catch { Start-Sleep 1 } }
+          $status = Invoke-RestMethod http://localhost:8080/api/v1/setup/status
+          if (-not $status.setupRequired) { throw "unexpected setup status" }
+          if (-not (Test-Path "C:\ProgramData\Kofra\data\setup-link.txt")) { throw "setup link file missing" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msi
+          path: out/*.msi
+
+  docker:
+    name: Docker image
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: KOFRA_VERSION=${{ needs.build.outputs.version }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/kofra:${{ needs.build.outputs.version }}
+            ghcr.io/${{ github.repository_owner }}/kofra:latest
+
+  release:
+    name: GitHub release
+    needs: [build, deb, msi]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          pattern: "{deb-*,msi}"
+          merge-multiple: true
+      - name: Checksums
+        run: cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" out/* --repo "${{ github.repository }}" \
+            --title "Kofra ${{ needs.build.outputs.version }}" --generate-notes

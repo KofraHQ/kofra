@@ -1,0 +1,39 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+  if ! getent passwd kofra >/dev/null; then
+    adduser --system --group --home /var/lib/kofra --no-create-home --shell /usr/sbin/nologin kofra >/dev/null
+  fi
+  install -d -o kofra -g kofra -m 0750 /var/lib/kofra
+  chown -R kofra:kofra /var/lib/kofra
+  chown root:kofra /etc/kofra/kofra.env
+  chmod 0640 /etc/kofra/kofra.env
+
+  # First install: create the one-time setup token.
+  if grep -q '^KOFRA_SETUP_TOKEN=$' /etc/kofra/kofra.env; then
+    token="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)"
+    sed -i "s/^KOFRA_SETUP_TOKEN=$/KOFRA_SETUP_TOKEN=${token}/" /etc/kofra/kofra.env
+  fi
+
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable kofra.service >/dev/null 2>&1 || true
+    systemctl restart kofra.service
+  fi
+
+  if [ -z "$2" ]; then
+    port="$(sed -n 's/^KOFRA_PORT=//p' /etc/kofra/kofra.env)"
+    token="$(sed -n 's/^KOFRA_SETUP_TOKEN=//p' /etc/kofra/kofra.env)"
+    host="$(hostname -f 2>/dev/null || hostname)"
+    echo ""
+    echo "  Kofra is installed. Finish setup in your browser:"
+    echo ""
+    echo "    http://${host}:${port:-8080}/setup?token=${token}"
+    echo ""
+    echo "  Settings: /etc/kofra/kofra.env   Data: /var/lib/kofra   Logs: journalctl -u kofra"
+    echo ""
+  else
+    echo "Kofra upgraded from $2. Database changes are applied automatically on start."
+  fi
+fi
+exit 0

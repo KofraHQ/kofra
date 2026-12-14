@@ -1,0 +1,67 @@
+name: Publish to Kofra
+description: Upload installers from your pipeline to a Kofra app store as a new release.
+author: Kofra
+branding:
+  icon: package
+  color: orange
+
+inputs:
+  server:
+    description: Store address, e.g. https://apps.example.com
+    required: true
+  token:
+    description: API token with the publish scope (store it as a secret)
+    required: true
+  app:
+    description: The app's short name in the store
+    required: true
+  version:
+    description: Release version, e.g. 1.2.3. A leading "v" or refs/tags/ is removed.
+    required: true
+  files:
+    description: Files to upload. Globs separated by spaces, commas or new lines.
+    required: true
+  channel:
+    description: Release channel (stable, beta, nightly...)
+    default: stable
+  notes:
+    description: What's new in this version
+    default: ""
+  notes-file:
+    description: Read the release notes from this file instead
+    default: ""
+  os:
+    description: Platform for every file, if file names don't show it (windows, linux, macos, android, ios, firmware, any)
+    default: ""
+  arch:
+    description: CPU for every file, if file names don't show it (x64, arm64, x86, armv7, universal, any)
+    default: ""
+
+outputs:
+  state:
+    description: published, or in_review when the store requires approval
+    value: ${{ steps.publish.outputs.state }}
+  release-id:
+    description: ID of the new release
+    value: ${{ steps.publish.outputs.release-id }}
+  url:
+    description: The app's page in the store
+    value: ${{ steps.publish.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - id: publish
+      shell: bash
+      env:
+        KOFRA_SERVER: ${{ inputs.server }}
+        KOFRA_TOKEN: ${{ inputs.token }}
+        KOFRA_APP: ${{ inputs.app }}
+        KOFRA_VERSION: ${{ inputs.version }}
+        KOFRA_FILES: ${{ inputs.files }}
+        KOFRA_CHANNEL: ${{ inputs.channel }}
+        KOFRA_NOTES: ${{ inputs.notes }}
+        KOFRA_NOTES_FILE: ${{ inputs.notes-file }}
+        KOFRA_OS: ${{ inputs.os }}
+        KOFRA_ARCH: ${{ inputs.arch }}
+      run: "$GITHUB_ACTION_PATH/publish.sh"

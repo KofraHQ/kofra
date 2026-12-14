@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then systemctl daemon-reload 2>/dev/null || true; fi
+# "apt purge kofra" removes data and the service account; "apt remove" keeps them.
+if [ "$1" = "purge" ]; then
+  rm -rf /var/lib/kofra /etc/kofra
+  if getent passwd kofra >/dev/null; then deluser --system kofra >/dev/null 2>&1 || true; fi
+fi
+exit 0
