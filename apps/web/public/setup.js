@@ -59,11 +59,11 @@ const theme = () => ({
 const NOW = Date.now();
 const ago = (h) => new Date(NOW - h * 36e5).toISOString();
 const SAMPLE = [
-  { name: "Fleet Flasher", summary: "Flash firmware to many boards at once", type: "windows", version: "4.2.0", channel: "stable", publisher: "Production Eng.", updatedAt: ago(3), downloads: 1284, signed: true },
-  { name: "Modbus Lens", summary: "Decode Modbus frames while you debug", type: "vscode-extension", version: "0.9.4", channel: "stable", publisher: "Firmware Tools", updatedAt: ago(9), downloads: 642, signed: true },
-  { name: "Release Notes MCP", summary: "Search release notes from any assistant", type: "mcp-server", version: "0.3.0", channel: "beta", publisher: "Dev Experience", updatedAt: ago(20), downloads: 87, signed: false },
-  { name: "Gateway Firmware", summary: "Cellular gateway image with OTA deltas", type: "firmware", version: "3.1.7", channel: "stable", publisher: "IoT Platform", updatedAt: ago(30), downloads: 3410, signed: true },
-  { name: "canbus-tools", summary: "CAN and J1939 helpers for scripts", type: "python", version: "0.14.1", channel: "stable", publisher: "Firmware Tools", updatedAt: ago(75), downloads: 2210, signed: true },
+  { slug: "fleet-flasher", name: "Fleet Flasher", summary: "Flash firmware to many boards at once", type: "windows", version: "4.2.0", channel: "stable", updatedAt: ago(3), downloads: 1284, platforms: ["windows", "linux"], rating: 4.6, ratingCount: 12, match: { url: "#" } },
+  { slug: "modbus-lens", name: "Modbus Lens", summary: "Decode Modbus frames while you debug", type: "vscode-extension", version: "0.9.4", channel: "stable", updatedAt: ago(9), downloads: 642, platforms: ["any"], rating: 4.8, ratingCount: 9, match: { url: "#" } },
+  { slug: "release-notes-mcp", name: "Release Notes MCP", summary: "Search release notes from any assistant", type: "mcp-server", version: "0.3.0", channel: "beta", updatedAt: ago(20), downloads: 87, platforms: ["windows", "linux"], rating: 4, ratingCount: 3, match: { url: "#" } },
+  { slug: "gateway-firmware", name: "Gateway Firmware", summary: "Cellular gateway image with OTA deltas", type: "firmware", version: "3.1.7", channel: "stable", updatedAt: ago(30), downloads: 3410, platforms: ["firmware"], rating: 4.5, ratingCount: 6 },
+  { slug: "canbus-tools", name: "canbus-tools", summary: "CAN and J1939 helpers for scripts", type: "python", version: "0.14.1", channel: "stable", updatedAt: ago(75), downloads: 2210, platforms: ["any"], rating: 5, ratingCount: 4, match: { url: "#" } },
 ];
 const previewStyle = document.head.appendChild(document.createElement("style"));
 
@@ -71,7 +71,7 @@ function renderPreviewMarkup() {
   const name = form.name.value.trim() || "Your store";
   $("preview").innerHTML = `
     <div class="shell">
-      <aside class="sidebar">${sidebarHTML({ storeName: name, counts: { updates: 4 } })}</aside>
+      <aside class="sidebar">${sidebarHTML({ storeName: name, path: "/", user: { name: form.adminName?.value || "You", email: form.email?.value || "admin@your-company.com", role: "admin" }, counts: { review: 2 } })}</aside>
       <div class="main">
         <header class="topbar">${topbarHTML("Discover")}</header>
         <div class="page">

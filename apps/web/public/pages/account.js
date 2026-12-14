@@ -1,0 +1,65 @@
+import { api, date, esc, icon, initials, timeAgo, toast } from "/assets/ui.js";
+
+const ROLE_TEXT = {
+  admin: "You can manage the store, people and every app.",
+  publisher: "You can publish apps and upload new versions.",
+  member: "You can browse, download, rate and review apps.",
+};
+
+export async function render(view, ctx) {
+  ctx.setTitle("Account");
+  ctx.setCrumbs([["Account"]]);
+  const u = ctx.user;
+  const canTokens = u.role !== "member";
+  const tokens = canTokens ? (await api("/api/v1/tokens")).items : [];
+  view.innerHTML = `
+    <div class="narrow">
+      <div class="page-head"><div><h1>Account</h1></div></div>
+      <section class="card panel">
+        <div class="profile"><span class="avatar avatar-lg">${esc(initials(u.name || u.email))}</span>
+          <div><b>${esc(u.name || u.email)}</b><span>${esc(u.email)}</span><span class="badge">${esc(u.role[0].toUpperCase() + u.role.slice(1))}</span></div>
+          <button class="btn btn-secondary" type="button" data-action="logout">${icon("log-out")}<span>Sign out</span></button></div>
+        <p class="help" style="margin-top:var(--s-4)">${ROLE_TEXT[u.role]} ${u.authSource === "ldap" ? "You sign in with your company directory account." : ""}</p>
+      </section>
+      ${canTokens ? `<section class="card panel" style="margin-top:var(--s-6)">
+        <div class="panel-head"><h2>API tokens</h2><p>Let CI pipelines, scripts and MCP clients publish as you. Treat tokens like passwords.</p></div>
+        <form class="token-form" id="token-form">
+          <input class="input" name="name" required maxlength="80" placeholder="What it's for, e.g. GitHub Actions" aria-label="Token name">
+          <select class="select" name="days" aria-label="Expires"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select>
+          <button class="btn btn-primary" type="submit">Create token</button>
+        </form>
+        <div id="new-token"></div>
+        <ul class="token-list" id="tokens">${tokens.map(tokenRow).join("") || `<li class="text-muted">No tokens yet.</li>`}</ul>
+      </section>` : ""}
+    </div>`;
+
+  view.addEventListener("click", async (e) => {
+    if (e.target.closest('[data-action="logout"]')) {
+      await api("/api/v1/auth/logout", { method: "POST" });
+      location.href = "/login";
+    }
+    const revoke = e.target.closest("[data-revoke]")?.dataset.revoke;
+    if (revoke && confirm("Revoke this token? Anything using it will stop working.")) {
+      await api(`/api/v1/tokens/${revoke}`, { method: "DELETE" });
+      e.target.closest("li").remove();
+      toast("Token revoked");
+    }
+    const copy = e.target.closest("[data-copy]");
+    if (copy) {
+      await navigator.clipboard.writeText(copy.dataset.copy).then(() => toast("Copied"), () => toast("Copy it manually", "error"));
+    }
+  });
+  view.querySelector("#token-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const r = await api("/api/v1/tokens", { method: "POST", body: { name: f.name.value.trim(), expiresInDays: Number(f.days.value), scopes: ["publish"] } });
+    view.querySelector("#new-token").innerHTML = `<div class="alert alert-success new-token">${icon("key-round")}<div><b>Copy this token now. It won't be shown again.</b>
+      <div class="token-value"><code>${esc(r.token)}</code><button class="btn btn-secondary btn-sm" type="button" data-copy="${esc(r.token)}">${icon("copy")}<span>Copy</span></button></div></div></div>`;
+    f.reset();
+    const list = (await api("/api/v1/tokens")).items;
+    view.querySelector("#tokens").innerHTML = list.map(tokenRow).join("");
+  });
+}
+
+const tokenRow = (t) => `<li>${icon("key-round")}<div><b>${esc(t.name)}</b><span class="text-muted"><code>${esc(t.prefix)}…</code> · expires ${esc(date(t.expiresAt))} · ${t.lastUsedAt ? `used ${esc(timeAgo(t.lastUsedAt))}` : "never used"}</span></div>
+  <button class="btn btn-ghost btn-sm" type="button" data-revoke="${t.id}">Revoke</button></li>`;

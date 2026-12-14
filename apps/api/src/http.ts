@@ -33,6 +33,8 @@ export interface Ctx {
   storage: LocalStorage;
   store(): Promise<StoreRow | undefined>;
   invalidateStore(): void;
+  /** Runs after first-run setup, before the response (demo mode seeds the catalogue here). */
+  afterSetup?: () => Promise<void>;
 }
 
 declare module "fastify" {

@@ -52,10 +52,10 @@ async function main() {
 
   if (config.demo) {
     // Seed as soon as a store exists: now, or right after setup completes.
-    const trySeed = async () => (await seedDemo(ctx)) && app.log.info("demo catalogue added");
-    app.addHook("onResponse", async (req, reply) => {
-      if (req.url === "/api/v1/setup" && reply.statusCode === 201) await trySeed();
-    });
+    const trySeed = async () => {
+      if (await seedDemo(ctx)) app.log.info("demo catalogue added");
+    };
+    ctx.afterSetup = trySeed;
     await trySeed();
   }
 

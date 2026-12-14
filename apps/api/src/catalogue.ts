@@ -271,6 +271,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       likes: { count: likes?.n ?? 0, likedByMe: likes?.mine ?? false },
       myReview: myReview ?? null,
       canManage: manage,
+      isOwner: !!user && user.id === a.owner_id,
     };
   });
 

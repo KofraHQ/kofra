@@ -1,0 +1,214 @@
+import {
+  ApiError, OS, api, appTile, bytes, compact, date, emptyState, esc, icon, initials, osLabel, platformLabel, stars, timeAgo, toast, typeOf,
+} from "/assets/ui.js";
+
+export async function render(view, ctx, [slug]) {
+  const app = await api(`/api/v1/apps/${slug}`);
+  ctx.setTitle(app.name);
+  ctx.setCrumbs([["Discover", "/"], [app.name]]);
+  const t = typeOf(app.type);
+  const latest = app.latest;
+  const otherFiles = (latest?.files ?? []).filter((f) => f.id !== app.match?.id);
+
+  const primary = app.match
+    ? `<a class="btn btn-primary btn-lg" href="${esc(app.match.url)}" download data-download>${icon("download")}<span>Download for ${esc(osLabel(app.match.os === "any" ? app.client.os : app.match.os))}</span></a>`
+    : latest
+      ? `<a class="btn btn-secondary btn-lg" href="#versions">${icon("download")}<span>See downloads</span></a>`
+      : "";
+  const matchNote = app.match
+    ? `<span class="mono">${esc(app.match.fileName)}</span> · ${bytes(app.match.size)}`
+    : latest ? `No build for ${esc(platformLabel(app.client))}. Available for ${esc([...new Set(latest.files.map((f) => osLabel(f.os)))].join(", "))}.` : "";
+
+  view.innerHTML = `
+    <article class="detail">
+      <header class="detail-head">
+        ${appTile(app, "xl")}
+        <div class="detail-title">
+          <h1>${esc(app.name)}</h1>
+          <p class="detail-publisher">${esc(app.publisher ?? "")}${app.category ? ` · ${esc(app.category)}` : ""}</p>
+          <p class="detail-summary">${esc(app.summary)}</p>
+          <div class="detail-actions">
+            ${primary}
+            ${otherFiles.length ? `<div class="menu-wrap"><button class="btn btn-secondary btn-lg" type="button" data-action="other" aria-expanded="false">${icon("chevron-down")}<span>Other downloads</span></button>
+              <div class="menu" id="other-menu" hidden>${otherFiles.map((f) => `<a href="/download/${f.id}" download data-download class="menu-item">
+                ${icon((OS[f.os] ?? OS.any).icon)}<span><b>${esc(platformLabel(f))}</b><span class="mono">${esc(f.fileName)}</span></span><span class="text-muted">${bytes(f.size)}</span></a>`).join("")}</div></div>` : ""}
+            ${ctx.user ? `<button class="btn btn-secondary btn-lg btn-icon like ${app.likes.likedByMe ? "on" : ""}" type="button" data-action="like" aria-pressed="${app.likes.likedByMe}" title="Like">${icon("heart")}</button>` : ""}
+            ${app.canManage ? `<a class="btn btn-ghost btn-lg" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>` : ""}
+          </div>
+          ${matchNote ? `<p class="detail-match">${matchNote}</p>` : ""}
+        </div>
+      </header>
+
+      <dl class="stat-strip">
+        <div><dt>Rating</dt><dd>${app.rating.count ? `${app.rating.average.toFixed(1)} ${icon("star", "icon-sm star-solid")}` : "–"}</dd><span>${app.rating.count ? `${compact(app.rating.count)} ratings` : "No ratings yet"}</span></div>
+        <div><dt>Installs</dt><dd>${compact(app.downloads.total)}</dd><span>${compact(app.downloads.last30Days)} in 30 days</span></div>
+        <div><dt>Likes</dt><dd id="like-count">${compact(app.likes.count)}</dd><span>people</span></div>
+        <div><dt>Version</dt><dd class="mono">${esc(latest?.version ?? "–")}</dd><span>${latest ? esc(timeAgo(latest.publishedAt)) : "Not released"}</span></div>
+        <div><dt>Type</dt><dd>${icon(t.icon, "icon-sm")} ${esc(t.label)}</dd><span>${latest ? esc([...new Set(latest.files.map((f) => osLabel(f.os)))].join(", ")) : ""}</span></div>
+      </dl>
+
+      ${app.screenshots.length ? `<section class="detail-section"><h2>Screenshots</h2>
+        <div class="gallery" role="list">${app.screenshots.map((s, i) => `<button class="shot" type="button" role="listitem" data-shot="${i}" aria-label="Open screenshot ${i + 1}"><img src="${esc(s.url)}" alt="${esc(s.caption ?? `${app.name} screenshot ${i + 1}`)}" loading="lazy"></button>`).join("")}</div>
+      </section>` : ""}
+
+      <div class="detail-grid">
+        <div>
+          <section class="detail-section"><h2>About</h2><div class="prose">${paragraphs(app.description || app.summary)}</div>
+            ${app.homepage ? `<p class="detail-link"><a href="${esc(app.homepage)}" target="_blank" rel="noopener noreferrer">${icon("external-link", "icon-sm")} ${esc(new URL(app.homepage).host)}</a></p>` : ""}
+          </section>
+          ${latest?.notes ? `<section class="detail-section"><h2>What's new <span class="text-muted">in ${esc(latest.version)}</span></h2><div class="prose">${paragraphs(latest.notes)}</div></section>` : ""}
+          <section class="detail-section" id="reviews-section"><h2>Ratings and reviews</h2><div id="reviews"></div></section>
+        </div>
+        <aside>
+          <section class="card side-card"><h3>Installs, last 30 days</h3>${bars(app.downloads.daily)}</section>
+          <section class="card side-card" id="versions"><h3>Versions</h3>${versions(app)}</section>
+        </aside>
+      </div>
+    </article>
+    <dialog class="lightbox" id="lightbox"><button class="btn btn-ghost btn-icon close" type="button" data-action="close" aria-label="Close">${icon("x")}</button>
+      <button class="btn btn-ghost btn-icon prev" type="button" data-action="prev" aria-label="Previous">${icon("chevron-left")}</button>
+      <img alt=""><button class="btn btn-ghost btn-icon next" type="button" data-action="next" aria-label="Next">${icon("chevron-right")}</button></dialog>`;
+
+  renderReviews(view.querySelector("#reviews"), app, ctx);
+
+  // Lightbox for screenshots.
+  const box = view.querySelector("#lightbox");
+  let shot = 0;
+  const show = (i) => {
+    shot = (i + app.screenshots.length) % app.screenshots.length;
+    box.querySelector("img").src = app.screenshots[shot].url;
+    box.querySelector("img").alt = app.screenshots[shot].caption ?? `Screenshot ${shot + 1}`;
+  };
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") show(shot + 1);
+    if (e.key === "ArrowLeft") show(shot - 1);
+  });
+  box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
+
+  view.addEventListener("click", async (e) => {
+    const s = e.target.closest("[data-shot]");
+    if (s) { show(+s.dataset.shot); box.showModal(); return; }
+    const act = e.target.closest("[data-action]")?.dataset.action;
+    if (act === "close") box.close();
+    if (act === "prev") show(shot - 1);
+    if (act === "next") show(shot + 1);
+    if (act === "other") {
+      const menu = view.querySelector("#other-menu");
+      menu.hidden = !menu.hidden;
+      e.target.closest("button").setAttribute("aria-expanded", String(!menu.hidden));
+    } else if (!e.target.closest(".menu")) {
+      const menu = view.querySelector("#other-menu");
+      if (menu) menu.hidden = true;
+    }
+    if (act === "like") {
+      const btn = e.target.closest("button");
+      const on = btn.getAttribute("aria-pressed") !== "true";
+      btn.setAttribute("aria-pressed", String(on));
+      btn.classList.toggle("on", on);
+      app.likes.count += on ? 1 : -1;
+      view.querySelector("#like-count").textContent = compact(app.likes.count);
+      await api(`/api/v1/apps/${slug}/like`, { method: on ? "PUT" : "DELETE" }).catch(() => toast("Couldn't save your like", "error"));
+    }
+  });
+}
+
+function paragraphs(text) {
+  return String(text ?? "").split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+}
+
+function bars(daily) {
+  const max = Math.max(1, ...daily.map((d) => d.n));
+  const total = daily.reduce((s, d) => s + d.n, 0);
+  return `<div class="bars" role="img" aria-label="${total} installs in the last 30 days">
+    ${daily.map((d) => `<span style="--h:${Math.round((d.n / max) * 100)}%" title="${esc(date(d.day))}: ${d.n}"></span>`).join("")}
+  </div><div class="bars-axis"><span>${esc(date(daily[0]?.day))}</span><span>Today</span></div>`;
+}
+
+function versions(app) {
+  if (!app.releases.length) return `<p class="text-muted">No releases yet.</p>`;
+  const STATE = { in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
+  return `<ol class="versions">${app.releases.map((r, i) => `
+    <li>
+      <details ${i === 0 ? "open" : ""}>
+        <summary><span class="mono">${esc(r.version)}</span>
+          ${r.channel !== "stable" ? `<span class="badge badge-info">${esc(r.channel)}</span>` : ""}
+          ${STATE[r.state] ? `<span class="badge ${STATE[r.state][0]}">${STATE[r.state][1]}</span>` : ""}
+          <span class="text-muted">${esc(date(r.publishedAt ?? r.createdAt))}</span></summary>
+        ${r.reviewNote && r.state === "rejected" ? `<p class="review-note">${icon("info", "icon-sm")} ${esc(r.reviewNote)}</p>` : ""}
+        <ul class="files">${r.files.map((f) => `<li><a href="/download/${f.id}" download data-download>${icon((OS[f.os] ?? OS.any).icon, "icon-sm")}
+          <span class="file-name">${esc(f.fileName)}</span></a><span class="text-muted">${esc(platformLabel(f))} · ${bytes(f.size)}</span>
+          ${f.signed ? `<span class="signed" title="Signature verified">${icon("shield-check", "icon-sm")}</span>` : ""}
+          <code class="sha" title="SHA-256">${esc(f.sha256.slice(0, 12))}…</code></li>`).join("")}</ul>
+      </details>
+    </li>`).join("")}</ol>`;
+}
+
+async function renderReviews(host, app, ctx) {
+  const { items } = await api(`/api/v1/apps/${app.slug}/reviews`);
+  const r = app.rating;
+  const canReview = !!ctx.user && !app.isOwner;
+  host.innerHTML = `
+    <div class="rating-summary">
+      <div class="rating-big"><b>${r.count ? r.average.toFixed(1) : "–"}</b>${stars(r.average, "lg")}<span>${compact(r.count)} ratings</span></div>
+      <div class="hist">${r.histogram.map((h) => `<div class="hist-row"><span>${h.star}</span><div class="hist-bar"><span style="width:${r.count ? (h.count / r.count) * 100 : 0}%"></span></div><span class="num text-muted">${h.count}</span></div>`).join("")}</div>
+    </div>
+    ${canReview ? `<form class="review-form card" id="review-form">
+      <div class="review-form-head"><b>${app.myReview ? "Your review" : "Rate this app"}</b>
+        <div class="star-input" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" data-star="${n}" aria-checked="${app.myReview?.rating === n}" aria-label="${n} star${n > 1 ? "s" : ""}">${icon("star")}</button>`).join("")}</div>
+      </div>
+      <textarea class="input textarea" name="body" maxlength="4000" rows="3" placeholder="What works well? What could be better? (optional)">${esc(app.myReview?.body ?? "")}</textarea>
+      <div class="review-form-foot">
+        ${app.myReview ? `<button class="btn btn-ghost btn-sm" type="button" data-action="delete-review">Delete review</button>` : ""}
+        <button class="btn btn-primary btn-sm" type="submit">${app.myReview ? "Update review" : "Post review"}</button>
+      </div>
+    </form>` : ""}
+    <div class="review-list">${items.length ? items.map((v) => `
+      <article class="review">
+        <header><span class="avatar">${esc(initials(v.author))}</span><div><b>${esc(v.author)}</b>${v.mine ? ` <span class="badge">You</span>` : ""}
+          <div class="review-meta">${stars(v.rating)}<span class="text-muted">${esc(timeAgo(v.updatedAt))}${v.version ? ` · ${esc(v.version)}` : ""}</span></div></div>
+          ${ctx.user?.role === "admin" && !v.mine ? `<button class="btn btn-ghost btn-sm" type="button" data-remove="${v.id}" title="Remove review">${icon("trash-2")}</button>` : ""}</header>
+        ${v.body ? `<p>${esc(v.body)}</p>` : ""}
+      </article>`).join("") : emptyState("star", "No reviews yet", "Be the first to say how it works for you.")}</div>`;
+
+  const form = host.querySelector("#review-form");
+  let rating = app.myReview?.rating ?? 0;
+  const paint = (n) => form?.querySelectorAll("[data-star]").forEach((b) => b.classList.toggle("on", +b.dataset.star <= n));
+  paint(rating);
+  form?.addEventListener("mouseover", (e) => { const b = e.target.closest("[data-star]"); if (b) paint(+b.dataset.star); });
+  form?.addEventListener("mouseleave", () => paint(rating));
+  form?.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-star]");
+    if (b) {
+      rating = +b.dataset.star;
+      form.querySelectorAll("[data-star]").forEach((x) => x.setAttribute("aria-checked", String(+x.dataset.star === rating)));
+      paint(rating);
+    }
+    if (e.target.closest('[data-action="delete-review"]')) {
+      await api(`/api/v1/apps/${app.slug}/review`, { method: "DELETE" });
+      toast("Review deleted");
+      ctx.navigate(location.pathname, { replace: true });
+    }
+  });
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!rating) return toast("Pick a star rating first", "error");
+    try {
+      await api(`/api/v1/apps/${app.slug}/review`, { method: "PUT", body: { rating, body: form.body.value } });
+      toast("Thanks — your review is posted");
+      const fresh = await api(`/api/v1/apps/${app.slug}`);
+      Object.assign(app, { rating: fresh.rating, myReview: fresh.myReview });
+      renderReviews(host, app, ctx);
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : "Couldn't post the review", "error");
+    }
+  });
+  host.onclick = async (e) => {
+    const id = e.target.closest("[data-remove]")?.dataset.remove;
+    if (!id || !confirm("Remove this review? This can't be undone.")) return;
+    await api(`/api/v1/reviews/${id}`, { method: "DELETE" });
+    toast("Review removed");
+    const fresh = await api(`/api/v1/apps/${app.slug}`);
+    Object.assign(app, { rating: fresh.rating });
+    renderReviews(host, app, ctx);
+  };
+}

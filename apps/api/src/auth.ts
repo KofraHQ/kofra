@@ -217,6 +217,13 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     return { ok: true };
   });
 
+  /** Like /me, but answers 200 with null when signed out, for pages that check quietly. */
+  app.get("/api/v1/auth/session", async (req) => {
+    if (!req.user) return { user: null };
+    const row = await ctx.db.one<{ auth_source: string }>("SELECT auth_source FROM users WHERE id = $1", [req.user.id]);
+    return { user: publicUser({ ...req.user, auth_source: row?.auth_source }) };
+  });
+
   app.get("/api/v1/me", async (req) => {
     const u = requireUser(req);
     const row = await ctx.db.one<{ auth_source: string }>("SELECT auth_source FROM users WHERE id = $1", [u.id]);
