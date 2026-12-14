@@ -90,3 +90,80 @@ describe("teams and private apps", () => {
     expect((await admin.get(`/api/v1/teams/${team.id}`)).statusCode).toBe(404);
   });
 });
+
+describe("asking for access to a private app", () => {
+  async function requestable() {
+    const s = await setup();
+    expect((await s.pub.patch("/api/v1/apps/rig-tool", { visibility: "request", teamIds: [s.team.id] })).statusCode).toBe(200);
+    return s;
+  }
+
+  it("shows outsiders a locked listing with nothing they could use", async () => {
+    const { outside, inTeam, fileId, shot } = await requestable();
+    const row = (await outside.get("/api/v1/apps")).json().items[0];
+    expect(row).toMatchObject({ slug: "rig-tool", locked: true, files: [], match: null, version: null, downloads: 0 });
+    expect((await inTeam.get("/api/v1/apps")).json().items[0].locked).toBe(false);
+
+    const page = (await outside.get("/api/v1/apps/rig-tool")).json();
+    expect(page).toMatchObject({ locked: true, name: "Rig Tool", visibility: "request", accessRequest: null, releases: [], latest: null, match: null });
+    expect(page.files).toBeUndefined();
+    expect((await outside.get("/media/icon/rig-tool")).statusCode).not.toBe(500);
+    for (const url of [`/download/${fileId}`, "/api/v1/apps/rig-tool/reviews", ...(shot ? [shot] : [])]) expect((await outside.get(url)).statusCode, url).toBe(404);
+    expect((await outside.put("/api/v1/apps/rig-tool/like")).statusCode).toBe(404);
+  });
+
+  it("lets someone ask, the owner approve, and then they can install", async () => {
+    const { pub, outside, fileId } = await requestable();
+    expect((await outside.post("/api/v1/apps/rig-tool/access-requests", { note: "I run the bench rig on Fridays" })).statusCode).toBe(201);
+    expect((await outside.post("/api/v1/apps/rig-tool/access-requests", {})).statusCode).toBe(409);
+    expect((await outside.get("/api/v1/apps/rig-tool")).json().accessRequest).toMatchObject({ status: "pending", note: "I run the bench rig on Fridays" });
+    expect((await outside.get(`/download/${fileId}`)).statusCode).toBe(404);
+
+    const waiting = (await pub.get("/api/v1/access-requests")).json();
+    expect(waiting.pending).toBe(1);
+    expect(waiting.items[0]).toMatchObject({ note: "I run the bench rig on Fridays", user: { email: "bob@example.com" }, app: { slug: "rig-tool" } });
+    expect((await pub.post(`/api/v1/access-requests/${waiting.items[0].id}/approve`, { note: "Welcome" })).statusCode).toBe(200);
+    expect((await pub.post(`/api/v1/access-requests/${waiting.items[0].id}/approve`, {})).statusCode).toBe(409);
+
+    expect((await outside.get(`/download/${fileId}`)).statusCode).toBe(200);
+    expect((await outside.get("/api/v1/apps/rig-tool")).json()).toMatchObject({ name: "Rig Tool" });
+    expect((await outside.get("/api/v1/apps")).json().items[0].locked).toBe(false);
+    expect((await pub.get("/api/v1/access-requests")).json().pending).toBe(0);
+
+    // The owner can see who was let in, and take it back.
+    const people = (await pub.get("/api/v1/apps/rig-tool/access")).json().items;
+    expect(people.map((p: { email: string }) => p.email)).toEqual(["bob@example.com"]);
+    expect((await pub.del(`/api/v1/apps/rig-tool/access/${people[0].id}`)).statusCode).toBe(200);
+    expect((await outside.get(`/download/${fileId}`)).statusCode).toBe(404);
+  });
+
+  it("needs a reason to send a request back, lets people ask again, and lets them withdraw", async () => {
+    const { admin, outside, fileId } = await requestable();
+    await outside.post("/api/v1/apps/rig-tool/access-requests", { note: "please" });
+    const id = (await admin.get("/api/v1/access-requests")).json().items[0].id;
+    expect((await admin.post(`/api/v1/access-requests/${id}/reject`, {})).statusCode).toBe(422);
+    expect((await admin.post(`/api/v1/access-requests/${id}/reject`, { note: "Hardware team only" })).statusCode).toBe(200);
+    expect((await outside.get("/api/v1/apps/rig-tool")).json().accessRequest).toMatchObject({ status: "rejected", decisionNote: "Hardware team only" });
+    expect((await outside.get(`/download/${fileId}`)).statusCode).toBe(404);
+
+    expect((await outside.post("/api/v1/apps/rig-tool/access-requests", { note: "second try" })).statusCode).toBe(201);
+    expect((await outside.del("/api/v1/apps/rig-tool/access-requests/mine")).statusCode).toBe(200);
+    expect((await outside.del("/api/v1/apps/rig-tool/access-requests/mine")).statusCode).toBe(404);
+  });
+
+  it("only lets owners and admins decide, and only for apps that take requests", async () => {
+    const { app, admin, pub, outside, team } = await requestable();
+    const otherPub = await userAgent(app, admin, "other@example.com", "publisher");
+    await outside.post("/api/v1/apps/rig-tool/access-requests", {});
+    const id = (await admin.get("/api/v1/access-requests")).json().items[0].id;
+    expect((await otherPub.post(`/api/v1/access-requests/${id}/approve`, {})).statusCode).toBe(404);
+    expect((await otherPub.get("/api/v1/access-requests")).json().pending).toBe(0);
+    expect((await outside.get("/api/v1/access-requests")).statusCode).toBe(403);
+
+    // A fully hidden app takes no requests, and an open one doesn't need them.
+    await pub.patch("/api/v1/apps/rig-tool", { visibility: "teams", teamIds: [team.id] });
+    expect((await outside.post("/api/v1/apps/rig-tool/access-requests", {})).statusCode).toBe(404);
+    await pub.patch("/api/v1/apps/rig-tool", { visibility: "everyone" });
+    expect((await outside.post("/api/v1/apps/rig-tool/access-requests", {})).statusCode).toBe(404);
+  });
+});

@@ -19,6 +19,7 @@ import { S3Storage } from "./s3.js";
 import { LocalStorage } from "./storage.js";
 import { oidcRoutes } from "./oidc.js";
 import { passwordRoutes } from "./password.js";
+import { accessRequestRoutes } from "./access-requests.js";
 import { storeRoutes } from "./store.js";
 import { teamRoutes } from "./teams.js";
 import { telemetryRoutes } from "./telemetry.js";
@@ -41,7 +42,7 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/announcements", "/account", "/desktop", "/installed"];
+export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/admin/access-requests", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/announcements", "/account", "/desktop", "/installed"];
 
 export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; s3Fetch?: Fetch; storage?: import("./storage.js").Storage; mailTransport?: import("./mail.js").TransportFactory }): KofraApi {
   const { db, config } = opts;
@@ -81,6 +82,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   passwordRoutes(app, ctx);
   oidcRoutes(app, ctx);
   teamRoutes(app, ctx);
+  accessRequestRoutes(app, ctx);
   catalogueRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);

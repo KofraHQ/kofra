@@ -1,4 +1,4 @@
-import { ApiError, OS, api, appTile, bytes, date, esc, icon, platformLabel, toast, upload } from "/assets/ui.js";
+import { ApiError, OS, api, appTile, bytes, date, esc, icon, platformLabel, timeAgo, toast, upload } from "/assets/ui.js";
 
 /* Mirrors the server's file-name rules so publishers see the platform before uploading. */
 function guessOs(n) {
@@ -97,12 +97,18 @@ export async function render(view, ctx, [slug]) {
       <section class="card panel" id="access-panel">
         <div class="panel-head"><h2>Who can see it</h2><p>Limit this app to some teams, such as a hardware group. Everyone else won't see it in the store or be able to download it.</p></div>
         <form id="access-form" novalidate>
-          <label class="switch-row"><input type="radio" name="vis" value="everyone" ${app.visibility === "teams" ? "" : "checked"}><span><b>Everyone who can sign in</b></span></label>
-          <label class="switch-row"><input type="radio" name="vis" value="teams" ${app.visibility === "teams" ? "checked" : ""}><span><b>Only chosen teams</b><span class="help">You and the admins can always see it.</span></span></label>
-          <div id="team-picks" class="team-picks" ${app.visibility === "teams" ? "" : "hidden"}></div>
+          <label class="switch-row"><input type="radio" name="vis" value="everyone" ${app.visibility === "teams" || app.visibility === "request" ? "" : "checked"}><span><b>Everyone who can sign in</b></span></label>
+          <label class="switch-row"><input type="radio" name="vis" value="teams" ${app.visibility === "teams" ? "checked" : ""}><span><b>Only chosen teams</b><span class="help">Hidden from everyone else. You and the admins can always see it.</span></span></label>
+          <label class="switch-row"><input type="radio" name="vis" value="request" ${app.visibility === "request" ? "checked" : ""}><span><b>Listed, but people ask to use it</b><span class="help">Everyone sees its name and summary. Files stay locked until you or an admin approve a request. Chosen teams below get in without asking.</span></span></label>
+          <div id="team-picks" class="team-picks" ${app.visibility === "everyone" ? "hidden" : ""}></div>
           <div id="access-msg" role="alert"></div>
           <div class="form-actions"><button class="btn btn-secondary" type="submit">Save</button></div>
         </form>
+      </section>
+
+      <section class="card panel" id="requests-panel" hidden>
+        <div class="panel-head"><h2>Access requests</h2><p>People who asked to use this app, and anyone you've let in one by one.</p></div>
+        <div id="requests"></div>
       </section>
 
       <section class="card panel">
@@ -232,7 +238,34 @@ export async function render(view, ctx, [slug]) {
     picks.innerHTML = teams.length
       ? teams.map((t) => `<label class="switch-row"><input type="checkbox" value="${esc(t.id)}" ${chosen.has(t.id) ? "checked" : ""}><span>${esc(t.name)} <span class="text-muted">${t.members} ${t.members === 1 ? "person" : "people"}</span></span></label>`).join("")
       : `<p class="help">${ctx.user.role === "admin" ? `No teams yet. <a href="/admin/teams" data-link>Create one</a> first.` : "You aren't in any team yet. Ask an admin to add you to one."}</p>`;
-    $("access-form").addEventListener("change", (e) => { if (e.target.name === "vis") picks.hidden = e.target.value !== "teams"; });
+    const reqPanel = $("requests-panel"), reqBox = $("requests");
+    async function showRequests() {
+      const mode = $("access-form").elements.vis.value;
+      reqPanel.hidden = mode !== "request";
+      if (reqPanel.hidden) return;
+      try {
+        const [{ items: asks }, { items: people }] = await Promise.all([api(`/api/v1/access-requests?app=${slug}`), api(`/api/v1/apps/${slug}/access`)]);
+        const waiting = asks.filter((r) => r.status === "pending");
+        reqBox.innerHTML = `${waiting.length ? waiting.map((r) => `<div class="switch-row"><span><b>${esc(r.user.name || r.user.email)}</b> <span class="text-muted">${esc(r.user.email)} · ${esc(timeAgo(r.createdAt))}</span>${r.note ? `<span class="help">${esc(r.note)}</span>` : ""}</span>
+            <span class="row-actions"><button class="btn btn-secondary btn-sm" type="button" data-send-back="${r.id}">Send back</button><button class="btn btn-primary btn-sm" type="button" data-ok="${r.id}">Approve</button></span></div>`).join("") : `<p class="help">No requests waiting.</p>`}
+          ${people.length ? `<h3>Let in one by one</h3>${people.map((p) => `<div class="switch-row"><span>${esc(p.name || p.email)} <span class="text-muted">${esc(p.email)}</span></span><button class="btn btn-ghost btn-sm" type="button" data-revoke="${p.id}">Remove</button></div>`).join("")}` : ""}`;
+      } catch (err) { reqBox.innerHTML = `<p class="help">${esc(err.message ?? "Couldn't load requests")}</p>`; }
+    }
+    reqBox.addEventListener("click", async (e) => {
+      const ok = e.target.closest("[data-ok]")?.dataset.ok, back = e.target.closest("[data-send-back]")?.dataset.sendBack, rev = e.target.closest("[data-revoke]")?.dataset.revoke;
+      try {
+        if (ok) { await api(`/api/v1/access-requests/${ok}/approve`, { method: "POST", body: {} }); toast("Approved"); }
+        else if (back) {
+          const note = prompt("Why is this being sent back? They will see your reason.");
+          if (!note?.trim()) return;
+          await api(`/api/v1/access-requests/${back}/reject`, { method: "POST", body: { note: note.trim() } }); toast("Sent back");
+        } else if (rev) { await api(`/api/v1/apps/${slug}/access/${rev}`, { method: "DELETE" }); toast("Removed"); }
+        else return;
+        showRequests();
+      } catch (err) { toast(err.message, "error"); }
+    });
+    showRequests();
+    $("access-form").addEventListener("change", (e) => { if (e.target.name === "vis") picks.hidden = e.target.value === "everyone"; });
     $("access-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const vis = $("access-form").elements.vis.value;
@@ -240,7 +273,8 @@ export async function render(view, ctx, [slug]) {
       try {
         await api(`/api/v1/apps/${slug}`, { method: "PATCH", body: { visibility: vis, teamIds } });
         msg.innerHTML = "";
-        toast(vis === "teams" ? "Now limited to the chosen teams" : "Now visible to everyone");
+        toast(vis === "teams" ? "Now limited to the chosen teams" : vis === "request" ? "People can now ask to use it" : "Now visible to everyone");
+        showRequests();
       } catch (err) {
         msg.innerHTML = `<p class="check-line bad">${icon("triangle-alert")}<span></span></p>`;
         msg.querySelector("span").textContent = `${err.message ?? "Couldn't save"} ${err.detailText ?? ""}`.trim();

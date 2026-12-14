@@ -179,6 +179,7 @@ export function sidebarHTML({ storeName, logo = null, path = "/", user, counts =
     ? `<nav class="nav-group nav" aria-label="Publishing"><div class="nav-title">Publishing</div>
         ${link("/my-apps", "My apps", "package")}
         ${link("/publish", "Publish an app", "upload")}
+        ${role === "admin" ? "" : link("/admin/access-requests", "Access requests", "lock", counts.access)}
       </nav>` : "";
   const developer = role === "member"
     ? `<nav class="nav-group nav" aria-label="Publishing"><div class="nav-title">Publishing</div>
@@ -189,6 +190,7 @@ export function sidebarHTML({ storeName, logo = null, path = "/", user, counts =
         ${link("/admin", "Overview", "chart-column")}
         ${link("/admin/review", "Review queue", "clipboard-check", counts.review)}
         ${link("/admin/developers", "Developer requests", "user-check", counts.developers)}
+        ${link("/admin/access-requests", "Access requests", "lock", counts.access)}
         ${link("/admin/teams", "Teams", "layers")}
         ${link("/admin/users", "People", "users")}
         ${link("/admin/announcements", "Announcements", "bell")}
@@ -252,6 +254,7 @@ export function getButton(a, cls = "btn-secondary btn-sm") {
   if (a.match) {
     return `<a class="btn ${cls}" href="${esc(a.match.url)}" download data-download title="${esc(a.match.fileName)}">${icon("download")}<span>Get</span></a>`;
   }
+  if (a.locked) return `<a class="btn ${cls}" href="/apps/${esc(a.slug)}" data-link title="Ask for access">${icon("lock")}<span>Request access</span></a>`;
   return `<a class="btn ${cls}" href="/apps/${esc(a.slug)}" data-link title="No build for this device">View</a>`;
 }
 

@@ -7,6 +7,7 @@ export async function render(view, ctx, [slug]) {
   const app = await api(`/api/v1/apps/${slug}`);
   ctx.setTitle(app.name);
   ctx.setCrumbs([["Discover", "/"], [app.name]]);
+  if (app.locked) return renderLocked(view, app, ctx);
   const t = typeOf(app.type);
   const latest = app.latest;
   const otherFiles = (latest?.files ?? []).filter((f) => f.id !== app.match?.id);
@@ -269,4 +270,39 @@ async function renderReviews(host, app, ctx) {
     Object.assign(app, { rating: fresh.rating });
     renderReviews(host, app, ctx);
   };
+}
+
+
+/* An app that is listed but needs the owner's or an admin's approval before anyone can use it. */
+function renderLocked(view, app, ctx) {
+  const draw = () => {
+    const r = app.accessRequest;
+    let action;
+    if (!app.canRequest) action = `<p class="text-muted">Sign in to ask for access.</p>`;
+    else if (r?.status === "pending") action = `<p class="check-line">${icon("clock")}<span>You asked ${esc(timeAgo(r.createdAt))}. It's waiting for a decision.</span></p>
+      <button class="btn btn-secondary" type="button" data-withdraw>Withdraw request</button>`;
+    else action = `${r?.status === "rejected" ? `<p class="check-line bad">${icon("triangle-alert")}<span>Your last request was sent back: ${esc(r.decisionNote ?? "no reason given")}</span></p>` : ""}
+      <form id="ask" novalidate><div class="field"><label class="label" for="why">Why do you need it? <span class="text-muted">Optional</span></label>
+        <textarea class="input textarea" id="why" rows="3" maxlength="1000" placeholder="So the approver knows who you are and what it's for"></textarea></div>
+        <div class="form-actions"><button class="btn btn-primary btn-lg" type="submit">${icon("lock")}<span>Request access</span></button></div></form>`;
+    view.innerHTML = `<article class="detail"><header class="detail-head">${appTile(app, "xl")}
+        <div class="detail-title"><h1>${esc(app.name)}</h1>
+          <p class="detail-publisher">${esc(app.publisher ?? "")}</p>
+          <p class="private-note">${icon("lock", "icon-sm")}<span>Needs approval from its owner or an admin</span></p>
+          <p class="detail-summary">${esc(app.summary)}</p></div></header>
+      <section class="detail-section"><h2>About</h2><div class="prose">${paragraphs(app.description || app.summary)}</div></section>
+      <section class="card panel" id="ask-box"><div class="panel-head"><h2>Get access</h2><p>Downloads, versions and reviews unlock once your request is approved. You'll get an email if the store has email set up.</p></div>${action}</section></article>`;
+    view.querySelector("[data-withdraw]")?.addEventListener("click", async () => {
+      try { await api(`/api/v1/apps/${app.slug}/access-requests/mine`, { method: "DELETE" }); app.accessRequest = null; toast("Request withdrawn"); draw(); } catch (err) { toast(err.message, "error"); }
+    });
+    view.querySelector("#ask")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api(`/api/v1/apps/${app.slug}/access-requests`, { method: "POST", body: { note: view.querySelector("#why").value.trim() } });
+        app.accessRequest = { status: "pending", createdAt: new Date().toISOString() };
+        toast("Request sent"); draw();
+      } catch (err) { toast(err.message, "error"); }
+    });
+  };
+  draw();
 }

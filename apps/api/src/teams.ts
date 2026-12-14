@@ -9,22 +9,48 @@ import { type Ctx, type CurrentUser, HttpError, requireUser } from "./http.js";
  * "not found".
  */
 
-/** SQL that keeps an app list to what this person may see. Adds its own parameters. */
-export function visibleSql(user: CurrentUser | undefined, params: unknown[], alias = "a"): string {
-  if (!user) return ` AND ${alias}.visibility <> 'teams'`;
-  if (user.role === "admin") return "";
+/*
+ * Three levels of access to an app:
+ *   everyone  - anyone who can sign in
+ *   request   - listed for everyone, but only usable by the owner, admins, chosen teams and people who were approved
+ *   teams     - hidden from everyone but the owner, admins and chosen teams (and anyone let in one by one)
+ */
+const IN_TEAM = (a: string, n: string) => `EXISTS (SELECT 1 FROM app_teams t JOIN team_members m ON m.team_id = t.team_id WHERE t.app_id = ${a}.id AND m.user_id = ${n})`;
+const LET_IN = (a: string, n: string) => `EXISTS (SELECT 1 FROM app_access x WHERE x.app_id = ${a}.id AND x.user_id = ${n})`;
+
+/** SQL that is true when this person may use the app (download it, read reviews, see screenshots). Adds its own parameters. */
+export function accessSql(user: CurrentUser | undefined, params: unknown[], alias = "a"): string {
+  const open = `${alias}.visibility NOT IN ('teams', 'request')`;
+  if (!user) return open;
+  if (user.role === "admin") return "true";
   params.push(user.id);
   const n = `$${params.length}`;
-  return ` AND (${alias}.visibility <> 'teams' OR ${alias}.owner_id = ${n}
-             OR EXISTS (SELECT 1 FROM app_teams t JOIN team_members m ON m.team_id = t.team_id WHERE t.app_id = ${alias}.id AND m.user_id = ${n}))`;
+  return `(${open} OR ${alias}.owner_id = ${n} OR ${IN_TEAM(alias, n)} OR ${LET_IN(alias, n)})`;
 }
 
-/** Whether this person may see one app. */
-export async function canSeeApp(ctx: Ctx, user: CurrentUser | undefined, app: { id: string; visibility: string; owner_id: string | null }): Promise<boolean> {
-  if (app.visibility !== "teams") return true;
+/** SQL that keeps an app list to what this person may see: hidden apps drop out, requestable ones stay (locked). */
+export function visibleSql(user: CurrentUser | undefined, params: unknown[], alias = "a"): string {
+  if (user?.role === "admin") return "";
+  return ` AND (${alias}.visibility <> 'teams' OR ${accessSql(user, params, alias)})`;
+}
+
+type AppAccess = { id: string; visibility: string; owner_id: string | null };
+
+/** Whether this person may use the app. */
+export async function hasAccess(ctx: Ctx, user: CurrentUser | undefined, app: AppAccess): Promise<boolean> {
+  if (!["teams", "request"].includes(app.visibility)) return true;
   if (!user) return false;
   if (user.role === "admin" || user.id === app.owner_id) return true;
-  return !!(await ctx.db.one("SELECT 1 FROM app_teams t JOIN team_members m ON m.team_id = t.team_id WHERE t.app_id = $1 AND m.user_id = $2", [app.id, user.id]));
+  return !!(await ctx.db.one(
+    `SELECT 1 WHERE EXISTS (SELECT 1 FROM app_teams t JOIN team_members m ON m.team_id = t.team_id WHERE t.app_id = $1 AND m.user_id = $2)
+                 OR EXISTS (SELECT 1 FROM app_access WHERE app_id = $1 AND user_id = $2)`,
+    [app.id, user.id],
+  ));
+}
+
+/** Whether this person may know the app exists (its name, summary and icon). Hidden apps are not shown. */
+export async function canSeeApp(ctx: Ctx, user: CurrentUser | undefined, app: AppAccess): Promise<boolean> {
+  return app.visibility !== "teams" || (await hasAccess(ctx, user, app));
 }
 
 const TeamBody = z.object({ name: z.string().trim().min(1, "Give the team a name").max(60) });

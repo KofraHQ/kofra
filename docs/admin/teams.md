@@ -17,6 +17,19 @@ On the app's **Manage** page, under **Who can see it**, choose **Only chosen tea
 
 The Manage page and the app's own page show a lock note listing the teams, to its owner and admins only.
 
+## Let people ask for access
+
+Choose **Listed, but people ask to use it** instead. Everyone who can sign in sees the app's name, summary, icon and publisher, but nothing else: no files, versions, screenshots, reviews or numbers. They get a **Request access** button and can add a note about why.
+
+- The owner and admins see the request under **Access requests** in the sidebar (with a count), and on the app's Manage page. **Approve** lets that person see, download and install the app. **Send back** needs a reason, which the person sees.
+- Chosen teams, if you tick any, get in without asking.
+- With email set up, the owner and admins are emailed when someone asks, and the person is emailed the decision.
+- A person can withdraw a waiting request, and ask again after one is sent back.
+- On the Manage page, the owner or an admin can remove anyone who was let in. They are locked out again straight away.
+- Publishers decide on their own apps only. Admins decide on any.
+
+An app set to **Only chosen teams** stays fully hidden and takes no requests.
+
 ## What stays the same
 
 - Anyone who can see an app can download it, and the download is counted per person as usual.

@@ -22,6 +22,7 @@
 - [x] A connected directory leads the sign-in page and requires sign-in, so every download is tied to a person
 - [x] Password reset by email and changing your own password
 - [x] Teams, and apps limited to chosen teams (hidden from everyone else)
+- [x] Request access to a private app, approved by its owner or an admin
 - [x] Single sign-on with OpenID Connect (Entra ID, Google, Okta, Keycloak), with group → role mapping
 - [x] Session cookies with cross-site protection, sign-in throttling, password reset from the command line
 

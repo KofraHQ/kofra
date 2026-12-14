@@ -5,7 +5,7 @@ import { type Arch, type Os, detectArch, detectClient, detectOs, pickArtifact } 
 import { type Ctx, type CurrentUser, HttpError, requireScope, requireUser } from "./http.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
 import { mustSignIn, policyOf, publicStore } from "./store.js";
-import { canSeeApp, visibleSql } from "./teams.js";
+import { accessSql, canSeeApp, hasAccess, visibleSql } from "./teams.js";
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/;
@@ -24,7 +24,7 @@ const NewApp = z.object({
   category: z.string().trim().max(40).optional(),
   homepage: z.url().max(300).optional().or(z.literal("").transform(() => undefined)),
 });
-const AppPatch = NewApp.omit({ slug: true, type: true }).partial().extend({ visibility: z.enum(["everyone", "teams"]).optional(), teamIds: z.array(z.uuid()).max(50).optional() });
+const AppPatch = NewApp.omit({ slug: true, type: true }).partial().extend({ visibility: z.enum(["everyone", "teams", "request"]).optional(), teamIds: z.array(z.uuid()).max(50).optional() });
 const ReviewBody = z.object({ rating: z.number().int().min(1).max(5), body: z.string().trim().max(4000).default("") });
 const RejectBody = z.object({ note: z.string().trim().min(1).max(1000) });
 
@@ -50,13 +50,15 @@ async function viewer(ctx: Ctx, req: FastifyRequest): Promise<CurrentUser | unde
 }
 
 /** Loads an app. Pass the request when the caller is browsing: apps limited to teams then look like they don't exist to everyone else. */
-async function loadApp(ctx: Ctx, slug: string, req?: FastifyRequest): Promise<AppRow> {
+async function loadApp(ctx: Ctx, slug: string, req?: FastifyRequest, opts: { listingOnly?: boolean } = {}): Promise<AppRow> {
   const store = await ctx.store();
   const app = await ctx.db.one<AppRow>(
     "SELECT id, store_id, slug, type, owner_id, icon_key, category, homepage, visibility FROM apps WHERE store_id = $1 AND slug = $2 AND archived_at IS NULL",
     [store?.id, slug],
   );
-  if (!app || (req && !(await canSeeApp(ctx, req.user, app)))) throw new HttpError(404, "App not found");
+  if (!app) throw new HttpError(404, "App not found");
+  // Hidden apps look like they don't exist. Requestable apps can be looked at (name, summary, icon) but not used.
+  if (req && !(opts.listingOnly ? await canSeeApp(ctx, req.user, app) : await hasAccess(ctx, req.user, app))) throw new HttpError(404, "App not found");
   return app;
 }
 
@@ -107,7 +109,7 @@ const LIST_SQL = `
          (SELECT min(x.published_at) FROM releases x WHERE x.app_id = a.id AND x.state IN ('published', 'deprecated')) AS "firstPublishedAt",
          coalesce(d30.n, 0)::int AS "downloads30d",
          a.promoted_at AS "promotedAt", a.promo_headline AS "promoHeadline", a.promo_tone AS "promoTone",
-         l.description
+         l.description, a.visibility
     FROM apps a
     JOIN listings l ON l.app_id = a.id AND l.locale = 'en'
     LEFT JOIN users u ON u.id = a.owner_id
@@ -133,13 +135,17 @@ interface ListRow {
   summary: string;
   version: string | null;
   updatedAt: string | null;
+  locked?: boolean;
   files: Array<{ id: string; fileName: string; os: string; arch: string; size: number; sha256: string; signed: boolean }>;
   [k: string]: unknown;
 }
 
 function presentListRow(row: ListRow, client: { os: string; arch: string }) {
-  const { iconKey, files, description, ...rest } = row;
+  const { iconKey, files: allFiles, description, ...rest } = row;
   void description;
+  // Someone who hasn't been let in sees the listing only: no files, versions or numbers.
+  const files = row.locked ? [] : allFiles;
+  if (row.locked) Object.assign(rest, { version: null, updatedAt: null, downloads: 0, downloads30d: 0, rating: 0, ratingCount: 0, likes: 0, releaseId: null });
   const match = pickArtifact(files, client);
   const platforms = [...new Set(files.map((f) => f.os))];
   return {
@@ -161,7 +167,9 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     const store = (await ctx.store())!;
     const client = clientOf(req);
     const params: unknown[] = [store.id];
-    let sql = LIST_SQL + visibleSql(user, params);
+    // "locked" marks requestable apps this person can't use yet.
+    let sql = LIST_SQL.replace("l.description, a.visibility", `l.description, a.visibility, (NOT ${accessSql(user, params)}) AS locked`);
+    sql += visibleSql(user, params);
     if (req.query.mine === "1") {
       const u = requireUser(req, "publisher");
       params.push(u.id);
@@ -212,8 +220,19 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get<{ Params: { slug: string }; Querystring: { os?: string; arch?: string } }>("/api/v1/apps/:slug", async (req) => {
     const user = await viewer(ctx, req);
-    const a = await loadApp(ctx, req.params.slug, req);
+    const a = await loadApp(ctx, req.params.slug, req, { listingOnly: true });
     const manage = canManage(user, a);
+    if (!(await hasAccess(ctx, user, a))) {
+      // Requestable app and this person isn't in yet: the listing, and where their request stands.
+      const l = await ctx.db.one<{ title: string; short_description: string; description: string }>("SELECT title, short_description, description FROM listings WHERE app_id = $1 AND locale = 'en'", [a.id]);
+      const o = a.owner_id ? await ctx.db.one<{ name: string | null; email: string }>("SELECT name, email FROM users WHERE id = $1", [a.owner_id]) : undefined;
+      const mine = user ? await ctx.db.one("SELECT id, status, note, decision_note AS \"decisionNote\", created_at AS \"createdAt\", decided_at AS \"decidedAt\" FROM access_requests WHERE app_id = $1 AND user_id = $2 AND status <> 'withdrawn' ORDER BY created_at DESC LIMIT 1", [a.id, user.id]) : undefined;
+      return {
+        locked: true, slug: a.slug, type: a.type, category: a.category, name: l?.title, summary: l?.short_description, description: l?.description,
+        publisher: o ? o.name ?? o.email : null, iconUrl: a.icon_key ? `/media/icon/${a.slug}` : null, visibility: "request",
+        accessRequest: mine ?? null, canRequest: !!user, canManage: false, client: clientOf(req), match: null, latest: null, releases: [], screenshots: [],
+      };
+    }
     const teams = manage ? await ctx.db.query<{ id: string; name: string }>("SELECT t.id, t.name FROM app_teams x JOIN teams t ON t.id = x.team_id WHERE x.app_id = $1 ORDER BY lower(t.name)", [a.id]) : [];
     const listing = await ctx.db.one<{ title: string; short_description: string; description: string }>(
       "SELECT title, short_description, description FROM listings WHERE app_id = $1 AND locale = 'en'",
@@ -281,7 +300,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       downloads: { total: downloads?.total ?? 0, last30Days: downloads?.last30 ?? 0, daily },
       likes: { count: likes?.n ?? 0, likedByMe: likes?.mine ?? false },
       myReview: myReview ?? null,
-      visibility: a.visibility === "teams" ? "teams" : "everyone",
+      visibility: a.visibility === "teams" || a.visibility === "request" ? a.visibility : "everyone",
       teams,
       canManage: manage,
       isOwner: !!user && user.id === a.owner_id,
@@ -314,7 +333,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       if ("homepage" in raw) await db.query("UPDATE apps SET homepage = $2 WHERE id = $1", [a.id, body.homepage ?? null]);
       if (body.visibility) {
         const u = req.user!;
-        const ids = body.visibility === "teams" ? [...new Set(body.teamIds ?? [])] : [];
+        const ids = body.visibility === "everyone" ? [] : [...new Set(body.teamIds ?? [])];
         if (body.visibility === "teams" && !ids.length) throw new HttpError(422, "Choose at least one team", "Or make the app visible to everyone.");
         // Publishers can only share with teams they belong to; admins can use any.
         const ok = ids.length
@@ -323,7 +342,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
               [a.store_id, ids, u.id, u.role === "admin"])
           : [];
         if (ok.length !== ids.length) throw new HttpError(422, "You can only choose teams you belong to");
-        await db.query("UPDATE apps SET visibility = $2 WHERE id = $1", [a.id, body.visibility === "teams" ? "teams" : "org"]);
+        await db.query("UPDATE apps SET visibility = $2 WHERE id = $1", [a.id, body.visibility === "everyone" ? "org" : body.visibility]);
         await db.query("DELETE FROM app_teams WHERE app_id = $1", [a.id]);
         for (const id of ids) await db.query("INSERT INTO app_teams (app_id, team_id) VALUES ($1, $2)", [a.id, id]);
       }
@@ -397,13 +416,13 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!/^[0-9a-f-]{36}$/.test(req.params.id)) throw new HttpError(404, "Not found");
     const s = await ctx.db.one<{ storage_key: string; content_type: string; app_id: string; visibility: string; owner_id: string | null }>(
       "SELECT s.storage_key, s.content_type, a.id AS app_id, a.visibility, a.owner_id FROM screenshots s JOIN apps a ON a.id = s.app_id WHERE s.id = $1", [req.params.id]);
-    if (!s || !(await canSeeApp(ctx, req.user, { id: s.app_id, visibility: s.visibility, owner_id: s.owner_id }))) throw new HttpError(404, "Not found");
+    if (!s || !(await hasAccess(ctx, req.user, { id: s.app_id, visibility: s.visibility, owner_id: s.owner_id }))) throw new HttpError(404, "Not found");
     return sendStored(reply, s.storage_key, s.content_type);
   });
 
   app.get<{ Params: { slug: string } }>("/media/icon/:slug", async (req, reply) => {
     await viewer(ctx, req);
-    const a = await loadApp(ctx, req.params.slug, req);
+    const a = await loadApp(ctx, req.params.slug, req, { listingOnly: true });
     if (!a.icon_key) throw new HttpError(404, "Not found");
     const [key, type] = a.icon_key.split(":");
     return sendStored(reply, key!, type!);
@@ -523,7 +542,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
          FROM artifacts f JOIN releases r ON r.id = f.release_id JOIN apps a ON a.id = r.app_id WHERE f.id = $1`,
       [req.params.id],
     );
-    if (!f || !(await canSeeApp(ctx, user, { id: f.app_id, visibility: f.visibility, owner_id: f.owner_id }))) throw new HttpError(404, "File not found");
+    if (!f || !(await hasAccess(ctx, user, { id: f.app_id, visibility: f.visibility, owner_id: f.owner_id }))) throw new HttpError(404, "File not found");
     const privileged = user && (user.role === "admin" || user.id === f.owner_id);
     if (!["published", "deprecated"].includes(f.state) && !privileged) throw new HttpError(404, "File not found");
     if (["published", "deprecated"].includes(f.state)) {

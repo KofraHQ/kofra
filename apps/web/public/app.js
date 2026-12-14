@@ -24,6 +24,7 @@ const ROUTES = [
   [/^\/developer-access$/, "developer-access", "member"],
   [/^\/guides\/vscode$/, "guide-vscode", "member"],
   [/^\/admin\/teams$/, "admin-teams", "admin"],
+  [/^\/admin\/access-requests$/, "admin-access-requests", "publisher"],
   [/^\/admin\/settings$/, "admin-settings", "admin"],
   [/^\/admin\/announcements$/, "admin-announcements", "admin"],
   [/^\/account$/, "account", "member"],
@@ -62,8 +63,10 @@ const ctx = {
     $("topbar").innerHTML = topbarHTML(crumbs, { showPublish: user && user.role !== "member", ...opts });
   },
   async refreshCounts() {
-    if (user?.role !== "admin") return;
+    if (!user || user.role === "member") return;
     try {
+      counts.access = (await api("/api/v1/access-requests")).pending || null;
+      if (user.role !== "admin") { renderSidebar(); return; }
       counts.review = (await api("/api/v1/releases?state=in_review")).items.length || null;
       counts.developers = (await api("/api/v1/developer-requests")).pending || null;
     } catch { /* not critical */ }
