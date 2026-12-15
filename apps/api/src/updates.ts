@@ -122,6 +122,38 @@ export async function fetchLatest(repo: string, doFetch: Fetch = fetch): Promise
   return { version, url: r.html_url ?? `https://github.com/${repo}/releases/tag/v${version}`, notes: (r.body ?? "").slice(0, 4000), publishedAt: r.published_at ?? null };
 }
 
+/** The latest Kofra Desktop installers, one per kind, as direct download links. */
+export interface DesktopDownloads {
+  version: string;
+  files: Array<{ kind: "windows" | "windows-arm64" | "deb" | "appimage" | "mac"; name: string; url: string }>;
+}
+
+const DESKTOP_FILES: Array<[DesktopDownloads["files"][number]["kind"], RegExp]> = [
+  ["windows", /^kofra-desktop-.+-win(-x64)?\.exe$/],
+  ["windows-arm64", /^kofra-desktop-.+-win-arm64\.exe$/],
+  ["deb", /^kofra-desktop-.+-linux-amd64\.deb$/],
+  ["appimage", /^kofra-desktop-.+-linux-x86_64\.AppImage$/],
+  ["mac", /^kofra-desktop-.+-mac-.+\.dmg$/],
+];
+
+export async function fetchDesktopDownloads(repo: string, doFetch: Fetch = fetch): Promise<DesktopDownloads | null> {
+  const res = await doFetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+    headers: { accept: "application/vnd.github+json", "user-agent": `Kofra/${VERSION}`, "x-github-api-version": "2022-11-28" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  const r = (await res.json()) as { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: string; browser_download_url?: string }> };
+  const version = (r.tag_name ?? "").replace(/^v/, "");
+  if (r.draft || r.prerelease || !RELEASE_VERSION.test(version)) return null;
+  const files: DesktopDownloads["files"] = [];
+  for (const [kind, re] of DESKTOP_FILES) {
+    const a = (r.assets ?? []).find((x) => x.name && x.browser_download_url?.startsWith("https://") && re.test(x.name));
+    if (a) files.push({ kind, name: a.name!, url: a.browser_download_url! });
+  }
+  return { version, files };
+}
+
 /* ---------- routes ---------- */
 
 const CHECK_TTL = 60 * 60_000;
@@ -144,6 +176,21 @@ export function updateRoutes(app: FastifyInstance, ctx: Ctx, opts: { fetch?: Fet
     }
     return cache;
   }
+
+  let desktop: { at: number; value: DesktopDownloads | null } | undefined;
+
+  /** What the store's Kofra Desktop page offers: direct downloads of the latest release, or nothing when they can't be found. */
+  app.get("/api/v1/store/desktop", async () => {
+    if (config.desktopUrl) return { url: config.desktopUrl, downloads: null }; // the admin's own mirror
+    if (!desktop || Date.now() - desktop.at > (desktop.value ? CHECK_TTL : 5 * 60_000)) {
+      let value: DesktopDownloads | null = null;
+      try { if (config.updateCheck) value = await fetchDesktopDownloads(config.updateRepo, opts.fetch); } catch (err) {
+        app.log.warn({ err: (err as Error).message }, "desktop download lookup failed");
+      }
+      desktop = { at: Date.now(), value };
+    }
+    return { url: undefined, downloads: desktop.value };
+  });
 
   /** Why this install can't update itself, or undefined when it can. */
   function blocker(): string | undefined {

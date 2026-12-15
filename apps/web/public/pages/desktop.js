@@ -1,10 +1,19 @@
-import { crateMark, desktop, esc, icon, storeOrigin, toast } from "/assets/ui.js";
+import { api, crateMark, desktop, esc, icon, storeOrigin, toast } from "/assets/ui.js";
 
 export async function render(view, ctx) {
   ctx.setTitle("Kofra Desktop");
   ctx.setCrumbs([["Kofra Desktop"]]);
-  const url = ctx.store.desktopUrl;
+  const DOCS = "https://vineetjk.github.io/kofra/download";
   const info = desktop ? await desktop.info() : null;
+  let offer = { url: undefined, downloads: null };
+  if (!desktop) { try { offer = await api("/api/v1/store/desktop"); } catch { /* the buttons fall back to the docs */ } }
+  const file = (kind) => offer.downloads?.files.find((f) => f.kind === kind)?.url;
+  const mirror = offer.url;
+  const btn = (kind, cls, ic, label) => {
+    const href = mirror ?? file(kind) ?? DOCS;
+    const direct = !mirror && file(kind);
+    return `<a class="btn ${cls} btn-lg" href="${esc(href)}" ${direct ? "download" : 'target="_blank" rel="noopener"'}>${icon(ic)}<span>${label}</span></a>`;
+  };
   view.innerHTML = `
     <div class="desktop-hero">
       <div class="desktop-hero-mark">${crateMark}</div>
@@ -13,10 +22,12 @@ export async function render(view, ctx) {
         <p>The ${esc(ctx.store.name)} store as an app on your computer. Install apps in one click, keep them up to date, and see what's installed — without hunting for the right file.</p>
         ${desktop ? `<p class="alert alert-success" style="display:inline-flex">${icon("circle-check")}<span>You're using Kofra Desktop ${esc(info?.version ?? "")}.</span></p>` : `
         <div class="desktop-downloads">
-          <a class="btn btn-primary btn-lg" href="${esc(url)}" target="_blank" rel="noopener">${icon("monitor")}<span>Windows</span></a>
-          <a class="btn btn-secondary btn-lg" href="${esc(url)}" target="_blank" rel="noopener">${icon("terminal")}<span>Linux (.deb, AppImage)</span></a>
-          <a class="btn btn-secondary btn-lg" href="${esc(url)}" target="_blank" rel="noopener">${icon("laptop")}<span>macOS</span></a>
-        </div>`}
+          ${btn("windows", "btn-primary", "monitor", "Windows")}
+          ${btn("deb", "btn-secondary", "terminal", "Ubuntu / Debian (.deb)")}
+          ${btn("appimage", "btn-secondary", "terminal", "Linux (AppImage)")}
+          ${btn("mac", "btn-secondary", "laptop", "macOS")}
+        </div>
+        <p class="help">${offer.downloads ? `Version ${esc(offer.downloads.version)}. ` : ""}Need Windows on ARM, or an older version? See the <a class="text-link" href="${DOCS}" target="_blank" rel="noopener">download page</a>.</p>`}
       </div>
     </div>
     <div class="feature-grid">

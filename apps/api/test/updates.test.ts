@@ -36,6 +36,24 @@ describe("versions", () => {
   });
 });
 
+describe("desktop downloads", () => {
+  const D = "https://github.com/x/releases/download/v0.2.0/";
+  const assets = Object.fromEntries(["kofra-desktop-0.2.0-win-x64.exe", "kofra-desktop-0.2.0-win-arm64.exe", "kofra-desktop-0.2.0-linux-amd64.deb", "kofra-desktop-0.2.0-linux-x86_64.AppImage", "kofra-desktop-0.2.0-mac-universal.dmg", "kofra-0.2.0-x64.msi"].map((n) => [n, D + n]));
+  it("links the latest installers directly", async () => {
+    const { app } = await freshApp({}, { fetch: github(release("v0.2.0", assets)) });
+    const res = (await app.inject({ method: "GET", url: "/api/v1/store/desktop" })).json();
+    expect(res.downloads.version).toBe("0.2.0");
+    expect(res.downloads.files.map((f: { kind: string }) => f.kind)).toEqual(["windows", "windows-arm64", "deb", "appimage", "mac"]);
+    expect(res.downloads.files[0].url).toBe(D + "kofra-desktop-0.2.0-win-x64.exe");
+  });
+  it("uses the admin's mirror, and offers nothing when GitHub is unreachable", async () => {
+    const mirror = await freshApp({ desktopUrl: "https://mirror.example.com/kofra" }, { fetch: github(release("v0.2.0", assets)) });
+    expect((await mirror.app.inject({ method: "GET", url: "/api/v1/store/desktop" })).json()).toMatchObject({ url: "https://mirror.example.com/kofra", downloads: null });
+    const off = await freshApp({}, { fetch: (async () => { throw new Error("offline"); }) as typeof fetch });
+    expect((await off.app.inject({ method: "GET", url: "/api/v1/store/desktop" })).json().downloads).toBeNull();
+  });
+});
+
 describe("update strip API", () => {
   it("tells only admins about a newer release and what to do about it", async () => {
     const hits: string[] = [];

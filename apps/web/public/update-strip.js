@@ -83,7 +83,7 @@ export async function mountUpdateStrip(host) {
   await refresh();
 }
 
-const link = (info) => `<a class="btn btn-sm btn-ghost" href="${esc(info.latest.url)}" target="_blank" rel="noopener noreferrer">What's new${icon("external-link")}</a>`;
+const link = (info) => `<a class="btn btn-sm btn-ghost" href="https://vineetjk.github.io/kofra/download" target="_blank" rel="noopener noreferrer">What's new${icon("external-link")}</a>`;
 
 function working(text, progress, version) {
   const pct = typeof progress === "number" ? Math.round(progress * 100) : null;

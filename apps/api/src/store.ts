@@ -147,7 +147,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
   app.get("/api/v1/store", async () => {
     const store = await ctx.store();
     if (!store) throw new HttpError(503, "Store is not set up yet");
-    return { ...publicStore(store), requireSignIn: mustSignIn(ctx, store), desktopUrl: ctx.config.desktopUrl };
+    return { ...publicStore(store), requireSignIn: mustSignIn(ctx, store) };
   });
 
   app.get("/api/v1/store/settings", async (req) => {
