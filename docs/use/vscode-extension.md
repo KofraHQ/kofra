@@ -16,12 +16,28 @@ extension can update it from the store like any other.
 ## Connect to your store
 
 1. Open the **Kofra** icon in the activity bar and choose **Connect to a store**.
-2. Enter the store's address, for example `https://apps.example.com`.
-3. If the store asks people to sign in, paste a **read-only API token**. Make one in the store under
-   **Account → API tokens** (members get read-only tokens automatically). Leave it empty if the store is open.
+2. Enter the store's address, for example `https://apps.example.com` (or `https://example.com/store` if the store
+   is served under a path). The extension reads the store's name and which sign-in methods it offers.
+3. Pick how to sign in, the same way you sign in on the website:
+   - **Username and password**: the store's own accounts, and LDAP / Active Directory when the store uses it.
+   - **In your browser**: for single sign-on (or any other method). The store opens at `/connect` with a short code,
+     already copied to your clipboard. Sign in there if you haven't, check the code matches what VS Code shows, and choose
+     **Approve**. VS Code finishes on its own a few seconds later.
+   - **Continue without signing in**, if the store is open to everyone.
+   - **Use an API token instead**, if you'd rather paste one.
 
-The token is kept in VS Code's secret storage, not in your settings file. The extension checks the address and token
-before saving them, and says in plain words if something is wrong.
+Nobody has to create or paste a token. When you sign in, the store makes a **read-only** API token for you,
+named "VS Code on <your computer>". The extension keeps it in VS Code's secret storage and never saves your
+password. The token can list and download what you can see, nothing more. It lasts 180 days, and when it
+expires the view asks you to sign in again. You can see it, and revoke it, in the store under
+**Account → API tokens**. **Sign out** in the view deletes it as well.
+
+The top of the view shows the store's logo and name and who is signed in.
+
+::: warning Only approve codes you started
+The approval page asks you to compare the code with the one VS Code shows. Never approve a code that someone sent you:
+approving gives *their* copy of VS Code read access to the store as you.
+:::
 
 ## Install and update
 

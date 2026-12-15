@@ -80,8 +80,8 @@ test("search text goes to the store", async () => {
 
 test("problems are explained in plain words", async () => {
   const ask = (fetchImpl) => listExtensions({ server: "https://s.example.com", vscodeVersion: "1.90.0", fetchImpl });
-  await assert.rejects(ask(reply(401, {})), /read-only API token/);
-  await assert.rejects(ask(reply(403, {})), /new read-only token/);
+  await assert.rejects(ask(reply(401, {})), /sign in/);
+  await assert.rejects(ask(reply(403, {})), /refused your sign-in/);
   await assert.rejects(ask(reply(404, {})), /doesn't look like a Kofra store/);
   await assert.rejects(ask(reply(200, { hello: "world" })), /didn't answer like a Kofra store/);
   await assert.rejects(ask(async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }); }), /Couldn't reach .*ENOTFOUND/);

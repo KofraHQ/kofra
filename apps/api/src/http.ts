@@ -16,6 +16,8 @@ export interface CurrentUser {
   via: "session" | "token";
   sessionId?: string;
   scopes?: string[];
+  /** The API token the request was made with, when via is "token". */
+  tokenId?: string;
 }
 
 export interface StoreRow {

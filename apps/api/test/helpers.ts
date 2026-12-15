@@ -12,7 +12,7 @@ export const ORIGIN = "http://localhost:80";
 const MIGRATIONS = fileURLToPath(new URL("../../../db/migrations/", import.meta.url));
 
 let shared: Db | undefined;
-const TABLES = "publisher_requests, announcement_reads, announcements, telemetry_events, issues, downloads, likes, reviews, screenshots, sessions, api_tokens, audit_events, check_results, trusted_publishers, artifacts, releases, listings, apps, memberships, organizations, identities, passkeys, users, stores";
+const TABLES = "device_codes, publisher_requests, announcement_reads, announcements, telemetry_events, issues, downloads, likes, reviews, screenshots, sessions, api_tokens, audit_events, check_results, trusted_publishers, artifacts, releases, listings, apps, memberships, organizations, identities, passkeys, users, stores";
 
 /** One embedded database per test file, wiped between tests. */
 export async function freshApp(overrides: Partial<Config> = {}, extra: { fetch?: typeof fetch; s3Fetch?: typeof fetch; mailTransport?: import("../src/mail.js").TransportFactory; settingsEnv?: NodeJS.ProcessEnv; settingsProbes?: import("../src/server-settings.js").Probes; restart?: () => void } = {}) {

@@ -54,8 +54,8 @@ class StoreError extends Error {
 }
 
 function explain(status, server) {
-  if (status === 401) return "The store wants you to sign in. Add a read-only API token (Account → API tokens in the store).";
-  if (status === 403) return "The store refused this token. Make a new read-only token.";
+  if (status === 401) return "The store wants you to sign in, or your sign-in has expired. Sign in again.";
+  if (status === 403) return "The store refused your sign-in. Sign in again.";
   if (status === 404) return `${server} doesn't look like a Kofra store (no extension gallery found there).`;
   if (status === 503) return "The store isn't set up yet.";
   return `The store answered with an error (${status}).`;

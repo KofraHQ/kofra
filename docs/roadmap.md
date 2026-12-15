@@ -63,6 +63,7 @@
 - [x] Release workflow building `.deb` (x64, ARM64), `.msi`, Kofra Desktop and the image on every version tag
 - [x] Release pipeline signs and notarises Kofra Desktop when certificates are added as secrets (none are configured yet), and can sign `SHA256SUMS` with GPG
 - [x] Serve the store under a path (`/store`) as well as on a subdomain, with a setting for it in the settings console
+- [x] Sign in from the VS Code extension with your store account (password, LDAP) or in the browser (single sign-on), with no API token to copy
 
 ## Next
 

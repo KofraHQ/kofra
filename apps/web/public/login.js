@@ -6,7 +6,7 @@ if (status.setupRequired) location.replace(url("/setup"));
 
 const next = (() => {
   const n = new URLSearchParams(location.search).get("next") ?? "/";
-  return n.startsWith("/") && !n.startsWith("//") ? n : "/";
+  return n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/";
 })();
 
 if ((await api("/api/v1/auth/session")).user) location.replace(url(next));

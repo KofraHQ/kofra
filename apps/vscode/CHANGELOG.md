@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Sign in with your store account (username and password, LDAP / Active Directory) or in the browser (single sign-on) instead of pasting an API token. The store's name, logo and your name show at the top of the view.
+- **Sign out** deletes the extension's token on the store.
+- Works with stores served under a path, such as `https://example.com/store`.
+- When a sign-in expires, the view says so and offers **Sign in**.
+
 ## 0.1.0
 
 - First release.

@@ -60,8 +60,13 @@
         "category": "Kofra"
       },
       {
+        "command": "kofra.signIn",
+        "title": "Sign in…",
+        "category": "Kofra"
+      },
+      {
         "command": "kofra.disconnect",
-        "title": "Disconnect from the store",
+        "title": "Sign out and disconnect",
         "category": "Kofra"
       },
       {
@@ -134,9 +139,14 @@
           "group": "9_connection@1"
         },
         {
-          "command": "kofra.disconnect",
+          "command": "kofra.signIn",
           "when": "view == kofra.extensions && kofra.connected",
           "group": "9_connection@2"
+        },
+        {
+          "command": "kofra.disconnect",
+          "when": "view == kofra.extensions && kofra.connected",
+          "group": "9_connection@3"
         }
       ],
       "commandPalette": [
@@ -152,7 +162,7 @@
         "kofra.serverUrl": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Address of your Kofra store, for example `https://apps.example.com`. Use **Kofra: Connect to a store** to set this and the token together.",
+          "markdownDescription": "Address of your Kofra store, for example `https://apps.example.com` or `https://example.com/store`. Use **Kofra: Connect to a store…** to set it and sign in.",
           "scope": "application"
         },
         "kofra.checkForUpdatesEveryHours": {

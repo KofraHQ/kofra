@@ -9,6 +9,11 @@ Run Kofra behind your usual reverse proxy for HTTPS, then:
 Kofra checks that changes made with a browser session come from its own address, which is why
 the forwarded host and `KOFRA_PUBLIC_URL` matter.
 
+Kofra believes the forwarded headers only from proxies it trusts: by default ones on the same machine or a
+private network (`KOFRA_TRUST_PROXY=loopback,linklocal,uniquelocal`). If your proxy reaches Kofra from a
+public address, set `KOFRA_TRUST_PROXY` to that address (or `all` if Kofra can only be reached through it).
+Otherwise anyone could claim any address and get around the sign-in limits.
+
 ## nginx
 
 ```nginx

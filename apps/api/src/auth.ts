@@ -25,7 +25,7 @@ export async function createSession(ctx: Ctx, reply: FastifyReply, req: FastifyR
   reply.setCookie(SESSION_COOKIE, token, { path: ctx.config.basePath || "/", httpOnly: true, sameSite: "lax", secure, expires });
 }
 
-interface UserRow {
+export interface UserRow {
   id: string;
   store_id: string;
   email: string;
@@ -60,7 +60,7 @@ export function installAuth(app: FastifyInstance, ctx: Ctx) {
       // An address ends up in logs and history, so only a token that can do nothing but read may be put in one.
       if (fromAddress && row.scopes.includes("publish")) throw new HttpError(401, "Use a read-only token in an address");
       await ctx.db.query("UPDATE api_tokens SET last_used_at = now() WHERE id = $1", [row.token_id]);
-      req.user = { id: row.id, storeId: row.store_id, email: row.email, name: row.name, role: row.role, via: "token", scopes: row.scopes };
+      req.user = { id: row.id, storeId: row.store_id, email: row.email, name: row.name, role: row.role, via: "token", scopes: row.scopes, tokenId: row.token_id };
       return;
     }
     const token = req.cookies?.[SESSION_COOKIE];
@@ -79,7 +79,9 @@ export function installAuth(app: FastifyInstance, ctx: Ctx) {
   // Cookie-authenticated writes must come from this site (CSRF protection on top of SameSite).
   app.addHook("preHandler", async (req) => {
     // A token that can only read must not change anything, whatever route it reaches.
-    if (req.user?.via === "token" && !req.user.scopes?.includes("publish") && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !/^\/vscode\/(t\/[^/]+\/)?gallery\/extensionquery/.test(req.url)) {
+    // Two exceptions: the gallery's search is a POST, and a token may always delete itself (signing an app out).
+    const readOnlyAllowed = /^\/vscode\/(t\/[^/]+\/)?gallery\/extensionquery/.test(req.url) || (req.method === "DELETE" && req.url.split("?")[0] === "/api/v1/tokens/current");
+    if (req.user?.via === "token" && !req.user.scopes?.includes("publish") && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !readOnlyAllowed) {
       throw new HttpError(403, "This token is read-only");
     }
     if (req.user?.via !== "session" || ["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
@@ -168,15 +170,66 @@ export function roleFromGroups(cfg: LdapConfig, groups: string[], current: Role 
 /* ---------------- brute-force protection ---------------- */
 
 const attempts = new Map<string, { count: number; until: number }>();
-function throttle(key: string) {
+const WINDOW_MS = 15 * 60_000;
+// Per address and name, and per name alone: the second holds even if someone rotates addresses.
+const PER_ADDRESS = 10, PER_NAME = 50;
+function throttle(key: string, name: string) {
   const now = Date.now();
-  const a = attempts.get(key);
-  if (a && a.until > now && a.count >= 10) throw new HttpError(429, "Too many sign-in attempts. Try again in a few minutes.");
+  const busy = (k: string, max: number) => { const a = attempts.get(k); return !!a && a.until > now && a.count >= max; };
+  if (busy(key, PER_ADDRESS) || busy(`name|${name}`, PER_NAME)) throw new HttpError(429, "Too many sign-in attempts. Try again in a few minutes.");
 }
-function recordFailure(key: string) {
+function recordFailure(key: string, name: string) {
   const now = Date.now();
-  const a = attempts.get(key);
-  attempts.set(key, a && a.until > now ? { count: a.count + 1, until: a.until } : { count: 1, until: now + 15 * 60_000 });
+  for (const k of [key, `name|${name}`]) {
+    const a = attempts.get(k);
+    attempts.set(k, a && a.until > now ? { count: a.count + 1, until: a.until } : { count: 1, until: now + WINDOW_MS });
+  }
+  // Keep the table small: forget windows that are over.
+  if (attempts.size > 10_000) for (const [k, a] of attempts) if (a.until <= now) attempts.delete(k);
+}
+
+/**
+ * Checks a username and password against local accounts, then the directory (LDAP). Throws 401 for wrong
+ * details and 429 after too many tries from one address for one name.
+ */
+export async function verifyLogin(ctx: Ctx, req: FastifyRequest, username: string, password: string): Promise<UserRow & { auth_source?: string }> {
+  const store = await ctx.store();
+  if (!store) throw new HttpError(503, "Store is not set up yet");
+  const name = username.toLowerCase();
+  const key = `${req.ip}|${name}`;
+  throttle(key, name);
+
+  const local = await ctx.db.one<UserRow & { password_hash: string | null; auth_source: string }>(
+    "SELECT id, store_id, email, name, role, status, password_hash, auth_source FROM users WHERE store_id = $1 AND lower(email) = lower($2)",
+    [store.id, username],
+  );
+  let user: (UserRow & { auth_source?: string }) | undefined;
+  if (local?.auth_source === "local" && local.password_hash && (await verifyPassword(password, local.password_hash))) {
+    user = local;
+  } else if (ctx.config.ldap && (!local || local.auth_source === "ldap")) {
+    const id = await ldapAuthenticate(ctx.config.ldap, username, password).catch((err) => {
+      req.log.warn({ err: String(err) }, "LDAP sign-in failed");
+      return undefined;
+    });
+    if (id) user = await upsertLdapUser(ctx.db, store.id, ctx.config.ldap, id);
+  }
+  if (!user || user.status !== "active") {
+    recordFailure(key, name);
+    throw new HttpError(401, "Wrong username or password");
+  }
+  attempts.delete(key);
+  return user;
+}
+
+/** Makes an API token for a person. The token itself is returned once and only its hash is kept. */
+export async function issueToken(db: Db, u: { id: string; storeId: string }, name: string, scopes: string[], days: number) {
+  const token = `kfr_${newToken(30)}`;
+  const row = await db.one<{ id: string; expires_at: Date }>(
+    `INSERT INTO api_tokens (store_id, user_id, name, token_hash, token_prefix, scopes, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(days => $7)) RETURNING id, expires_at`,
+    [u.storeId, u.id, name, sha256(token), token.slice(0, 10), scopes, days],
+  );
+  return { id: row!.id, token, expiresAt: new Date(row!.expires_at).toISOString() };
 }
 
 /* ---------------- routes ---------------- */
@@ -202,30 +255,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.post("/api/v1/auth/login", async (req, reply) => {
     const { username, password } = Login.parse(req.body);
-    const store = await ctx.store();
-    if (!store) throw new HttpError(503, "Store is not set up yet");
-    const key = `${req.ip}|${username.toLowerCase()}`;
-    throttle(key);
-
-    const local = await ctx.db.one<UserRow & { password_hash: string | null; auth_source: string }>(
-      "SELECT id, store_id, email, name, role, status, password_hash, auth_source FROM users WHERE store_id = $1 AND lower(email) = lower($2)",
-      [store.id, username],
-    );
-    let user: (UserRow & { auth_source?: string }) | undefined;
-    if (local?.auth_source === "local" && local.password_hash && (await verifyPassword(password, local.password_hash))) {
-      user = local;
-    } else if (ctx.config.ldap && (!local || local.auth_source === "ldap")) {
-      const id = await ldapAuthenticate(ctx.config.ldap, username, password).catch((err) => {
-        req.log.warn({ err: String(err) }, "LDAP sign-in failed");
-        return undefined;
-      });
-      if (id) user = await upsertLdapUser(ctx.db, store.id, ctx.config.ldap, id);
-    }
-    if (!user || user.status !== "active") {
-      recordFailure(key);
-      throw new HttpError(401, "Wrong username or password");
-    }
-    attempts.delete(key);
+    const user = await verifyLogin(ctx, req, username, password);
     await createSession(ctx, reply, req, user);
     return { user: publicUser(user) };
   });
@@ -266,13 +296,15 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const body = NewToken.parse(req.body ?? {});
     // Members can't publish, so their tokens only read: enough for pip and apt to install what they may see.
     if (u.role === "member") body.scopes = ["read"];
-    const token = `kfr_${newToken(30)}`;
-    const row = await ctx.db.one<{ id: string }>(
-      `INSERT INTO api_tokens (store_id, user_id, name, token_hash, token_prefix, scopes, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(days => $7)) RETURNING id`,
-      [u.storeId, u.id, body.name, sha256(token), token.slice(0, 10), body.scopes, body.expiresInDays],
-    );
-    return reply.code(201).send({ id: row!.id, token, note: "Copy this token now. It will not be shown again." });
+    const { id, token } = await issueToken(ctx.db, { id: u.id, storeId: u.storeId }, body.name, body.scopes, body.expiresInDays);
+    return reply.code(201).send({ id, token, note: "Copy this token now. It will not be shown again." });
+  });
+  /** Signs an app out: deletes the token the request was made with. */
+  app.delete("/api/v1/tokens/current", async (req) => {
+    const u = requireUser(req);
+    if (u.via !== "token" || !u.tokenId) throw new HttpError(400, "Send this with the API token to delete");
+    await ctx.db.query("DELETE FROM api_tokens WHERE id = $1 AND user_id = $2", [u.tokenId, u.id]);
+    return { ok: true };
   });
   app.delete<{ Params: { id: string } }>("/api/v1/tokens/:id", async (req) => {
     const u = requireUser(req);

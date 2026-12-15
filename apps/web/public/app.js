@@ -27,9 +27,9 @@ const ROUTES = [
   [/^\/admin\/access-requests$/, "admin-access-requests", "publisher"],
   [/^\/admin\/settings$/, "admin-settings", "admin"],
   [/^\/admin\/server$/, "admin-server", "admin"],
-  [/^\/admin\/server$/, "admin-server", "admin"],
   [/^\/admin\/announcements$/, "admin-announcements", "admin"],
   [/^\/account$/, "account", "member"],
+  [/^\/connect$/, "connect", "member"],
 ];
 const RANK = { member: 0, publisher: 1, admin: 2 };
 const $ = (id) => document.getElementById(id);

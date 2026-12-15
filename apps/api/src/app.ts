@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { aiRoutes } from "./ai.js";
 import { announcementRoutes } from "./announcements.js";
 import { authRoutes, installAuth } from "./auth.js";
+import { clientSignInRoutes } from "./client-sign-in.js";
 import { catalogueRoutes } from "./catalogue.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
@@ -46,12 +47,12 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/admin/access-requests", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/server", "/admin/announcements", "/account", "/desktop", "/installed"];
+export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/admin/access-requests", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/server", "/admin/announcements", "/account", "/desktop", "/installed", "/connect"];
 
 export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; s3Fetch?: Fetch; storage?: import("./storage.js").Storage; mailTransport?: import("./mail.js").TransportFactory; settingsEnv?: NodeJS.ProcessEnv; settingsProbes?: import("./server-settings.js").Probes; restart?: () => void }): KofraApi {
   const { db, config } = opts;
   const setupToken = config.setupToken ?? newToken();
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: true, rewriteUrl: (req) => stripBase(req.url ?? "/", config.basePath) });
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: config.trustProxy, rewriteUrl: (req) => stripBase(req.url ?? "/", config.basePath) });
 
   let cached: StoreRow | undefined;
   const ctx: Ctx = {
@@ -80,10 +81,12 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   app.addHook("onSend", async (_req, reply) => {
     reply.header("x-frame-options", "DENY");
     reply.header("referrer-policy", "same-origin");
+    reply.header("x-content-type-options", "nosniff");
   });
 
   storeRoutes(app, ctx, setupToken);
   authRoutes(app, ctx);
+  clientSignInRoutes(app, ctx);
   passwordRoutes(app, ctx);
   oidcRoutes(app, ctx);
   teamRoutes(app, ctx);

@@ -59,6 +59,12 @@ export interface Config {
   /** Public URL, used for secure cookies and links, e.g. https://apps.example.com */
   publicUrl?: string;
   sessionDays: number;
+  /**
+   * Which proxies may tell Kofra the client's real address (X-Forwarded-For) and protocol: true for any,
+   * false for none, or a list of addresses and ranges. Only trusted proxies' headers count, so a client
+   * can't fake its address to get around sign-in limits.
+   */
+  trustProxy: boolean | string;
   demo: boolean;
   ldap?: LdapConfig;
   oidc?: OidcConfig;
@@ -105,6 +111,16 @@ export function resolveBase(publicUrl: string | undefined, basePath: string | un
     if (RESERVED_SEGMENTS.includes(first.toLowerCase())) throw new Error(`KOFRA_BASE_PATH can't start with /${first}: Kofra uses that name itself. Choose another, such as /store.`);
   }
   return { basePath: base, publicUrl: origin ? `${origin}${base}` : undefined };
+}
+
+/** Proxies on this machine and on private networks are trusted unless KOFRA_TRUST_PROXY says otherwise. */
+export const DEFAULT_TRUST_PROXY = "loopback,linklocal,uniquelocal";
+export function parseTrustProxy(v: string | undefined): boolean | string {
+  const s = (v ?? "").trim();
+  if (!s) return DEFAULT_TRUST_PROXY;
+  if (/^(1|true|yes|on|all|any)$/i.test(s)) return true;
+  if (/^(0|false|no|off|none)$/i.test(s)) return false;
+  return s.split(/[\s,]+/).filter(Boolean).join(",");
 }
 
 /**
@@ -175,6 +191,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     setupToken: get("KOFRA_SETUP_TOKEN") || undefined,
     publicUrl: base.publicUrl,
     sessionDays: Number(get("KOFRA_SESSION_DAYS") ?? 14),
+    trustProxy: parseTrustProxy(get("KOFRA_TRUST_PROXY")),
     demo: bool("KOFRA_DEMO", false),
     logLevel: get("KOFRA_LOG_LEVEL") ?? "info",
     secret: get("KOFRA_SECRET") || undefined,

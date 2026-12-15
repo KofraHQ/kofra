@@ -48,6 +48,7 @@ export const FIELDS: Field[] = [
   F("server", "KOFRA_BASE_PATH", "Serve under a path", "text", "Only if the store shares an address with another site, for example /store gives https://example.com/store. Leave empty to serve at the root or on its own subdomain.", { placeholder: "/store" }),
   F("server", "KOFRA_PORT", "Port", "number", "The port the server listens on.", { default: "8080" }),
   F("server", "KOFRA_HOST", "Listen on", "text", "0.0.0.0 accepts connections from the network. Use 127.0.0.1 behind a reverse proxy on the same machine.", { default: "0.0.0.0" }),
+  F("server", "KOFRA_TRUST_PROXY", "Trusted proxies", "text", "Which reverse proxies may pass on the visitor's real address. The default trusts this machine and private networks. Use \"all\" only if a proxy on a public address sits in front of Kofra, or \"none\" if nothing does.", { placeholder: "loopback,linklocal,uniquelocal" }),
   F("server", "KOFRA_LOG_LEVEL", "Log level", "select", "How much the server writes to its log.", { options: ["debug", "info", "warn", "error"], default: "info" }),
   F("server", "KOFRA_SESSION_DAYS", "Stay signed in for (days)", "number", "How long people stay signed in.", { default: "14" }),
   F("server", "KOFRA_UPDATE_CHECK", "Check for new Kofra versions", "bool", "Looks on GitHub for newer releases and tells admins.", { default: "true" }),
@@ -117,6 +118,7 @@ export function validate(values: Record<string, string>): Record<string, string>
     try { resolveBase(v("KOFRA_PUBLIC_URL") || undefined, v("KOFRA_BASE_PATH") || undefined); }
     catch (e) { err[v("KOFRA_BASE_PATH") ? "KOFRA_BASE_PATH" : "KOFRA_PUBLIC_URL"] = (e as Error).message.replace(/^KOFRA_(BASE_PATH|PUBLIC_URL)/, "The path"); }
   }
+  if (v("KOFRA_TRUST_PROXY") && !/^(all|any|none|true|false|[A-Za-z0-9.:/,\s]+)$/i.test(v("KOFRA_TRUST_PROXY"))) err.KOFRA_TRUST_PROXY = "Use all, none, or addresses and ranges such as 10.0.0.0/8, separated by commas.";
   const port = Number(v("KOFRA_PORT"));
   if (v("KOFRA_PORT") && !(Number.isInteger(port) && port >= 1 && port <= 65535)) err.KOFRA_PORT = "Enter a port between 1 and 65535.";
   const days = Number(v("KOFRA_SESSION_DAYS"));
@@ -237,6 +239,17 @@ export interface ServerSettingsOptions {
   restart?: () => void;
 }
 
+/**
+ * Each saved secret and the addresses it is sent to. When one of those addresses changes, the secret must be
+ * typed again: otherwise someone could point it at their own server and have Kofra hand the saved secret over.
+ */
+const SECRET_TARGETS: Record<string, string[]> = {
+  KOFRA_LDAP_BIND_PASSWORD: ["KOFRA_LDAP_URL"],
+  KOFRA_OIDC_CLIENT_SECRET: ["KOFRA_OIDC_ISSUER"],
+  KOFRA_S3_SECRET_KEY: ["KOFRA_S3_ENDPOINT"],
+};
+const RETYPE = "Enter this again: it would be sent to the new address.";
+
 const PutBody = z.object({
   /** A string saves it. For secrets, an empty string keeps the saved one. */
   values: z.record(z.string(), z.string().max(2048)).default({}),
@@ -312,13 +325,19 @@ export function serverSettingsRoutes(app: FastifyInstance, ctx: Ctx, opts: Serve
     for (const k of body.reset ?? []) { if (locked(k)) { lockedHit.push(k); continue; } delete next[k]; effective[k] = layers.fromFile[k] ?? BY_KEY.get(k)!.default ?? ""; }
     for (const k of body.clear ?? []) { if (locked(k)) { lockedHit.push(k); continue; } next[k] = ""; effective[k] = ""; }
     if (lockedHit.length) throw new HttpError(409, "Some settings come from environment variables", { fields: Object.fromEntries(lockedHit.map((k) => [k, "Set by an environment variable; change it where the server is started."])) });
-    return { next, effective };
+    const retype: Record<string, string> = {};
+    for (const [secret, targets] of Object.entries(SECRET_TARGETS)) {
+      const typedNow = (body.values[secret] ?? "").trim() !== "";
+      const moved = targets.some((t) => (effective[t] ?? "").trim() !== (values[t]?.value ?? "").trim());
+      if (moved && !typedNow && (effective[secret] ?? "") !== "") retype[secret] = RETYPE;
+    }
+    return { next, effective, retype };
   }
 
   app.put("/api/v1/server-settings", async (req) => {
     await guard(req);
-    const { next, effective } = merged(PutBody.parse(req.body));
-    const fields = validate(effective);
+    const { next, effective, retype } = merged(PutBody.parse(req.body));
+    const fields = { ...retype, ...validate(effective) };
     if (Object.keys(fields).length) throw new HttpError(422, "Some settings need attention", { fields });
     const { layers } = resolveAll(env);
     writeAtomic(layers.consolePath, renderConsoleFile(next));
@@ -328,7 +347,8 @@ export function serverSettingsRoutes(app: FastifyInstance, ctx: Ctx, opts: Serve
 
   app.post<{ Params: { what: string } }>("/api/v1/server-settings/test/:what", async (req) => {
     await guard(req);
-    const { effective } = merged({ values: TestBody.parse(req.body).values });
+    const { effective, retype } = merged({ values: TestBody.parse(req.body).values });
+    const needs = (k: string) => (retype[k] ? { ok: false, message: `${BY_KEY.get(k)!.label}: ${RETYPE}` } : null);
     const v = (k: string) => (effective[k] ?? "").trim();
     const run = async (fn: () => Promise<string>) => {
       try { return { ok: true, message: await fn() }; } catch (e) { return { ok: false, message: (e as Error).message }; }
@@ -345,6 +365,8 @@ export function serverSettingsRoutes(app: FastifyInstance, ctx: Ctx, opts: Serve
         const first = ["KOFRA_S3_BUCKET", "KOFRA_S3_ACCESS_KEY", "KOFRA_S3_SECRET_KEY", "KOFRA_S3_ENDPOINT"].map((k) => bad[k]).find(Boolean);
         if (first) return { ok: false, message: first };
         if (!v("KOFRA_S3_BUCKET")) return { ok: true, message: "No bucket is set, so release files stay on this server's disk." };
+        const s3Retype = needs("KOFRA_S3_SECRET_KEY");
+        if (s3Retype) return s3Retype;
         const flag = v("KOFRA_S3_PATH_STYLE");
         return run(() => probes.s3({
           bucket: v("KOFRA_S3_BUCKET"), region: v("KOFRA_S3_REGION") || "us-east-1", accessKey: v("KOFRA_S3_ACCESS_KEY"), secretKey: v("KOFRA_S3_SECRET_KEY"),
@@ -362,6 +384,8 @@ export function serverSettingsRoutes(app: FastifyInstance, ctx: Ctx, opts: Serve
         const first = ["KOFRA_LDAP_URL", "KOFRA_LDAP_BASE_DN"].map((k) => bad[k]).find(Boolean);
         if (first) return { ok: false, message: first };
         if (!v("KOFRA_LDAP_URL")) return { ok: false, message: "Enter the directory server's address first." };
+        const ldapRetype = needs("KOFRA_LDAP_BIND_PASSWORD");
+        if (ldapRetype) return ldapRetype;
         return run(() => probes.ldap({ url: v("KOFRA_LDAP_URL"), bindDn: v("KOFRA_LDAP_BIND_DN") || undefined, bindPassword: v("KOFRA_LDAP_BIND_PASSWORD") || undefined, baseDn: v("KOFRA_LDAP_BASE_DN"), tlsVerify: v("KOFRA_LDAP_TLS_VERIFY") ? /^(1|true|yes|on)$/i.test(v("KOFRA_LDAP_TLS_VERIFY")) : true }));
       }
       default:

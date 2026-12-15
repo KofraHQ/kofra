@@ -58,6 +58,7 @@ override the file. Restart Kofra after a change.
 | `KOFRA_PORT` | `8080` | Port to listen on |
 | `KOFRA_PUBLIC_URL` | — | The address people use, e.g. `https://apps.example.com`. Needed behind a proxy; turns on secure cookies for HTTPS and is used in the setup link |
 | `KOFRA_BASE_PATH` | — | Serve the store under a path such as `/store` when it shares an address with another site. Can also be given as the path of `KOFRA_PUBLIC_URL`. See [HTTPS and reverse proxies](https.md) |
+| `KOFRA_TRUST_PROXY` | `loopback,linklocal,uniquelocal` | Which reverse proxies may pass on the visitor's address (`X-Forwarded-For`) and protocol. The default trusts this machine and private networks. `all` trusts any (only if a proxy on a public address is in front), `none` trusts none, or list addresses and ranges such as `10.0.0.0/8`. Sign-in limits are per visitor address, so an untrusted client must not be able to choose its own |
 | `KOFRA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `KOFRA_SESSION_DAYS` | `14` | How long people stay signed in |
 | `KOFRA_SETUP_TOKEN` | random | Token for [first-run setup](/install/setup) |

@@ -1,15 +1,20 @@
 "use strict";
 const vscode = require("vscode");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { downloadVsix, fetchAsset, iconDataUri, listExtensions, normalizeServer, statusOf, StoreError } = require("./gallery.js");
 const { render: renderMarkdown } = require("./markdown.js");
+const account = require("./account.js");
 const { page, placeholder } = require("./html.js");
 
 const SECRET = "kofra.token";
+/** What we know about the connected store and who is signed in: { server, storeName, tagline, logoUrl, user, method, expiresAt }. */
+const ACCOUNT = "kofra.account";
 
 function activate(context) {
-  const state = { items: [], error: null, filter: "", loading: false };
+  const state = { items: [], error: null, needsSignIn: false, filter: "", loading: false };
+  let logo = { url: null, data: null };
   const busy = new Set();
   const icons = new Map(); // extension id + version -> data address, or null when it has none
   const panels = new Map(); // extension id -> { panel, detail, post }
@@ -20,6 +25,9 @@ function activate(context) {
     return s ? normalizeServer(s) : "";
   };
   const token = () => context.secrets.get(SECRET);
+  // Only trust what was saved for the address that is configured now (someone may have edited the setting).
+  const who = () => { const a = context.globalState.get(ACCOUNT); return a && a.server === server() ? a : null; };
+  const clientName = () => `VS Code on ${os.hostname().replace(/[^\w.-]/g, "").slice(0, 40) || "this computer"}`;
   const installedVersion = (id) => vscode.extensions.getExtension(id)?.packageJSON?.version;
   const setContext = (key, value) => vscode.commands.executeCommand("setContext", key, value);
   const statusFor = (e) => (e.incompatible && statusOf(e, installedVersion(e.id)) === "notInstalled" ? "incompatible" : statusOf(e, installedVersion(e.id)));
@@ -43,10 +51,23 @@ function activate(context) {
     return uri;
   }
 
+  async function storeLogo() {
+    const a = who();
+    if (!a?.logoUrl) return null;
+    if (logo.url !== a.logoUrl) {
+      logo = { url: a.logoUrl, data: null };
+      try { logo.data = iconDataUri(await fetchAsset({ url: a.logoUrl, maxBytes: 512 * 1024 })); } catch { logo.data = null; }
+    }
+    return logo.data;
+  }
+
   /* ---------- the sidebar ---------- */
   function listState() {
+    const a = who();
     return {
-      connected: !!server(), host: server().replace(/^https?:\/\//, ""), error: state.error, loading: state.loading, filter: state.filter,
+      connected: !!server(), host: server().replace(/^https?:\/\//, ""), error: state.error, needsSignIn: state.needsSignIn, loading: state.loading, filter: state.filter,
+      storeName: a?.storeName ?? null, storeLogo: a?.logoUrl && logo.url === a.logoUrl ? logo.data : null,
+      user: a?.user ? (a.user.name || a.user.email) : null, signedIn: !!a?.user,
       updates: updatable().length, busyAny: busy.size > 0,
       items: state.items.map((e) => ({
         id: e.id, displayName: e.displayName, publisher: e.publisher, version: e.version, description: e.description, installs: e.installs,
@@ -73,6 +94,7 @@ function activate(context) {
       case "refresh": return load();
       case "connect": return vscode.commands.executeCommand("kofra.connect");
       case "disconnect": return vscode.commands.executeCommand("kofra.disconnect");
+      case "signIn": return vscode.commands.executeCommand("kofra.signIn");
       case "search": state.filter = String(m.text ?? "").trim().slice(0, 200); return load();
       case "updateAll": return vscode.commands.executeCommand("kofra.updateAll");
       case "install": { const e = find(m.id); return e && installOne(e); }
@@ -88,15 +110,20 @@ function activate(context) {
     state.loading = true; pushList();
     try {
       state.items = await listExtensions({ server: url, token: await token(), text: state.filter, vscodeVersion: vscode.version });
-      state.error = null;
+      state.error = null; state.needsSignIn = false;
     } catch (err) {
+      state.needsSignIn = err instanceof StoreError && (err.status === 401 || err.status === 403);
       state.error = err instanceof StoreError ? err.message : `Something went wrong: ${err.message}`;
-      if (!quiet) vscode.window.showErrorMessage(`Kofra: ${state.error}`);
+      if (!quiet) {
+        vscode.window.showErrorMessage(`Kofra: ${state.error}`, ...(state.needsSignIn ? ["Sign in"] : []))
+          .then((b) => { if (b === "Sign in") vscode.commands.executeCommand("kofra.signIn"); });
+      }
     }
     state.loading = false;
     await setContext("kofra.updates", updatable().length > 0);
     pushList();
     for (const e of state.items) if (!icons.has(`${e.id}@${e.version}`)) iconFor(e).then(pushList);
+    if (who()?.logoUrl && logo.url !== who().logoUrl) storeLogo().then(pushList);
     for (const id of panels.keys()) pushDetail(id);
   }
 
@@ -178,6 +205,96 @@ function activate(context) {
     await load({ quiet: true });
   }
 
+  /* ---------- connecting and signing in ---------- */
+  async function signInTo(info) {
+    const { methods } = info;
+    const browser = { id: "browser", label: methods.oidc ? `$(globe) Sign in with ${methods.oidc}` : "$(globe) Sign in in your browser",
+      detail: "Opens the store in your browser. Approve the code shown here and you're done." };
+    const password = { id: "password", label: "$(account) Sign in with your username and password",
+      detail: methods.ldap ? `Your ${methods.ldap} account works here.` : `Your ${info.name} account.` };
+    const items = [];
+    if (methods.oidc) items.push(browser);
+    if (methods.password) items.push(password);
+    if (!methods.oidc) items.push(browser);
+    if (!info.requireSignIn) items.push({ id: "anonymous", label: "$(eye) Continue without signing in", detail: "You'll see only what the store shows everyone." });
+    items.push({ id: "token", label: "$(key) Use an API token instead", detail: "Paste a read-only token from Account → API tokens in the store." });
+    const choice = await vscode.window.showQuickPick(items, {
+      title: `Connect to ${info.name}`, placeHolder: info.tagline ? `${info.tagline} · How do you want to sign in?` : "How do you want to sign in?", ignoreFocusOut: true,
+    });
+    if (!choice) return;
+    let result;
+    try {
+      if (choice.id === "password") result = await passwordSignIn(info);
+      else if (choice.id === "browser") result = await browserSignIn(info);
+      else if (choice.id === "token") result = await pastedToken(info);
+      else result = { token: null, user: null };
+    } catch (err) {
+      vscode.window.showErrorMessage(`Kofra: ${err.message}`);
+      return;
+    }
+    if (!result) return;
+    // Check the gallery answers before saving anything, so a bad token never replaces a good one.
+    try {
+      await listExtensions({ server: info.server, token: result.token || undefined, vscodeVersion: vscode.version });
+    } catch (err) {
+      if (result.token && (choice.id === "password" || choice.id === "browser")) await account.signOut(info.server, result.token);
+      vscode.window.showErrorMessage(`Kofra: ${err.message}`);
+      return;
+    }
+    // Replacing an earlier sign-in to the same store: delete its token so tokens don't pile up.
+    const before = context.globalState.get(ACCOUNT), oldToken = await token();
+    if (before && oldToken && oldToken !== result.token && (before.method === "password" || before.method === "browser")) await account.signOut(before.server, oldToken);
+    if (result.token) await context.secrets.store(SECRET, result.token); else await context.secrets.delete(SECRET);
+    await context.globalState.update(ACCOUNT, {
+      server: info.server, storeName: info.name, tagline: info.tagline, logoUrl: info.logoUrl,
+      user: result.user ? { name: result.user.name ?? null, email: result.user.email } : null, method: choice.id, expiresAt: result.expiresAt ?? null,
+    });
+    await vscode.workspace.getConfiguration("kofra").update("serverUrl", info.server, vscode.ConfigurationTarget.Global);
+    state.filter = "";
+    await load();
+    const name = result.user ? result.user.name || result.user.email : null;
+    vscode.window.showInformationMessage(name ? `Signed in to ${info.name} as ${name}.` : `Connected to ${info.name}.`);
+  }
+
+  async function passwordSignIn(info) {
+    const label = info.methods.ldap ? `${info.methods.ldap} username or email` : "Email or username";
+    const username = await vscode.window.showInputBox({ title: `Sign in to ${info.name} (1 of 2)`, prompt: label, ignoreFocusOut: true, value: who()?.user?.email ?? "",
+      validateInput: (v) => (v.trim() ? null : "Enter your username") });
+    if (!username) return null;
+    let problem = "";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const password = await vscode.window.showInputBox({ title: `Sign in to ${info.name} (2 of 2)`, prompt: problem ? `${problem} Password for ${username.trim()}` : `Password for ${username.trim()}`,
+        password: true, ignoreFocusOut: true });
+      if (!password) return null;
+      try {
+        return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Signing in to ${info.name}…` },
+          () => account.signInWithPassword(info.server, { username: username.trim(), password, client: clientName() }));
+      } catch (err) {
+        if (!(err instanceof StoreError) || err.status !== 401) throw err;
+        problem = "Wrong username or password.";
+      }
+    }
+    throw new StoreError("Wrong username or password.", 401);
+  }
+
+  async function browserSignIn(info) {
+    const start = await account.startBrowserSignIn(info.server, { client: clientName() });
+    await vscode.env.clipboard?.writeText(start.userCode);
+    await vscode.env.openExternal(vscode.Uri.parse(start.verificationUrl));
+    return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
+      title: `Approve the code ${start.userCode} in your browser to finish signing in to ${info.name} (copied to the clipboard).` },
+      (_progress, cancel) => account.waitForBrowserSignIn(info.server, start, { cancelled: () => !!cancel?.isCancellationRequested }));
+  }
+
+  async function pastedToken(info) {
+    const secret = await vscode.window.showInputBox({ title: `Connect to ${info.name}`, password: true, ignoreFocusOut: true,
+      prompt: "A read-only API token (Account → API tokens in the store)", validateInput: (v) => (/^kfr_[A-Za-z0-9_-]+$/.test(v.trim()) ? null : "Tokens start with kfr_") });
+    if (!secret) return null;
+    const user = await account.whoAmI(info.server, secret.trim());
+    if (!user) throw new StoreError("The store didn't accept that token. It may have expired.", 401);
+    return { token: secret.trim(), user };
+  }
+
   const pick = (arg) => arg?.extension ?? arg;
 
   context.subscriptions.push(
@@ -200,33 +317,35 @@ function activate(context) {
       if (e) vscode.env.openExternal(vscode.Uri.parse(`${server()}/vscode/item?itemName=${encodeURIComponent(e.id)}`));
     }),
     vscode.commands.registerCommand("kofra.disconnect", async () => {
-      await vscode.workspace.getConfiguration("kofra").update("serverUrl", "", vscode.ConfigurationTarget.Global);
+      const url = server(), a = who(), t = await token();
+      // A token this extension got by signing in is ours to delete; one the person pasted is theirs to keep.
+      if (url && t && a && (a.method === "password" || a.method === "browser")) await account.signOut(url, t);
       await context.secrets.delete(SECRET);
-      state.filter = "";
+      await context.globalState.update(ACCOUNT, undefined);
+      await vscode.workspace.getConfiguration("kofra").update("serverUrl", "", vscode.ConfigurationTarget.Global);
+      state.filter = ""; state.items = []; state.error = null; state.needsSignIn = false;
       await load();
     }),
     vscode.commands.registerCommand("kofra.connect", async () => {
       const typed = await vscode.window.showInputBox({
-        title: "Connect to a Kofra store (1 of 2)", prompt: "The store's address", placeHolder: "https://apps.example.com",
+        title: "Connect to a Kofra store", prompt: "The store's address. You'll sign in next.", placeHolder: "https://apps.example.com",
         value: server(), ignoreFocusOut: true, validateInput: (v) => { try { normalizeServer(v); return null; } catch (err) { return err.message; } },
       });
       if (!typed) return;
-      const url = normalizeServer(typed);
-      const secret = await vscode.window.showInputBox({
-        title: "Connect to a Kofra store (2 of 2)", password: true, ignoreFocusOut: true,
-        prompt: "A read-only API token (Account → API tokens in the store). Leave empty if the store doesn't need sign-in.",
-      });
-      if (secret === undefined) return;
+      let info;
       try {
-        await listExtensions({ server: url, token: secret.trim() || undefined, vscodeVersion: vscode.version });
+        info = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Contacting the store…" }, () => account.storeInfo(typed));
       } catch (err) {
         vscode.window.showErrorMessage(`Kofra: ${err.message}`);
         return;
       }
-      await vscode.workspace.getConfiguration("kofra").update("serverUrl", url, vscode.ConfigurationTarget.Global);
-      if (secret.trim()) await context.secrets.store(SECRET, secret.trim()); else await context.secrets.delete(SECRET);
-      await load();
-      vscode.window.showInformationMessage("Connected to your Kofra store.");
+      return signInTo(info);
+    }),
+    vscode.commands.registerCommand("kofra.signIn", async () => {
+      if (!server()) return vscode.commands.executeCommand("kofra.connect");
+      let info;
+      try { info = await account.storeInfo(server()); } catch (err) { vscode.window.showErrorMessage(`Kofra: ${err.message}`); return; }
+      return signInTo(info);
     }),
     vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("kofra.serverUrl")) load({ quiet: true }); }),
     vscode.extensions.onDidChange(() => { pushList(); for (const id of panels.keys()) pushDetail(id); }),

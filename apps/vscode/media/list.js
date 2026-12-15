@@ -54,18 +54,23 @@
       app.append(el("div", { class: "state" },
         logo("big", 32),
         el("b", {}, "Your organisation's extensions"),
-        el("p", { class: "muted" }, "Connect VS Code to a Kofra store to browse, install and update the extensions your team publishes."),
+        el("p", { class: "muted" }, "Connect VS Code to your Kofra store and sign in with your usual account to browse, install and update the extensions your team publishes."),
         el("button", { onclick: () => send({ type: "connect" }) }, "Connect to a store")));
       return;
     }
+    const storeMark = s.storeLogo ? el("div", { class: "tile mark logo", "aria-hidden": "true" }, el("img", { src: s.storeLogo, alt: "" })) : logo("mark", 20);
     app.append(el("div", { class: "head" },
-      logo("mark", 20),
-      el("div", { class: "t" }, el("b", {}, "Kofra store"), el("span", { class: "muted", title: s.host }, el("span", { class: "dot" + (s.error ? " bad" : "") }), s.host)),
+      storeMark,
+      el("div", { class: "t" },
+        el("b", { title: s.storeName || "Kofra store" }, s.storeName || "Kofra store"),
+        el("span", { class: "muted", title: s.host }, el("span", { class: "dot" + (s.error ? " bad" : "") }), s.signedIn ? `${s.user} · ${s.host}` : s.host)),
       el("button", { class: "secondary", title: "Refresh", "aria-label": "Refresh", style: "margin-left:auto;padding:2px 8px", onclick: () => send({ type: "refresh" }) }, "↻")));
     app.append(el("div", { class: "search" }, el("input", { id: "q", type: "search", placeholder: "Search extensions", "aria-label": "Search extensions", value: s.filter, oninput: (ev) => { clearTimeout(typing); const v = ev.target.value; typing = setTimeout(() => send({ type: "search", text: v }), 250); } })));
     if (s.updates) app.append(el("div", { class: "banner" }, el("span", {}, `${s.updates} update${s.updates === 1 ? "" : "s"} available`), el("button", { disabled: s.busyAny, onclick: () => send({ type: "updateAll" }) }, "Update all")));
     if (s.error) {
-      app.append(el("div", { class: "error", role: "alert" }, s.error, el("div", { style: "margin-top:6px" }, el("button", { class: "link", onclick: () => send({ type: "connect" }) }, "Check the address and token"))));
+      app.append(el("div", { class: "error", role: "alert" }, s.error, el("div", { style: "margin-top:6px" },
+        s.needsSignIn ? el("button", { onclick: () => send({ type: "signIn" }) }, "Sign in")
+          : el("button", { class: "link", onclick: () => send({ type: "connect" }) }, "Check the store's address"))));
     } else if (s.loading && !s.items.length) {
       app.append(el("div", {}, el("div", { class: "skeleton" }), el("div", { class: "skeleton" }), el("div", { class: "skeleton" })));
     } else if (!s.items.length) {
@@ -73,7 +78,9 @@
     } else {
       app.append(el("div", { class: "list" }, s.items.map(card)));
     }
-    app.append(el("div", { class: "state muted", style: "padding-top:0" }, el("button", { class: "link", onclick: () => send({ type: "disconnect" }) }, "Disconnect")));
+    app.append(el("div", { class: "state muted foot-links", style: "padding-top:0" },
+      !s.signedIn && !s.error ? el("button", { class: "link", onclick: () => send({ type: "signIn" }) }, "Sign in") : null,
+      el("button", { class: "link", onclick: () => send({ type: "disconnect" }) }, s.signedIn ? "Sign out" : "Disconnect")));
     if (focused) { const q = document.getElementById("q"); q.focus(); q.setSelectionRange(focused.start, focused.start); }
   }
 

@@ -32,8 +32,11 @@ function fakeVscode({ serverUrl = "", installed = {}, version = "1.90.0" } = {})
       },
       showInformationMessage: async (m, ...btn) => { messages.push(["info", m]); return undefined; },
       showErrorMessage: async (m) => { messages.push(["error", m]); },
-      withProgress: async (_o, f) => f(),
-      showInputBox: async () => undefined,
+      withProgress: async (_o, f) => f({ report() {} }, { isCancellationRequested: false }),
+      // Tests queue the answers a person would give, in order.
+      answers: [],
+      showInputBox: async (o) => { vscode.asked.push(o); return vscode.window.answers.shift(); },
+      showQuickPick: async (items, o) => { vscode.picked.push({ items, o }); const want = vscode.window.answers.shift(); return items.find((i) => i.id === want); },
     },
     workspace: {
       getConfiguration: () => ({ get: (k) => config[k], update: async (k, v) => { config[k] = v; } }),
@@ -41,23 +44,26 @@ function fakeVscode({ serverUrl = "", installed = {}, version = "1.90.0" } = {})
     },
     extensions: { getExtension: (id) => (installed[id] ? { packageJSON: { version: installed[id] } } : undefined), onDidChange: () => ({ dispose() {} }) },
     env: { openExternal: async (u) => { vscode.opened.push(String(u)); return true; }, clipboard: { writeText: async () => {} } },
-    opened: [],
+    opened: [], asked: [], picked: [],
   };
   return { vscode, commands, contexts, messages, executed, config };
 }
 
-async function run(fake, fetchImpl, body) {
+async function run(fake, fetchImpl, body, { secrets: initialSecrets = [["kofra.token", "kfr_test"]], globalState: initialState = [] } = {}) {
   const realLoad = Module._load, realFetch = global.fetch;
   Module._load = function (request, ...rest) { return request === "vscode" ? fake.vscode : realLoad.call(this, request, ...rest); };
   global.fetch = fetchImpl;
   for (const k of Object.keys(require.cache)) if (k.includes(`${path.sep}vscode${path.sep}src${path.sep}`)) delete require.cache[k];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kofra-ext-"));
-  const secrets = new Map([["kofra.token", "kfr_test"]]);
-  const context = { subscriptions: [], extensionUri: { path: "/ext" }, globalStorageUri: { fsPath: dir }, secrets: { get: async (k) => secrets.get(k), store: async (k, v) => secrets.set(k, v), delete: async (k) => secrets.delete(k) } };
+  const secrets = new Map(initialSecrets);
+  const globalState = new Map(initialState);
+  const context = { subscriptions: [], extensionUri: { path: "/ext" }, globalStorageUri: { fsPath: dir },
+    secrets: { get: async (k) => secrets.get(k), store: async (k, v) => secrets.set(k, v), delete: async (k) => secrets.delete(k) },
+    globalState: { get: (k) => globalState.get(k), update: async (k, v) => { if (v === undefined) globalState.delete(k); else globalState.set(k, v); } } };
   try {
     require("../src/extension.js").activate(context);
     await new Promise((r) => setTimeout(r, 30));
-    await body({ context, dir });
+    await body({ context, dir, secrets, globalState });
   } finally { Module._load = realLoad; global.fetch = realFetch; fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -202,6 +208,146 @@ test("a store problem shows up in the sidebar, not as a crash", async () => {
   await run(fake, async () => ({ ok: false, status: 401, json: async () => ({}) }), async () => {
     const sb = sidebar(fake);
     await sb.send({ type: "ready" });
-    assert.match(sb.last().error, /read-only API token/);
+    assert.match(sb.last().error, /sign in/i);
+    assert.equal(sb.last().needsSignIn, true);
   });
+});
+
+/* ---------- connecting and signing in ---------- */
+
+const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+/** A store that knows one account and records what it was asked. */
+function storeWithSignIn({ requireSignIn = true, ldap = null, oidc = null, approveAfter = 1 } = {}) {
+  const calls = [];
+  let polls = 0;
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url), body = init.body ? JSON.parse(init.body) : undefined, auth = init.headers?.authorization;
+    calls.push({ url: u, method: init.method ?? "GET", body, auth });
+    if (u.endsWith("/api/v1/store")) return json(200, { name: "Acme Tools", tagline: "Our tools", requireSignIn, logo: null });
+    if (u.endsWith("/api/v1/auth/methods")) return json(200, { password: true, ldap: ldap && { label: ldap }, oidc: oidc && { label: oidc } });
+    if (u.endsWith("/api/v1/auth/token")) {
+      return body.password === "right" ? json(201, { token: "kfr_fromPassword", tokenId: "t1", expiresAt: "2027-06-01T00:00:00Z", user: { name: "Ada", email: "ada@example.com" } })
+        : json(401, { title: "Unauthorized", status: 401, detail: "Wrong username or password" });
+    }
+    if (u.endsWith("/api/v1/auth/device")) return json(201, { deviceCode: "d".repeat(43), userCode: "BCDF-GHJK", verificationPath: "/connect", interval: 0.01, expiresIn: 60 });
+    if (u.endsWith("/api/v1/auth/device/token")) {
+      return ++polls > approveAfter ? json(200, { status: "approved", token: "kfr_fromBrowser", tokenId: "t2", expiresAt: null, user: { name: null, email: "sso@example.com" } }) : json(200, { status: "pending" });
+    }
+    if (u.endsWith("/api/v1/me")) return auth === "Bearer kfr_pasted" ? json(200, { user: { name: "Pat", email: "pat@example.com" } }) : json(401, {});
+    if (u.endsWith("/api/v1/tokens/current")) return json(200, { ok: true });
+    if (u.endsWith("/extensionquery")) {
+      if (requireSignIn && !auth) return json(401, {});
+      return json(200, { results: [{ extensions: [] }] });
+    }
+    return json(404, {});
+  };
+  return { fetchImpl, calls, polls: () => polls };
+}
+
+test("connecting asks for the address, shows the store's name and its sign-in choices, and signs in with a password", async () => {
+  const fake = fakeVscode();
+  const s = storeWithSignIn({ ldap: "Company directory" });
+  await run(fake, s.fetchImpl, async ({ secrets, globalState }) => {
+    fake.vscode.window.answers.push("https://s.example.com/store/", "password", "ada", "wrong", "right");
+    await fake.commands.get("kofra.connect")();
+    const pick = fake.vscode.picked[0];
+    assert.equal(pick.o.title, "Connect to Acme Tools");
+    assert.deepEqual(pick.items.map((i) => i.id), ["password", "browser", "token"], "no anonymous choice when the store needs sign-in");
+    assert.match(pick.items[0].detail, /Company directory/);
+    // A wrong password asks again with the reason, and the right one signs in.
+    assert.match(fake.vscode.asked.at(-1).prompt, /Wrong username or password/);
+    const tokenCall = s.calls.filter((c) => c.url.endsWith("/api/v1/auth/token")).at(-1);
+    assert.equal(tokenCall.url, "https://s.example.com/store/api/v1/auth/token", "keeps the store's path");
+    assert.deepEqual({ u: tokenCall.body.username, p: tokenCall.body.password }, { u: "ada", p: "right" });
+    assert.match(tokenCall.body.client, /^VS Code on /);
+    assert.equal(secrets.get("kofra.token"), "kfr_fromPassword");
+    assert.equal(fake.config.serverUrl, "https://s.example.com/store");
+    assert.deepEqual(globalState.get("kofra.account").user, { name: "Ada", email: "ada@example.com" });
+    assert.ok(fake.messages.some((m) => m[0] === "info" && m[1] === "Signed in to Acme Tools as Ada."));
+    const sb = sidebar(fake);
+    await sb.send({ type: "ready" });
+    assert.equal(sb.last().storeName, "Acme Tools");
+    assert.equal(sb.last().user, "Ada");
+    assert.equal(sb.last().signedIn, true);
+  }, { secrets: [] });
+});
+
+test("signing in in the browser opens the approval page with the code and collects the token", async () => {
+  const fake = fakeVscode();
+  const s = storeWithSignIn({ oidc: "Okta", approveAfter: 2 });
+  await run(fake, s.fetchImpl, async ({ secrets, globalState }) => {
+    fake.vscode.window.answers.push("https://s.example.com", "browser");
+    await fake.commands.get("kofra.connect")();
+    assert.equal(fake.vscode.picked[0].items[0].id, "browser", "single sign-on comes first when the store has it");
+    assert.match(fake.vscode.picked[0].items[0].label, /Okta/);
+    assert.deepEqual(fake.vscode.opened, ["https://s.example.com/connect?code=BCDF-GHJK"]);
+    assert.equal(s.polls(), 3);
+    assert.equal(secrets.get("kofra.token"), "kfr_fromBrowser");
+    assert.equal(globalState.get("kofra.account").method, "browser");
+  }, { secrets: [] });
+});
+
+test("a pasted API token is checked before it is saved", async () => {
+  const fake = fakeVscode();
+  const s = storeWithSignIn();
+  await run(fake, s.fetchImpl, async ({ secrets }) => {
+    fake.vscode.window.answers.push("https://s.example.com", "token", "kfr_wrong");
+    await fake.commands.get("kofra.connect")();
+    assert.equal(secrets.has("kofra.token"), false);
+    assert.ok(fake.messages.some((m) => m[0] === "error" && /didn't accept that token/.test(m[1])));
+    assert.equal(fake.config.serverUrl, "");
+    fake.vscode.window.answers.push("https://s.example.com", "token", "kfr_pasted");
+    await fake.commands.get("kofra.connect")();
+    assert.equal(secrets.get("kofra.token"), "kfr_pasted");
+  }, { secrets: [] });
+});
+
+test("a store open to everyone can be used without signing in", async () => {
+  const fake = fakeVscode();
+  const s = storeWithSignIn({ requireSignIn: false });
+  await run(fake, s.fetchImpl, async ({ secrets }) => {
+    fake.vscode.window.answers.push("https://s.example.com", "anonymous");
+    await fake.commands.get("kofra.connect")();
+    assert.ok(fake.vscode.picked[0].items.some((i) => i.id === "anonymous"));
+    assert.equal(secrets.has("kofra.token"), false);
+    assert.equal(fake.config.serverUrl, "https://s.example.com");
+    assert.ok(fake.messages.some((m) => m[1] === "Connected to Acme Tools."));
+  }, { secrets: [] });
+});
+
+test("an address that isn't a Kofra store is refused before anything is saved", async () => {
+  const fake = fakeVscode();
+  await run(fake, async () => json(404, {}), async () => {
+    fake.vscode.window.answers.push("https://example.com");
+    await fake.commands.get("kofra.connect")();
+    assert.equal(fake.vscode.picked.length, 0);
+    assert.ok(fake.messages.some((m) => m[0] === "error" && /doesn't look like a Kofra store/.test(m[1])));
+    assert.equal(fake.config.serverUrl, "");
+  }, { secrets: [] });
+});
+
+test("signing out deletes the token on the store and forgets everything", async () => {
+  const fake = fakeVscode({ serverUrl: "https://s.example.com" });
+  const s = storeWithSignIn();
+  const saved = { server: "https://s.example.com", storeName: "Acme Tools", user: { name: "Ada", email: "ada@example.com" }, method: "password" };
+  await run(fake, s.fetchImpl, async ({ secrets, globalState }) => {
+    await fake.commands.get("kofra.disconnect")();
+    const del = s.calls.find((c) => c.url.endsWith("/api/v1/tokens/current"));
+    assert.equal(del.method, "DELETE");
+    assert.equal(del.auth, "Bearer kfr_signedIn");
+    assert.equal(secrets.has("kofra.token"), false);
+    assert.equal(globalState.has("kofra.account"), false);
+    assert.equal(fake.config.serverUrl, "");
+  }, { secrets: [["kofra.token", "kfr_signedIn"]], globalState: [["kofra.account", saved]] });
+});
+
+test("a pasted token is not deleted on the store when signing out", async () => {
+  const fake = fakeVscode({ serverUrl: "https://s.example.com" });
+  const s = storeWithSignIn();
+  const saved = { server: "https://s.example.com", storeName: "Acme Tools", user: { name: "Pat", email: "pat@example.com" }, method: "token" };
+  await run(fake, s.fetchImpl, async ({ secrets }) => {
+    await fake.commands.get("kofra.disconnect")();
+    assert.ok(!s.calls.some((c) => c.url.endsWith("/api/v1/tokens/current")));
+    assert.equal(secrets.has("kofra.token"), false);
+  }, { secrets: [["kofra.token", "kfr_pasted"]], globalState: [["kofra.account", saved]] });
 });

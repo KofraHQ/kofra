@@ -187,6 +187,28 @@ describe("settings console: connection tests", () => {
     expect(cfg).toMatchObject({ secretKey: "saved-secret", bucket: "b2" });
   });
 
+  it("a saved secret is never sent to a new address unless it is typed again", async () => {
+    let bound: { url?: string; bindPassword?: string } | undefined;
+    const { app } = await freshApp({}, { settingsProbes: probes({ ldap: async (c) => { bound = c; return "ok"; } }) });
+    const t = { "x-setup-token": TOKEN };
+    const base = { KOFRA_LDAP_URL: "ldaps://dc.corp", KOFRA_LDAP_BASE_DN: "DC=corp", KOFRA_LDAP_BIND_DN: "CN=svc", KOFRA_LDAP_BIND_PASSWORD: "bind-secret" };
+    expect((await new Agent(app).req("PUT", URL_, { values: base }, t)).statusCode).toBe(200);
+    // Same server: the saved password is used.
+    await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { ...base, KOFRA_LDAP_BIND_PASSWORD: "" } }, t);
+    expect(bound?.bindPassword).toBe("bind-secret");
+    // Another server: refused without contacting it, both for a test and for saving.
+    bound = undefined;
+    const test = await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { ...base, KOFRA_LDAP_URL: "ldap://evil.example", KOFRA_LDAP_BIND_PASSWORD: "" } }, t);
+    expect(test.json()).toMatchObject({ ok: false });
+    expect(test.json().message).toMatch(/Enter this again/);
+    expect(bound).toBeUndefined();
+    const save = await new Agent(app).req("PUT", URL_, { values: { ...base, KOFRA_LDAP_URL: "ldap://evil.example", KOFRA_LDAP_BIND_PASSWORD: "" } }, t);
+    expect(save.statusCode).toBe(422);
+    expect(JSON.stringify(save.json())).toContain("KOFRA_LDAP_BIND_PASSWORD");
+    // Typed again, it's fine.
+    expect((await new Agent(app).req("PUT", URL_, { values: { ...base, KOFRA_LDAP_URL: "ldaps://dc2.corp" } }, t)).statusCode).toBe(200);
+  });
+
   it("reports a failure in plain words instead of an error page", async () => {
     const { app } = await freshApp({}, { settingsProbes: probes({ oidc: async () => { throw new Error("The provider answered 404."); }, ldap: async () => { throw new Error("connect ECONNREFUSED"); } }) });
     const t = { "x-setup-token": TOKEN };
