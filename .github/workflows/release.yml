@@ -342,6 +342,9 @@ jobs:
     # Release candidates stay on GitHub: the marketplaces only take x.y.z, and the final release needs that number.
     if: github.event_name == 'push' && needs.build.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing: the Marketplace exchanges this job's OIDC token for a short-lived credential
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -353,17 +356,13 @@ jobs:
           path: out
       - name: Publish to the Visual Studio Marketplace and Open VSX
         env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           FLAG=""
           FILE=$(ls out/kofra-vscode-*.vsix)
-          if [ -n "$VSCE_PAT" ]; then
-            npx --yes @vscode/vsce publish $FLAG --packagePath "$FILE" --pat "$VSCE_PAT"
-          else
-            echo "::notice::No VSCE_PAT secret: not published to the Visual Studio Marketplace."
-          fi
+          # No token to store: the trusted publishing policy on the vineetjk publisher trusts this repo's release.yml.
+          npx --yes @vscode/vsce@^4.1.1 publish $FLAG --packagePath "$FILE" --oidc
           if [ -n "$OVSX_PAT" ]; then
             npx --yes ovsx publish $FLAG "$FILE" --pat "$OVSX_PAT"
           else

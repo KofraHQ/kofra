@@ -57,5 +57,4 @@ Without these the release still happens, unsigned and not published to the marke
 | `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Signing Kofra Desktop for Windows |
 | `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Signing and notarising Kofra Desktop for macOS |
 | `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Signing `SHA256SUMS` |
-| `VSCE_PAT` | Publishing the extension to the Visual Studio Marketplace |
-| `OVSX_PAT` | Publishing the extension to Open VSX |
+| `OVSX_PAT` | Publishing the extension to Open VSX (the Visual Studio Marketplace uses trusted publishing, so it needs no secret) |

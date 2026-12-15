@@ -106,12 +106,12 @@ it installs update through this extension, not through VS Code's built-in update
 
 The release workflow builds `kofra-vscode-<version>.vsix` and attaches it to the GitHub release. A final job can also publish it:
 
+The Visual Studio Marketplace uses trusted publishing: a policy on the `kofra` publisher trusts this repository's `release.yml`, and the job swaps its GitHub OIDC token for a short-lived credential, so there is no token to store or rotate. Open VSX, which VSCodium and other open builds use, takes a secret:
+
 | Secret | Publishes to |
 | --- | --- |
-| `VSCE_PAT` | The Visual Studio Marketplace (an Azure DevOps token with Marketplace → Manage) |
-| `OVSX_PAT` | Open VSX, which VSCodium and other open builds use |
-
-A secret that isn't set is skipped with a notice, so nothing is published until you add one. A tag such as `v1.2.0-rc.1` is packaged as 1.2.0 and published as a pre-release. Both marketplaces need the `kofra` publisher to exist first, and the Visual Studio Marketplace reviews new extensions, so try a pre-release before the first stable version.
+| `OVSX_PAT` | Open VSX (skipped with a notice when it isn't set) |
+A tag such as `v1.2.0-rc.1` is packaged as 1.2.0 and published as a pre-release. Both marketplaces need the publisher to exist first, and the Visual Studio Marketplace reviews new extensions, so try a pre-release before the first stable version.
 
 ::: info About the screenshots
 They show the extension's real screens, rendered with the real page code and the colours of VS Code's Dark Modern and Light Modern themes, using sample extensions from a demo store. They are not captures of a VS Code window.
