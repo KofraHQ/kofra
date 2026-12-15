@@ -8,6 +8,28 @@ Kofra has two kinds of settings:
   **Admin → Settings**. They apply immediately. See
   [Store settings and branding](/admin/settings).
 
+## The settings console
+
+You don't have to edit files. The **settings console** shows the important server settings on one screen: the public address, port and log level, the database (built-in or your own PostgreSQL), file storage (disk or an S3 bucket), single sign-on and directory sign-in. Each section has a **Test** button that checks the values you typed before you save them: it connects to the database, reads the bucket, fetches the provider's configuration or signs in to the directory. Email lives in **Admin → Settings → Email**, because it is stored with the store.
+
+- **First run:** on the setup page, choose **Review server settings first**, or open `/setup/server?token=<setup token>`. Only the setup token opens it, and only until the store exists.
+- **Afterwards:** **Admin → Server**, for admins.
+
+Changes are saved to a file in the data folder and **take effect after a restart**. The console tells you which settings are waiting. **Restart now** is offered when Kofra runs under a service that starts it again (the `.deb` and `.msi` packages, or Docker with a restart policy). On other installs it shows the command to run.
+
+Secrets (the database password, S3 secret key, single sign-on client secret, directory password) are never sent back to the browser. A saved secret shows as saved; leave the field empty to keep it.
+
+### Where each value comes from
+
+From strongest to weakest:
+
+1. **Environment variables** set where the server starts. The console shows these as locked and can't change them.
+2. **Saved in the console**: `console.env` in the data folder. This is the one file the server is allowed to write, so it works with the hardened `.deb` service.
+3. **The settings file** (`kofra.env`), which stays read-only.
+4. The default.
+
+Each field shows its source. **Remove my change** deletes the console's value, so the lower layer applies again.
+
 ## The settings file
 
 The packages read `KOFRA_CONFIG`, which points to a file of `KEY=value` lines:

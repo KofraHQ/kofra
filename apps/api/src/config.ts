@@ -106,10 +106,26 @@ export function parseEnvFile(text: string): Record<string, string> {
   return out;
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+/** Where the settings console keeps the values an admin saved in the browser. */
+export const consoleFile = (dataDir: string) => join(dataDir, "console.env");
+
+/**
+ * Reads the settings layers. Real environment variables win, then what an admin saved in the
+ * settings console (`console.env` in the data folder, which the server may write), then the
+ * settings file (`KOFRA_CONFIG`, usually owned by root and read-only to the server).
+ */
+export function readLayers(env: NodeJS.ProcessEnv = process.env) {
   const file = env.KOFRA_CONFIG;
   const fromFile = file && existsSync(file) ? parseEnvFile(readFileSync(file, "utf8")) : {};
-  const get = (k: string) => env[k] ?? fromFile[k];
+  const dataDir = resolve(env.KOFRA_DATA_DIR ?? fromFile.KOFRA_DATA_DIR ?? "./.kofra-data");
+  const path = consoleFile(dataDir);
+  const fromConsole = existsSync(path) ? parseEnvFile(readFileSync(path, "utf8")) : {};
+  return { env, fromConsole, fromFile, dataDir, consolePath: path, configPath: file };
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const { fromConsole, fromFile } = readLayers(env);
+  const get = (k: string) => env[k] ?? fromConsole[k] ?? fromFile[k];
   const dataDir = resolve(get("KOFRA_DATA_DIR") ?? "./.kofra-data");
   const bool = (k: string, d: boolean) => (get(k) === undefined ? d : /^(1|true|yes|on)$/i.test(get(k)!));
 

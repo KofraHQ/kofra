@@ -20,6 +20,7 @@ import { LocalStorage } from "./storage.js";
 import { oidcRoutes } from "./oidc.js";
 import { passwordRoutes } from "./password.js";
 import { accessRequestRoutes } from "./access-requests.js";
+import { serverSettingsRoutes } from "./server-settings.js";
 import { storeRoutes } from "./store.js";
 import { repoRoutes } from "./repos.js";
 import { vscodeGalleryRoutes } from "./vscode-gallery.js";
@@ -44,9 +45,9 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/admin/access-requests", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/announcements", "/account", "/desktop", "/installed"];
+export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/admin/access-requests", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/server", "/admin/announcements", "/account", "/desktop", "/installed"];
 
-export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; s3Fetch?: Fetch; storage?: import("./storage.js").Storage; mailTransport?: import("./mail.js").TransportFactory }): KofraApi {
+export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; s3Fetch?: Fetch; storage?: import("./storage.js").Storage; mailTransport?: import("./mail.js").TransportFactory; settingsEnv?: NodeJS.ProcessEnv; settingsProbes?: import("./server-settings.js").Probes; restart?: () => void }): KofraApi {
   const { db, config } = opts;
   const setupToken = config.setupToken ?? newToken();
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: true });
@@ -94,6 +95,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   announcementRoutes(app, ctx);
   updateRoutes(app, ctx, { fetch: opts.fetch });
   mailRoutes(app, ctx);
+  serverSettingsRoutes(app, ctx, { setupToken, env: opts.settingsEnv, probes: opts.settingsProbes, restart: opts.restart });
   developerRoutes(app, ctx);
 
   /* ---------- web UI ---------- */
@@ -109,6 +111,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   app.get("/login", (_req, reply) => sendFile(reply, "login.html"));
   for (const route of ["/forgot-password", "/reset-password"]) app.get(route, (_req, reply) => sendFile(reply, "reset.html"));
   app.get("/setup", (_req, reply) => sendFile(reply, "setup.html"));
+  app.get("/setup/server", (_req, reply) => sendFile(reply, "server-setup.html"));
   app.get<{ Params: { file: string } }>("/assets/:file", (req, reply) => {
     if (!/^[\w.-]+\.(css|js|svg|png|ico)$/.test(req.params.file)) throw new HttpError(404, "Not found");
     return sendFile(reply, req.params.file);

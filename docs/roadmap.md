@@ -29,6 +29,7 @@
 - [x] Telemetry retention: raw events deleted after a configurable number of days (default 90)
 - [x] Kofra for VS Code: an extension that lists, installs and updates the store's extensions in standard VS Code
 - [x] Kofra for VS Code redesigned: icon cards, search, an extension page with README, changelog, versions (install an older one) and installation details, in light and dark themes
+- [x] Settings console: public address, port, database, file storage, single sign-on and directory sign-in on one screen, with connection tests and a restart button, at first run and under Admin → Server
 - [x] Release job that publishes the VS Code extension to the Visual Studio Marketplace and Open VSX when `VSCE_PAT` / `OVSX_PAT` secrets are set (nothing is published yet: the publisher account and tokens are still to be created)
 - [x] Extension gallery: VSCodium, Code - OSS and similar editors search, install and update extensions from the store
 - [x] APT and RPM repositories: `apt install` and `dnf install` from the store (unsigned for now)

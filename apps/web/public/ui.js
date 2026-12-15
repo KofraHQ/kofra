@@ -195,6 +195,7 @@ export function sidebarHTML({ storeName, logo = null, path = "/", user, counts =
         ${link("/admin/users", "People", "users")}
         ${link("/admin/announcements", "Announcements", "bell")}
         ${link("/admin/settings", "Settings", "settings")}
+        ${link("/admin/server", "Server", "box")}
       </nav>` : "";
   return `
     <a class="store-switch" href="/" data-link aria-label="${esc(storeName)} home">

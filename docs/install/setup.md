@@ -13,6 +13,10 @@ contains a one-time **setup token**.
 The token is `KOFRA_SETUP_TOKEN` in the settings file. If you don't set one, Kofra makes a
 random one. Opening `/setup` without the token asks for it.
 
+## Server settings first (optional)
+
+On the first step there is a **Review server settings first** link. It opens the [settings console](/configure/settings#the-settings-console), where you can set the public address, point Kofra at your own PostgreSQL or an S3 bucket, and set up single sign-on or directory sign-in, testing each before you save. Save, restart if asked, then carry on with the wizard. You can skip it and do it later under **Admin → Server**.
+
 ## The wizard
 
 ![The setup wizard, with a live preview of the store](../images/setup.png){.shot}

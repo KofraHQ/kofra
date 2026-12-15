@@ -23,7 +23,9 @@ if (urlToken) {
   $("token-field").hidden = true;
   $("token-ok").hidden = false;
   $("token-ok").innerHTML = `${icon("circle-check")}<span>Setup token detected from your link</span>`;
+  sessionStorage.setItem("kofra-setup-token", urlToken);
 }
+$("server-link").href = `/setup/server${urlToken ? `?token=${encodeURIComponent(urlToken)}` : ""}`;
 
 /* ---------- step 1: name and short name ---------- */
 const slugify = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
