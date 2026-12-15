@@ -18,6 +18,8 @@ extension can update it from the store like any other.
 1. Open the **Kofra** icon in the activity bar and choose **Connect to a store**.
 2. Enter the store's address, for example `https://apps.example.com` (or `https://example.com/store` if the store
    is served under a path). The extension reads the store's name and which sign-in methods it offers.
+
+   ![Entering the store's address](/images/vscode-signin-address.png)
 3. Pick how to sign in, the same way you sign in on the website:
    - **Username and password**: the store's own accounts, and LDAP / Active Directory when the store uses it.
    - **In your browser**: for single sign-on (or any other method). The store opens at `/connect` with a short code,
@@ -26,6 +28,16 @@ extension can update it from the store like any other.
    - **Continue without signing in**, if the store is open to everyone.
    - **Use an API token instead**, if you'd rather paste one.
 
+   ![Choosing how to sign in to the store](/images/vscode-signin-choose.png)
+
+   With a username and password, VS Code asks for each in turn. The password is masked and only sent to the store.
+
+   ![The password prompt](/images/vscode-signin-password.png)
+
+   In the browser, the store asks you to confirm the code before VS Code gets access:
+
+   ![The store's approval page, showing the code to compare](/images/vscode-signin-approve.png)
+
 Nobody has to create or paste a token. When you sign in, the store makes a **read-only** API token for you,
 named "VS Code on <your computer>". The extension keeps it in VS Code's secret storage and never saves your
 password. The token can list and download what you can see, nothing more. It lasts 180 days, and when it
@@ -33,6 +45,12 @@ expires the view asks you to sign in again. You can see it, and revoke it, in th
 **Account → API tokens**. **Sign out** in the view deletes it as well.
 
 The top of the view shows the store's logo and name and who is signed in.
+
+![Signed in: the store's name, who is signed in, and its extensions](/images/vscode-signin-done.png)
+
+If the token expires or is revoked in the store, the view says so and offers **Sign in**:
+
+![The view after a sign-in has expired](/images/vscode-signin-expired.png)
 
 ::: warning Only approve codes you started
 The approval page asks you to compare the code with the one VS Code shows. Never approve a code that someone sent you:

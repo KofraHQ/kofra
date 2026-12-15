@@ -5,7 +5,10 @@
   const send = (m) => vscode.postMessage(m);
   const el = (tag, attrs = {}, ...kids) => {
     const n = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) { if (k === "class") n.className = v; else if (k === "html") n.innerHTML = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v); }
+    for (const [k, v] of Object.entries(attrs)) { if (k === "class") n.className = v;
+      // The page's security policy refuses style attributes, so styles go through the DOM instead (which it allows).
+      else if (k === "style") { for (const d of String(v).split(";")) { const i = d.indexOf(":"); if (i > 0) n.style.setProperty(d.slice(0, i).trim(), d.slice(i + 1).trim()); } }
+      else if (k === "html") n.innerHTML = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v); }
     for (const c of kids.flat(Infinity)) if (c != null && c !== false) n.append(c);
     return n;
   };
