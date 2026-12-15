@@ -14,8 +14,8 @@ larger stores you can use an [external PostgreSQL server](/configure/database).
 | Self-contained folder | Anything else with Node.js 22+ | [From source](./source) |
 
 The `.deb` and `.msi` include their own Node.js runtime; nothing else needs to be installed.
-Downloads are on the [Releases page](https://github.com/vineetjk/kofra/releases), each with a
-`SHA256SUMS` file.
+Get them from the [Download page](/download), which offers the right file for your system and
+lists every release, each with a `SHA256SUMS` file.
 
 ## Requirements
 

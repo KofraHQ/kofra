@@ -1,0 +1,17 @@
+---
+title: Download
+description: The latest Kofra release for your system, and every earlier release.
+outline: [2, 2]
+---
+
+# Download
+
+The latest release for the computer you're on comes first. Every file is checked by the
+`SHA256SUMS` file in its release. Which one do you need?
+
+- **Kofra server** is the store itself. Install it on a server, or a PC that stays on. Then follow
+  [First-run setup](./install/setup). It also runs with [Docker](./install/docker).
+- **Kofra Desktop** is optional: the store as an app on people's computers. See [Kofra Desktop](./use/desktop).
+- **Kofra for VS Code** browses and installs your store's extensions. See [Kofra for VS Code](./use/vscode-extension).
+
+<Downloads />

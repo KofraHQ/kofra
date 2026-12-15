@@ -14,6 +14,9 @@ hero:
       text: Get started
       link: /guide/quick-start
     - theme: alt
+      text: Download
+      link: /download
+    - theme: alt
       text: Install on a server
       link: /install/
     - theme: alt

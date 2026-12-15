@@ -8,7 +8,7 @@ them up to date, and lists what you installed. It's optional: the store works in
 ## Download
 
 Get it from the store's **Kofra Desktop** page (in the sidebar), or from the
-[Releases page](https://github.com/vineetjk/kofra/releases):
+[Download page](/download), which picks the file for your system:
 
 | System | File |
 | --- | --- |

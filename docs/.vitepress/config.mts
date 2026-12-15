@@ -20,6 +20,7 @@ export default defineConfig({
     logo: { light: "/logo.svg", dark: "/logo-dark.svg", alt: "Kofra" },
     nav: [
       { text: "Guide", link: "/guide/introduction", activeMatch: "^/(guide|install|configure|operate)/" },
+      { text: "Download", link: "/download", activeMatch: "^/download" },
       { text: "Publishing", link: "/publish/", activeMatch: "^/publish/" },
       { text: "Telemetry", link: "/telemetry/", activeMatch: "^/telemetry/" },
       { text: "Admin", link: "/admin/people", activeMatch: "^/admin/" },
@@ -52,6 +53,7 @@ export default defineConfig({
         collapsed: false,
         items: [
           { text: "Overview and requirements", link: "/install/" },
+          { text: "Download", link: "/download" },
           { text: "Ubuntu and Debian (.deb)", link: "/install/linux" },
           { text: "Windows (.msi)", link: "/install/windows" },
           { text: "Docker", link: "/install/docker" },
