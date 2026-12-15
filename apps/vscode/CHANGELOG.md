@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- First version published to the Visual Studio Marketplace. No other changes to the extension.
+
 ## 0.3.0
 
 - No changes to the extension. Its version follows Kofra's.

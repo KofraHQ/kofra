@@ -2,6 +2,16 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## 0.4.1
+
+No changes to the server or Kofra Desktop, and no migration. The VS Code extension is now published to the Visual Studio
+Marketplace (as `kofra.kofra`) when a release is tagged.
+
+### Changed
+
+- The release workflow publishes the extension with Marketplace trusted publishing (a GitHub OIDC token) instead of a
+  stored token, so there is no `VSCE_PAT` secret to manage. Open VSX still uses `OVSX_PAT`.
+
 ## 0.4.0
 
 Approval flows per app type, custom roles, and theme presets with gradients. One database migration
