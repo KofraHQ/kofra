@@ -42,6 +42,32 @@ interface AppRow {
 
 /* ---------------- access helpers ---------------- */
 
+/** Sends one file after the usual checks (who may see the app, release state) and counts the download. Package-manager views reuse it. */
+export async function serveArtifact(ctx: Ctx, req: FastifyRequest, reply: FastifyReply, id: string) {
+  const user = await viewer(ctx, req);
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new HttpError(404, "File not found");
+  const f = await ctx.db.one<{ id: string; file_name: string; storage_key: string; os: string; state: string; app_id: string; store_id: string; owner_id: string | null; visibility: string }>(
+    `SELECT f.id, f.file_name, f.storage_key, f.os, r.state, r.app_id, f.store_id, a.owner_id, a.visibility
+       FROM artifacts f JOIN releases r ON r.id = f.release_id JOIN apps a ON a.id = r.app_id WHERE f.id = $1`,
+    [id],
+  );
+  if (!f || !(await hasAccess(ctx, user, { id: f.app_id, visibility: f.visibility, owner_id: f.owner_id }))) throw new HttpError(404, "File not found");
+  const privileged = user && (user.role === "admin" || user.id === f.owner_id);
+  if (!["published", "deprecated"].includes(f.state) && !privileged) throw new HttpError(404, "File not found");
+  if (["published", "deprecated"].includes(f.state)) {
+    await ctx.db.query("INSERT INTO downloads (store_id, app_id, artifact_id, user_id, os) VALUES ($1, $2, $3, $4, $5)", [
+      f.store_id, f.app_id, f.id, user?.id ?? null, detectClient(req.headers).os,
+    ]);
+  }
+  const { stream, size } = await ctx.storage.open(f.storage_key);
+  return reply
+    .type("application/octet-stream")
+    .header("content-length", size)
+    .header("content-disposition", `attachment; filename="${f.file_name.replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(f.file_name)}`)
+    .header("x-content-type-options", "nosniff")
+    .send(stream);
+}
+
 async function viewer(ctx: Ctx, req: FastifyRequest): Promise<CurrentUser | undefined> {
   const store = await ctx.store();
   if (!store) throw new HttpError(503, "Store is not set up yet");
@@ -535,32 +561,9 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
   /* ---------- downloads ---------- */
 
   // The optional file name lets tools that read the name from the address (pip) see it.
+  const downloadFile = (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => serveArtifact(ctx, req, reply, req.params.id);
   app.get<{ Params: { id: string } }>("/download/:id/:name", downloadFile);
   app.get<{ Params: { id: string } }>("/download/:id", downloadFile);
-  async function downloadFile(req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
-    const user = await viewer(ctx, req);
-    if (!/^[0-9a-f-]{36}$/.test(req.params.id)) throw new HttpError(404, "File not found");
-    const f = await ctx.db.one<{ id: string; file_name: string; storage_key: string; os: string; state: string; app_id: string; store_id: string; owner_id: string | null; visibility: string }>(
-      `SELECT f.id, f.file_name, f.storage_key, f.os, r.state, r.app_id, f.store_id, a.owner_id, a.visibility
-         FROM artifacts f JOIN releases r ON r.id = f.release_id JOIN apps a ON a.id = r.app_id WHERE f.id = $1`,
-      [req.params.id],
-    );
-    if (!f || !(await hasAccess(ctx, user, { id: f.app_id, visibility: f.visibility, owner_id: f.owner_id }))) throw new HttpError(404, "File not found");
-    const privileged = user && (user.role === "admin" || user.id === f.owner_id);
-    if (!["published", "deprecated"].includes(f.state) && !privileged) throw new HttpError(404, "File not found");
-    if (["published", "deprecated"].includes(f.state)) {
-      await ctx.db.query("INSERT INTO downloads (store_id, app_id, artifact_id, user_id, os) VALUES ($1, $2, $3, $4, $5)", [
-        f.store_id, f.app_id, f.id, user?.id ?? null, detectClient(req.headers).os,
-      ]);
-    }
-    const { stream, size } = await ctx.storage.open(f.storage_key);
-    return reply
-      .type("application/octet-stream")
-      .header("content-length", size)
-      .header("content-disposition", `attachment; filename="${f.file_name.replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(f.file_name)}`)
-      .header("x-content-type-options", "nosniff")
-      .send(stream);
-  }
 
   /* ---------- ratings, reviews, likes ---------- */
 

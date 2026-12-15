@@ -1,4 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { buildRpm } from "./rpm-fixture.js";
 import { freshApp, releaseForm, setupStore, userAgent } from "./helpers.js";
 
 const basic = (token: string) => `Basic ${Buffer.from(`__token__:${token}`).toString("base64")}`;
@@ -67,5 +71,111 @@ describe("pip index", () => {
       expect(r.statusCode).toBe(who === pub ? 200 : 404);
     }
     expect((await app.inject({ method: "GET", url: "/pypi/simple/" })).body).not.toContain("bench-lib");
+  });
+});
+
+describe("APT and RPM repositories", () => {
+  let db: Awaited<ReturnType<typeof freshApp>>["db"];
+  const fixture = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url));
+  async function withPackages() {
+    const { app, db: database } = await freshApp();
+    db = database;
+    const admin = await setupStore(app, { reviewMode: "auto", requireSignIn: false });
+    const pub = await userAgent(app, admin, "pub@example.com", "publisher");
+    const member = await userAgent(app, admin, "ana@example.com", "member");
+    await pub.post("/api/v1/apps", { slug: "bench-tool", name: "Bench Tool", type: "linux", summary: "s", description: "d" });
+    const fd = new FormData();
+    fd.append("version", "1.2.0");
+    fd.append("files", new Blob([new Uint8Array(fixture("bench-tool_gz.deb"))]), "bench-tool_1.2.0-1_amd64.deb");
+    fd.append("files", new Blob([new Uint8Array(buildRpm({ name: "bench-tool", version: "1.2.0", release: "1", arch: "x86_64" }))]), "bench-tool-1.2.0-1.x86_64.rpm");
+    fd.append("files", new Blob(["not really a package"]), "broken_1.0_amd64.deb");
+    expect((await pub.post("/api/v1/apps/bench-tool/releases", fd)).statusCode).toBe(201);
+    return { app, admin, pub, member };
+  }
+
+  it("serves an APT repository with the package details, a Release file with matching hashes, and the files", async () => {
+    const { app } = await withPackages();
+    const packages = (await app.inject({ method: "GET", url: "/apt/Packages" })).body;
+    expect(packages).toContain("Package: bench-tool\nVersion: 1.2.0-1\nArchitecture: amd64");
+    expect(packages).toContain("Depends: libc6 (>= 2.31), libssl3");
+    expect(packages).toMatch(/Filename: pool\/[0-9a-f-]{36}\/bench-tool_1\.2\.0-1_amd64\.deb\nSize: \d+\nSHA256: [0-9a-f]{64}/);
+    expect(packages).not.toContain("broken"); // a file that isn't a package is left out, not fatal
+
+    const gz = await app.inject({ method: "GET", url: "/apt/Packages.gz" });
+    expect(gunzipSync(gz.rawPayload).toString()).toBe(packages);
+    const release = (await app.inject({ method: "GET", url: "/apt/Release" })).body;
+    const sum = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+    expect(release).toContain(` ${sum(packages)} ${Buffer.byteLength(packages)} Packages\n`);
+    expect(release).toContain(` ${sum(gz.rawPayload)} ${gz.rawPayload.length} Packages.gz\n`);
+    expect(release).toMatch(/^Origin: .+\nLabel: .+\nSuite: stable\nArchitectures: amd64\nDate: .+ UTC\nSHA256:/);
+
+    const filename = /Filename: (\S+)/.exec(packages)![1]!;
+    const file = await app.inject({ method: "GET", url: `/apt/${filename}` });
+    expect(file.statusCode).toBe(200);
+    expect(sum(file.rawPayload)).toBe(/SHA256: (\S+)/.exec(packages)![1]);
+  });
+
+  it("serves an RPM repository whose index points at a checksummed primary file", async () => {
+    const { app } = await withPackages();
+    const repomd = (await app.inject({ method: "GET", url: "/rpm/repodata/repomd.xml" })).body;
+    const href = /<location href="(repodata\/[^"]+)"/.exec(repomd)![1]!;
+    const gzSum = /<checksum type="sha256">([0-9a-f]{64})/.exec(repomd)![1]!;
+    expect(href).toBe(`repodata/${gzSum}-primary.xml.gz`);
+
+    const primaryGz = await app.inject({ method: "GET", url: `/rpm/${href}` });
+    expect(primaryGz.statusCode).toBe(200);
+    expect(createHash("sha256").update(primaryGz.rawPayload).digest("hex")).toBe(gzSum);
+    const xml = gunzipSync(primaryGz.rawPayload).toString();
+    expect(createHash("sha256").update(xml).digest("hex")).toBe(/<open-checksum type="sha256">([0-9a-f]{64})/.exec(repomd)![1]);
+    expect(xml).toContain('packages="1"');
+    expect(xml).toContain('<name>bench-tool</name><arch>x86_64</arch><version epoch="0" ver="1.2.0" rel="1"/>');
+    expect(xml).toContain('<rpm:entry name="bench-lib" flags="GE" epoch="0" ver="1.0" rel="1"/>');
+    expect(xml).not.toContain("rpmlib(");
+    expect(xml).toMatch(/<rpm:header-range start="\d+" end="\d+"\/>/);
+
+    const rpm = await app.inject({ method: "GET", url: `/rpm/${/<location href="(pool\/[^"]+)"/.exec(xml)![1]}` });
+    expect(rpm.statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: `/rpm/repodata/${"0".repeat(64)}-primary.xml.gz` })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: "/rpm/repodata/evil.xml" })).statusCode).toBe(404);
+  });
+
+  it("applies the store's access rules, asks for a token, and counts installs per person", async () => {
+    const { app, admin, pub, member } = await withPackages();
+    const team = (await admin.post("/api/v1/teams", { name: "Hardware" })).json();
+    await admin.post(`/api/v1/teams/${team.id}/members`, { email: "pub@example.com" });
+    await pub.patch("/api/v1/apps/bench-tool", { visibility: "request", teamIds: [team.id] });
+    for (const url of ["/apt/Packages", "/rpm/repodata/repomd.xml"]) {
+      // Locked for people outside the team, open for people inside.
+      const token = (await member.post("/api/v1/tokens", { name: "apt" })).json().token as string;
+      const seen = await app.inject({ method: "GET", url, headers: { authorization: basic(token) } });
+      expect(seen.statusCode).toBe(200);
+    }
+    const memberToken = (await member.post("/api/v1/tokens", { name: "apt2" })).json().token as string;
+    expect((await app.inject({ method: "GET", url: "/apt/Packages", headers: { authorization: basic(memberToken) } })).body).toBe("");
+    const pubToken = (await pub.post("/api/v1/tokens", { name: "apt" })).json().token as string;
+    const listed = (await app.inject({ method: "GET", url: "/apt/Packages", headers: { authorization: basic(pubToken) } })).body;
+    expect(listed).toContain("Package: bench-tool");
+    const filename = /Filename: (\S+)/.exec(listed)![1]!;
+    expect((await app.inject({ method: "GET", url: `/apt/${filename}`, headers: { authorization: basic(memberToken) } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: `/apt/${filename}`, headers: { authorization: basic(pubToken) } })).statusCode).toBe(200);
+    expect(((await admin.get("/api/v1/apps/bench-tool")).json().downloads.total)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("asks for a token when sign-in is required", async () => {
+    const { app } = await setup(true);
+    for (const url of ["/apt/Release", "/apt/Packages.gz", "/rpm/repodata/repomd.xml"]) {
+      const r = await app.inject({ method: "GET", url });
+      expect(r.statusCode, url).toBe(401);
+      expect(r.headers["www-authenticate"]).toContain("Basic");
+    }
+  });
+
+  it("reads each package once and remembers the answer", async () => {
+    const { app } = await withPackages();
+    await app.inject({ method: "GET", url: "/apt/Packages" });
+    const stored = await db.query<{ file_name: string; info: Record<string, unknown> | null; error: string | null }>(
+      "SELECT f.file_name, m.info, m.error FROM package_meta m JOIN artifacts f ON f.id = m.artifact_id WHERE m.kind = 'deb' ORDER BY f.file_name");
+    expect(stored.find((r) => r.file_name.startsWith("bench"))!.info).toMatchObject({ name: "bench-tool", version: "1.2.0-1" });
+    expect(stored.find((r) => r.file_name.startsWith("broken"))!.error).toMatch(/Not a .deb/);
   });
 });

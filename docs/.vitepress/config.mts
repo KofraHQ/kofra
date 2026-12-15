@@ -29,7 +29,7 @@ export default defineConfig({
         items: [
           { text: "Kofra Desktop", link: "/use/desktop" },
           { text: "Installing a VS Code extension", link: "/use/vscode-extensions" },
-          { text: "Installing with pip", link: "/use/package-managers" },
+          { text: "Installing with pip, apt and dnf", link: "/use/package-managers" },
           { text: "Roadmap", link: "/roadmap" },
           { text: "Contributing", link: "/contributing/development" },
           { text: "Releases", link: `${repo}/releases` },
@@ -87,7 +87,7 @@ export default defineConfig({
         items: [
           { text: "Finding and installing apps", link: "/use/browsing" },
           { text: "Kofra Desktop", link: "/use/desktop" },
-          { text: "Installing with pip", link: "/use/package-managers" },
+          { text: "Installing with pip, apt and dnf", link: "/use/package-managers" },
         ],
       },
       {
