@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A new README for the Marketplace page: features, getting started, commands, settings, privacy and troubleshooting.
+- **Learn more** on the Marketplace page opens the extension's documentation.
+- The icon has all four corners rounded.
+
 ## 0.4.1
 
 - First version published to the Visual Studio Marketplace. No other changes to the extension.

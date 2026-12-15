@@ -2,9 +2,21 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
-## Unreleased
+## 0.5.0
 
-One database migration (`0015_network_reports`), applied automatically at start.
+A network check for every upload: approvers see which internet addresses a file may contact before they approve it,
+with sandbox results from CAPE or any other sandbox next to it.
+
+**Before upgrading:**
+
+- **One database migration** (`0015_network_reports`), applied automatically at start. Back up the database first:
+  going back to 0.4.x after it has run is not supported.
+- **Only files uploaded after the upgrade are checked.** Releases already waiting for approval have no network
+  report, and can be approved as before.
+- **Approving waits for the check.** A release can't be approved while its files are still being read, which takes
+  seconds for most files. A check that fails doesn't block approval.
+- **Set your allowed addresses** in **Admin → Settings → Access and review**. Until you do, every internet address a
+  file contains is flagged as **Not allowed** for approvers to look at.
 
 ### Added
 
@@ -25,10 +37,21 @@ One database migration (`0015_network_reports`), applied automatically at start.
 - The ready-made **Desktop software** and **Mobile apps** approval flows ask publishers which internet addresses the
   app contacts.
 
+### Changed
+
+- **Kofra Desktop downloads.** The store's Desktop page links straight to the latest Kofra Desktop installer for each
+  system, instead of sending people to the GitHub releases page. `KOFRA_DESKTOP_URL` is now only needed to send those
+  downloads to an internal mirror. Other links to GitHub in the store point to the documentation.
+- **Kofra for VS Code** is on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=kofra.kofra),
+  and the documentation now points there. Its Marketplace page has a new README: features, sign-in, commands,
+  settings, privacy and troubleshooting.
+
 ### Fixed
 
 - Saving some store settings no longer resets others to their defaults (for example `allowedEmailDomains`, or sign-in
   and telemetry retention when only one setting is sent through the API).
+- The app icon of Kofra Desktop and Kofra for VS Code has all four corners rounded.
+- The store fits the browser window, with the sidebar and footer staying in place while the page scrolls.
 
 ## 0.4.1
 
