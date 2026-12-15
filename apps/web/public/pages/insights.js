@@ -1,4 +1,4 @@
-import { ApiError, OS, api, appTile, compact, date, emptyState, esc, icon, lineChart, osLabel, timeAgo, toast } from "/assets/ui.js";
+import { ApiError, OS, api, appTile, compact, date, emptyState, esc, icon, lineChart, osLabel, storeOrigin, timeAgo, toast } from "/assets/ui.js";
 
 // Sessions are the headline series, so they carry the brand colour; users is context, so it's
 // neutral and dashed; errors use the danger colour because that's what they are.
@@ -33,7 +33,7 @@ export async function render(view, ctx, [slug]) {
 
   /* ---------- setup: key and SDK snippets ---------- */
   function renderSetup() {
-    const server = location.origin;
+    const server = storeOrigin;
     const k = key ?? "kti_…";
     $("setup").innerHTML = `
       <div class="panel-head"><h2>${key ? "Connect your app" : "Turn on telemetry"}</h2>

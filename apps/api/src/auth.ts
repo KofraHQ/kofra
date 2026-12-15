@@ -22,7 +22,7 @@ export async function createSession(ctx: Ctx, reply: FastifyReply, req: FastifyR
   );
   await ctx.db.query("UPDATE users SET last_login_at = now() WHERE id = $1", [user.id]);
   const secure = ctx.config.publicUrl?.startsWith("https://") || req.protocol === "https";
-  reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure, expires });
+  reply.setCookie(SESSION_COOKIE, token, { path: ctx.config.basePath || "/", httpOnly: true, sameSite: "lax", secure, expires });
 }
 
 interface UserRow {
@@ -232,7 +232,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.post("/api/v1/auth/logout", async (req, reply) => {
     if (req.user?.sessionId) await ctx.db.query("DELETE FROM sessions WHERE id = $1", [req.user.sessionId]);
-    reply.clearCookie(SESSION_COOKIE, { path: "/" });
+    reply.clearCookie(SESSION_COOKIE, { path: ctx.config.basePath || "/" });
     return { ok: true };
   });
 

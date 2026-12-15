@@ -1,6 +1,6 @@
 import { showAnnouncements } from "/assets/announce.js";
 import { mountUpdateStrip } from "/assets/update-strip.js";
-import { ApiError, api, desktop, emptyState, esc, icon, isCurrentPath, sidebarHTML, toast, topbarHTML } from "/assets/ui.js";
+import { ApiError, api, desktop, emptyState, esc, icon, isCurrentPath, sidebarHTML, strip, toast, topbarHTML, url } from "/assets/ui.js";
 
 /*
  * The signed-in shell: loads the store and the user, renders the sidebar and routes between
@@ -36,14 +36,14 @@ const $ = (id) => document.getElementById(id);
 
 const status = await api("/api/v1/setup/status");
 if (status.setupRequired) {
-  location.replace("/setup");
+  location.replace(url("/setup"));
   await new Promise(() => {});
 }
 
 const store = await api("/api/v1/store");
 const { user } = await api("/api/v1/auth/session");
 if (!user && store.requireSignIn) {
-  location.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+  location.replace(`${url("/login")}?next=${encodeURIComponent(location.pathname + location.search)}`);
   await new Promise(() => {});
 }
 
@@ -77,7 +77,7 @@ const ctx = {
 };
 
 function renderSidebar() {
-  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, logo: store.logo, path: location.pathname, user, counts });
+  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, logo: store.logo, path: strip(location.pathname), user, counts });
   if (!user) $("sidebar").querySelector(".sidebar-foot").innerHTML = `<a class="btn btn-secondary btn-sm" style="width:100%" href="/login" >${icon("log-in")}<span>Sign in</span></a>`;
 }
 
@@ -88,7 +88,7 @@ function markSidebar() {
   for (const a of nav.querySelectorAll("a[data-link]")) {
     const href = new URL(a.href).pathname;
     if (a.closest(".store-switch")) continue;
-    if (isCurrentPath(href, location.pathname)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    if (isCurrentPath(strip(href), strip(location.pathname))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
 }
 
@@ -106,7 +106,7 @@ const busy = (on) => {
 let current = 0;
 async function route() {
   const ticket = ++current;
-  const path = location.pathname;
+  const path = strip(location.pathname);
   $("shell").removeAttribute("data-nav-open");
   busy(false);
   markSidebar();
@@ -137,7 +137,7 @@ async function route() {
     busy(false);
     console.error(err);
     if (err instanceof ApiError && err.status === 404) return notFound(view);
-    if (err instanceof ApiError && err.status === 401) return location.replace(`/login?next=${encodeURIComponent(path)}`);
+    if (err instanceof ApiError && err.status === 401) return location.replace(`${url("/login")}?next=${encodeURIComponent(location.pathname)}`);
     view.innerHTML = emptyState("triangle-alert", "This page couldn't load", esc(err.message));
   }
 }
@@ -149,6 +149,7 @@ function notFound(view) {
 }
 
 function navigate(href, { replace = false } = {}) {
+  href = url(strip(href));
   if (href === location.pathname + location.search && !replace) return;
   history[replace ? "replaceState" : "pushState"](null, "", href);
   window.scrollTo(0, 0);
@@ -204,7 +205,7 @@ document.addEventListener("click", async (e) => {
 // The search box is the filter on All apps; from any other page, go there with it focused.
 function openSearch() {
   const q = document.getElementById("q");
-  if (location.pathname === "/browse" && q) q.focus();
+  if (strip(location.pathname) === "/browse" && q) q.focus();
   else navigate("/browse?focus=1");
 }
 document.addEventListener("keydown", (e) => {

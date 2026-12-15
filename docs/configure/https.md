@@ -40,6 +40,44 @@ server {
 }
 ```
 
+## Under a path (https://example.com/store)
+
+If you can't give the store its own subdomain, serve it under a path on a site that already has
+HTTPS. Set one of these, then restart Kofra:
+
+```
+KOFRA_PUBLIC_URL=https://example.com/store
+# or, equivalently
+KOFRA_BASE_PATH=/store
+```
+
+Kofra then prefixes every link, redirect, cookie and download address with `/store`. It accepts
+requests with or without the prefix, so either proxy style works. The certificate stays the one
+your site already has.
+
+```nginx
+# keep the prefix (simplest)
+location /store/ {
+  proxy_pass http://127.0.0.1:8080;
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  client_max_body_size 2g;
+  proxy_buffering off;
+  proxy_read_timeout 1h;
+}
+
+# or strip the prefix: note the trailing slash on proxy_pass
+location /store/ {
+  proxy_pass http://127.0.0.1:8080/;
+  # same headers as above
+}
+```
+
+Notes: the base path can't begin with a name Kofra uses (`/api`, `/apps`, `/admin`, `/assets` and
+similar). Browsers need import-map support (Chrome 89, Safari 16.4, Firefox 108 or newer). Kofra
+Desktop and the VS Code extension keep the path when you give them `https://example.com/store`.
+Apps that call the telemetry or API endpoints must use the address with `/store` in it.
+
 ## Caddy
 
 Caddy gets a certificate for you and streams responses by default:

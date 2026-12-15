@@ -1,4 +1,4 @@
-import { ApiError, api, crateMark, esc, icon, isWideLogo, storeLogoHTML, themeToggleHTML } from "/assets/ui.js";
+import { ApiError, api, crateMark, esc, icon, isWideLogo, storeLogoHTML, strip, themeToggleHTML } from "/assets/ui.js";
 
 /* /forgot-password asks for a link by email. /reset-password#<token> sets a new password. */
 
@@ -14,7 +14,7 @@ const say = (kind, text) => { $("msg")?.remove(); form.insertAdjacentHTML("after
 const token = location.hash.slice(1);
 history.replaceState(null, "", location.pathname);
 
-if (location.pathname === "/reset-password" && token) {
+if (strip(location.pathname) === "/reset-password" && token) {
   $("lead").textContent = "Choose a new password. Use at least 12 characters.";
   form.innerHTML = `<div class="field"><label class="label" for="pw">New password</label><input class="input" id="pw" type="password" autocomplete="new-password" minlength="12" required autofocus></div>
     <div class="field"><label class="label" for="pw2">Repeat it</label><input class="input" id="pw2" type="password" autocomplete="new-password" required></div>
@@ -30,7 +30,7 @@ if (location.pathname === "/reset-password" && token) {
       form.insertAdjacentHTML("beforeend", `<a class="btn btn-primary btn-lg auth-submit" href="/login">Sign in</a>`);
     } catch (err) { say("danger", err instanceof ApiError ? `${err.message} ${err.detailText}`.trim() : "Couldn't save the password. Try again."); }
   });
-} else if (location.pathname === "/reset-password") {
+} else if (strip(location.pathname) === "/reset-password") {
   $("title").textContent = "This link isn't valid";
   $("lead").innerHTML = `Open the link from your email again, or <a href="/forgot-password">ask for a new one</a>.`;
 } else if (!methods.passwordReset) {

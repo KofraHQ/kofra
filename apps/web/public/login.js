@@ -1,15 +1,15 @@
-import { ApiError, api, crateMark, esc, icon, isWideLogo, storeLogoHTML, themeToggleHTML } from "/assets/ui.js";
+import { ApiError, api, crateMark, esc, icon, isWideLogo, storeLogoHTML, themeToggleHTML, url } from "/assets/ui.js";
 
 const $ = (id) => document.getElementById(id);
 const status = await api("/api/v1/setup/status");
-if (status.setupRequired) location.replace("/setup");
+if (status.setupRequired) location.replace(url("/setup"));
 
 const next = (() => {
   const n = new URLSearchParams(location.search).get("next") ?? "/";
   return n.startsWith("/") && !n.startsWith("//") ? n : "/";
 })();
 
-if ((await api("/api/v1/auth/session")).user) location.replace(next);
+if ((await api("/api/v1/auth/session")).user) location.replace(url(next));
 
 const [store, methods] = await Promise.all([api("/api/v1/store"), api("/api/v1/auth/methods")]);
 document.title = `Sign in · ${store.name}`;
@@ -75,7 +75,7 @@ $("form").addEventListener("submit", async (e) => {
   $("submit").textContent = "Signing in…";
   try {
     await api("/api/v1/auth/login", { method: "POST", body: { username: form.username.value.trim(), password: form.password.value } });
-    location.replace(next);
+    location.replace(url(next));
   } catch (err) {
     msg.innerHTML = `<div class="alert alert-danger">${icon("triangle-alert")}<span>${esc(err instanceof ApiError ? err.message : "Couldn't sign in. Try again.")}</span></div>`;
     form.password.value = "";

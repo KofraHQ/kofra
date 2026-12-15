@@ -28,6 +28,7 @@ export function oidcRoutes(app: FastifyInstance, ctx: Ctx) {
   const cfg = ctx.config.oidc;
   if (!cfg) return;
   const doFetch = ctx.fetch ?? fetch;
+  const cfgBase = ctx.config.basePath;
   const redirectUri = () => {
     if (!ctx.config.publicUrl) throw new HttpError(503, "Single sign-on needs the store's public address", "Set KOFRA_PUBLIC_URL to the address people use, such as https://apps.example.com.");
     return `${ctx.config.publicUrl}/api/v1/auth/oidc/callback`;
@@ -53,7 +54,7 @@ export function oidcRoutes(app: FastifyInstance, ctx: Ctx) {
     return keys.set;
   }
 
-  const fail = (reply: import("fastify").FastifyReply, code: string) => reply.clearCookie(COOKIE, { path: "/" }).redirect(`/login?sso_error=${code}`);
+  const fail = (reply: import("fastify").FastifyReply, code: string) => reply.clearCookie(COOKIE, { path: cfgBase || "/" }).redirect(`/login?sso_error=${code}`);
 
   app.get<{ Querystring: { next?: string } }>("/api/v1/auth/oidc/start", async (req, reply) => {
     let doc: Discovery;
@@ -64,7 +65,7 @@ export function oidcRoutes(app: FastifyInstance, ctx: Ctx) {
     const a: Attempt = { state: b64(randomBytes(16)), nonce: b64(randomBytes(16)), verifier: b64(randomBytes(32)), next: safeNext(req.query.next), exp: Date.now() + WINDOW_MS };
     const secure = ctx.config.publicUrl?.startsWith("https://") ?? false;
     // lax so the cookie comes back when the provider sends the person to the callback.
-    reply.setCookie(COOKIE, ctx.secrets.encrypt(JSON.stringify(a)), { path: "/api/v1/auth/oidc", httpOnly: true, sameSite: "lax", secure, maxAge: WINDOW_MS / 1000 });
+    reply.setCookie(COOKIE, ctx.secrets.encrypt(JSON.stringify(a)), { path: `${ctx.config.basePath}/api/v1/auth/oidc`, httpOnly: true, sameSite: "lax", secure, maxAge: WINDOW_MS / 1000 });
     const u = new URL(doc.authorization_endpoint);
     u.search = new URLSearchParams({
       response_type: "code", client_id: cfg.clientId, redirect_uri: redirectUri(), scope: cfg.scopes,
@@ -107,7 +108,7 @@ export function oidcRoutes(app: FastifyInstance, ctx: Ctx) {
       const groups = (Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : []).map(String);
       const user = await upsertOidcUser(ctx, store.id, cfg, { subject: String(claims.sub), email, name: typeof claims.name === "string" ? claims.name : undefined, groups });
       if (user.status !== "active") return fail(reply, "disabled");
-      reply.clearCookie(COOKIE, { path: "/api/v1/auth/oidc" });
+      reply.clearCookie(COOKIE, { path: `${ctx.config.basePath}/api/v1/auth/oidc` });
       await createSession(ctx, reply, req, user);
       return reply.redirect(a.next);
     } catch (err) {

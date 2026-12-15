@@ -1,4 +1,4 @@
-import { crateMark, desktop, esc, icon, toast } from "/assets/ui.js";
+import { crateMark, desktop, esc, icon, storeOrigin, toast } from "/assets/ui.js";
 
 export async function render(view, ctx) {
   ctx.setTitle("Kofra Desktop");
@@ -29,8 +29,8 @@ export async function render(view, ctx) {
     </div>
     <section class="card panel" style="margin-top:var(--s-8)">
       <div class="panel-head"><h2>Connect it to this store</h2><p>When Kofra Desktop asks for your store's address, use:</p></div>
-      <div class="key-row"><code>${esc(location.origin)}</code><button class="btn btn-secondary btn-sm" type="button" data-copy>${icon("copy")}<span>Copy</span></button></div>
+      <div class="key-row"><code>${esc(storeOrigin)}</code><button class="btn btn-secondary btn-sm" type="button" data-copy>${icon("copy")}<span>Copy</span></button></div>
       <p class="help">Then sign in with the same account you use here${ctx.store.requireSignIn ? "" : " (or browse without signing in)"}.</p>
     </section>`;
-  view.querySelector("[data-copy]").addEventListener("click", () => navigator.clipboard.writeText(location.origin).then(() => toast("Address copied")));
+  view.querySelector("[data-copy]").addEventListener("click", () => navigator.clipboard.writeText(storeOrigin).then(() => toast("Address copied")));
 }

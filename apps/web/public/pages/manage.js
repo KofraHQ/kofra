@@ -1,4 +1,4 @@
-import { ApiError, OS, api, appTile, bytes, date, esc, icon, platformLabel, timeAgo, toast, upload } from "/assets/ui.js";
+import { ApiError, OS, api, appTile, bytes, date, esc, icon, platformLabel, storeOrigin, timeAgo, toast, upload } from "/assets/ui.js";
 
 /* Mirrors the server's file-name rules so publishers see the platform before uploading. */
 function guessOs(n) {
@@ -115,7 +115,7 @@ export async function render(view, ctx, [slug]) {
         <div class="panel-head"><h2>Publish from CI</h2><p>Releases can come straight from your pipeline with an API token.</p></div>
         <pre class="code"><code>- uses: vineetjk/kofra/integrations/github-action@main
   with:
-    server: ${esc(location.origin)}
+    server: ${esc(storeOrigin)}
     token: \${{ secrets.KOFRA_TOKEN }}
     app: ${esc(slug)}
     version: \${{ github.ref_name }}

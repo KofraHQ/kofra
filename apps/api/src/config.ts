@@ -54,6 +54,8 @@ export interface Config {
   webRoot: string;
   migrationsDir: string;
   setupToken?: string;
+  /** Where the store lives under its host, e.g. "/store" for https://host/store. Empty when it has the whole host. */
+  basePath: string;
   /** Public URL, used for secure cookies and links, e.g. https://apps.example.com */
   publicUrl?: string;
   sessionDays: number;
@@ -75,6 +77,34 @@ export interface Config {
   updateRepo: string;
   /** With an external PostgreSQL and an old built-in database folder, copy the data across once. */
   importBuiltIn: boolean;
+}
+
+/** First path segments Kofra uses itself; a base path can't start with one, or "/apps/x" could mean two things. */
+export const RESERVED_SEGMENTS = ["api", "apps", "assets", "browse", "admin", "login", "setup", "download", "media", "brand", "pypi", "apt", "rpm", "vscode", "ingest", "healthz", "theme.css", "account", "desktop", "installed", "publish", "manage", "insights", "my-apps", "guides", "developer-access", "forgot-password", "reset-password"];
+
+/**
+ * The base path ("" or "/store") and the public address with it. KOFRA_BASE_PATH wins; otherwise the path of
+ * KOFRA_PUBLIC_URL is used, so https://host/store alone is enough.
+ */
+export function resolveBase(publicUrl: string | undefined, basePath: string | undefined): { basePath: string; publicUrl: string | undefined } {
+  let origin: string | undefined;
+  let pathFromUrl = "";
+  if (publicUrl) {
+    try {
+      const u = new URL(publicUrl);
+      origin = u.origin;
+      pathFromUrl = u.pathname;
+    } catch { origin = publicUrl.replace(/\/+$/, ""); }
+  }
+  const raw = (basePath ?? pathFromUrl ?? "").trim();
+  const clean = raw.replace(/^\/*/, "/").replace(/\/+$/, "");
+  const base = clean === "/" ? "" : clean;
+  if (base) {
+    if (!/^\/[A-Za-z0-9._~-]+(\/[A-Za-z0-9._~-]+)*$/.test(base)) throw new Error(`KOFRA_BASE_PATH "${raw}" isn't a valid path. Use something like /store.`);
+    const first = base.split("/")[1]!;
+    if (RESERVED_SEGMENTS.includes(first.toLowerCase())) throw new Error(`KOFRA_BASE_PATH can't start with /${first}: Kofra uses that name itself. Choose another, such as /store.`);
+  }
+  return { basePath: base, publicUrl: origin ? `${origin}${base}` : undefined };
 }
 
 /**
@@ -132,7 +162,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const ldapUrl = get("KOFRA_LDAP_URL");
   const oidcIssuer = get("KOFRA_OIDC_ISSUER");
   const s3Bucket = get("KOFRA_S3_BUCKET");
+  const base = resolveBase(get("KOFRA_PUBLIC_URL") || undefined, get("KOFRA_BASE_PATH") === undefined ? undefined : get("KOFRA_BASE_PATH"));
   return {
+    basePath: base.basePath,
     host: get("KOFRA_HOST") ?? "0.0.0.0",
     port: Number(get("KOFRA_PORT") ?? 8080),
     databaseUrl: get("DATABASE_URL") || undefined,
@@ -141,7 +173,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webRoot: get("KOFRA_WEB_ROOT") ?? resourceDir("web"),
     migrationsDir: get("KOFRA_MIGRATIONS_DIR") ?? resourceDir("migrations"),
     setupToken: get("KOFRA_SETUP_TOKEN") || undefined,
-    publicUrl: get("KOFRA_PUBLIC_URL")?.replace(/\/$/, "") || undefined,
+    publicUrl: base.publicUrl,
     sessionDays: Number(get("KOFRA_SESSION_DAYS") ?? 14),
     demo: bool("KOFRA_DEMO", false),
     logLevel: get("KOFRA_LOG_LEVEL") ?? "info",

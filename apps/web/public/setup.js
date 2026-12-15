@@ -1,8 +1,8 @@
-import { TABLE_HEAD, appRowHTML, crateMark, esc, icon, sidebarHTML, themeToggleHTML, topbarHTML } from "/assets/ui.js";
+import { TABLE_HEAD, appRowHTML, crateMark, esc, icon, sidebarHTML, themeToggleHTML, topbarHTML, url } from "/assets/ui.js";
 
 const status = await fetch("/api/v1/setup/status").then((r) => r.json());
 if (!status.setupRequired) {
-  location.replace("/");
+  location.replace(url("/"));
   await new Promise(() => {});
 }
 
@@ -25,7 +25,7 @@ if (urlToken) {
   $("token-ok").innerHTML = `${icon("circle-check")}<span>Setup token detected from your link</span>`;
   sessionStorage.setItem("kofra-setup-token", urlToken);
 }
-$("server-link").href = `/setup/server${urlToken ? `?token=${encodeURIComponent(urlToken)}` : ""}`;
+$("server-link").href = `${url("/setup/server")}${urlToken ? `?token=${encodeURIComponent(urlToken)}` : ""}`;
 
 /* ---------- step 1: name and short name ---------- */
 const slugify = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
@@ -207,7 +207,7 @@ form.addEventListener("submit", async (e) => {
       await fetch("/api/v1/ai/settings", { method: "PUT", headers: { "content-type": "application/json" },
         body: JSON.stringify({ baseUrl: ai.baseUrl, model: ai.model, ...(ai.apiKey ? { apiKey: ai.apiKey } : {}) }) }).catch(() => {});
     }
-    return location.replace("/");
+    return location.replace(url("/"));
   }
   const p = await res.json().catch(() => ({}));
   btn.disabled = false;

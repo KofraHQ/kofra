@@ -85,7 +85,7 @@ async function checkUpdates({ notify = true } = {}) {
       body: updates.length === 1 ? `You have ${updates[0].from}. Open Kofra to update.` : updates.map((u) => u.name).join(", "),
       icon: icon(),
     });
-    n.on("click", () => { show(); win.loadURL(new URL("/installed", s).href); });
+    n.on("click", () => { show(); win.loadURL(`${s.replace(/\/+$/, "")}/installed`); });
     n.show();
   }
   return updates;
@@ -99,7 +99,7 @@ function buildTray() {
   tray.on("click", show);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open Kofra", click: show },
-    { label: "Installed apps", click: () => { show(); if (storeUrl()) win.loadURL(new URL("/installed", storeUrl()).href); } },
+    { label: "Installed apps", click: () => { show(); if (storeUrl()) win.loadURL(`${storeUrl().replace(/\/+$/, "")}/installed`); } },
     { label: "Check for updates", click: async () => { const u = await checkUpdates({ notify: false }); dialog.showMessageBox({ message: u.length ? `${u.length} update${u.length > 1 ? "s" : ""} available` : "Everything is up to date", detail: u.map((x) => `${x.name}: ${x.from} → ${x.to}`).join("\n") }); } },
     { type: "separator" },
     { label: "Change store…", click: () => { writeSettings({ ...readSettings(), storeUrl: undefined }); show(); load(); } },
@@ -121,12 +121,14 @@ ipcMain.handle("kofra:connect", async (_e, url) => {
   let u;
   try { u = new URL(url); } catch { throw new Error("That doesn't look like a web address. Try https://apps.example.com"); }
   if (!/^https?:$/.test(u.protocol)) throw new Error("Use an http:// or https:// address");
-  const res = await net.fetch(new URL("/api/v1/store", u.origin).href).catch(() => { throw new Error("Couldn't reach that address. Check it and your network connection."); });
+  // The store may live under a path (https://host/store), so keep it.
+  const base = u.origin + u.pathname.replace(/\/+$/, "");
+  const res = await net.fetch(`${base}/api/v1/store`).catch(() => { throw new Error("Couldn't reach that address. Check it and your network connection."); });
   if (!res.ok) throw new Error(`That address didn't answer like a Kofra store (HTTP ${res.status})`);
   const store = await res.json();
   const s = readSettings();
-  const recent = [{ url: u.origin, name: store.name }, ...(s.recent ?? []).filter((r) => r.url !== u.origin)].slice(0, 5);
-  writeSettings({ ...s, storeUrl: u.origin, recent });
+  const recent = [{ url: base, name: store.name }, ...(s.recent ?? []).filter((r) => r.url !== base)].slice(0, 5);
+  writeSettings({ ...s, storeUrl: base, recent });
   load();
   return store.name;
 });

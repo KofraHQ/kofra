@@ -1,4 +1,4 @@
-import { api, date, esc, icon, initials, timeAgo, toast } from "/assets/ui.js";
+import { api, date, esc, icon, initials, timeAgo, toast, url } from "/assets/ui.js";
 
 const ROLE_TEXT = {
   admin: "You can manage the store, people and every app.",
@@ -70,7 +70,7 @@ export async function render(view, ctx) {
   view.addEventListener("click", async (e) => {
     if (e.target.closest('[data-action="logout"]')) {
       await api("/api/v1/auth/logout", { method: "POST" });
-      location.href = "/login";
+      location.href = url("/login");
     }
     const revoke = e.target.closest("[data-revoke]")?.dataset.revoke;
     if (revoke && confirm("Revoke this token? Anything using it will stop working.")) {

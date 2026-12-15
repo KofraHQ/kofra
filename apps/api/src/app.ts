@@ -20,6 +20,7 @@ import { LocalStorage } from "./storage.js";
 import { oidcRoutes } from "./oidc.js";
 import { passwordRoutes } from "./password.js";
 import { accessRequestRoutes } from "./access-requests.js";
+import { baseCss, baseHtml, installBasePath, stripBase } from "./base.js";
 import { serverSettingsRoutes } from "./server-settings.js";
 import { storeRoutes } from "./store.js";
 import { repoRoutes } from "./repos.js";
@@ -50,7 +51,7 @@ export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage
 export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; s3Fetch?: Fetch; storage?: import("./storage.js").Storage; mailTransport?: import("./mail.js").TransportFactory; settingsEnv?: NodeJS.ProcessEnv; settingsProbes?: import("./server-settings.js").Probes; restart?: () => void }): KofraApi {
   const { db, config } = opts;
   const setupToken = config.setupToken ?? newToken();
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: true });
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: true, rewriteUrl: (req) => stripBase(req.url ?? "/", config.basePath) });
 
   let cached: StoreRow | undefined;
   const ctx: Ctx = {
@@ -73,6 +74,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   app.register(cookie);
   app.register(multipart, { limits: { fileSize: 64 * 1024 ** 3, files: 50, fields: 200 } });
   installErrorHandler(app);
+  installBasePath(app, config);
   installAuth(app, ctx);
 
   app.addHook("onSend", async (_req, reply) => {
@@ -101,14 +103,29 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   /* ---------- web UI ---------- */
   // Files are checked with the browser on every use (no-cache) but only sent again when they changed (ETag),
   // so moving around and reloading re-download nothing.
+  const transformed = new Map<string, { key: string; body: string }>();
   const sendFile = async (reply: FastifyReply, name: string, cache = "no-cache", req?: FastifyRequest) => {
     try {
       const path = join(config.webRoot, name);
       const info = await stat(path);
-      const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
-      reply.header("etag", etag).header("cache-control", cache);
+      const ext = extname(name);
+      let etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+      reply.header("cache-control", cache);
+      // Under a base path, pages and stylesheets get their links rewritten once per file version.
+      const rewrite = config.basePath && (ext === ".html" || ext === ".css");
+      if (rewrite) etag = etag.replace(/"$/, `-b"`);
+      reply.header("etag", etag);
       if (req?.headers["if-none-match"] === etag) return reply.code(304).send();
-      return reply.type(MIME[extname(name)] ?? "application/octet-stream").send(await readFile(path));
+      if (rewrite) {
+        let hit = transformed.get(name);
+        if (!hit || hit.key !== etag) {
+          const text = (await readFile(path, "utf8"));
+          hit = { key: etag, body: ext === ".html" ? baseHtml(text, config.basePath) : baseCss(text, config.basePath) };
+          transformed.set(name, hit);
+        }
+        return reply.type(MIME[ext] ?? "text/plain").send(hit.body);
+      }
+      return reply.type(MIME[ext] ?? "application/octet-stream").send(await readFile(path));
     } catch {
       throw new HttpError(404, "Not found");
     }

@@ -88,6 +88,15 @@ describe("settings console: saving", () => {
     expect((await new Agent(app).req("PUT", URL_, { values: { KOFRA_PORT: "7000" } }, t)).statusCode).toBe(200);
   });
 
+  it("accepts a path, and refuses one Kofra uses itself", async () => {
+    const { app } = await freshApp();
+    const t = { "x-setup-token": TOKEN };
+    expect((await new Agent(app).req("PUT", URL_, { values: { KOFRA_PUBLIC_URL: "https://example.com/store" } }, t)).statusCode).toBe(200);
+    const bad = await new Agent(app).req("PUT", URL_, { values: { KOFRA_PUBLIC_URL: "https://example.com", KOFRA_BASE_PATH: "/apps" } }, t);
+    expect(bad.statusCode).toBe(422);
+    expect(JSON.stringify(bad.json())).toContain("KOFRA_BASE_PATH");
+  });
+
   it("rejects bad values with a message per field and writes nothing", async () => {
     const { app, ctx } = await freshApp();
     const t = { "x-setup-token": TOKEN };

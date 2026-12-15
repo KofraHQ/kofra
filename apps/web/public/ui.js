@@ -7,6 +7,16 @@ export const icon = (name, cls = "") =>
   `<svg class="icon ${cls}" aria-hidden="true"><use href="/assets/icons.svg#i-${name}"></use></svg>`;
 
 /** The Kofra mark: stacked crates with a lid, over a wave. Drawn in currentColor. */
+/** Where the store lives under its host ("" or "/store"), and helpers to move between page paths and browser addresses. */
+export const BASE = window.__KOFRA_BASE || "";
+const hasBase = (p) => !!BASE && (p === BASE || p.startsWith(`${BASE}/`) || p.startsWith(`${BASE}?`) || p.startsWith(`${BASE}#`));
+/** A page path ("/browse") as the browser's address ("/store/browse"). */
+export const url = (p) => (BASE && p.startsWith("/") && !p.startsWith("//") && !hasBase(p) ? BASE + p : p);
+/** The browser's path ("/store/browse") as the page path ("/browse"). */
+export const strip = (p) => (hasBase(p) ? p.slice(BASE.length) || "/" : p);
+/** The store's address as people type it, such as https://host/store. */
+export const storeOrigin = location.origin + BASE;
+
 /** Whether a sidebar link is the page being shown (the Discover link also covers app pages). */
 export const isCurrentPath = (href, path) =>
   href === "/" || href === "/admin" ? path === href : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");

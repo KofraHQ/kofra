@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Client as LdapClient } from "ldapts";
 import { z } from "zod";
-import { readLayers } from "./config.js";
+import { readLayers, resolveBase } from "./config.js";
 import { type Ctx, HttpError, requireUser } from "./http.js";
 import { safeEqual } from "./passwords.js";
 import { S3Storage } from "./s3.js";
@@ -44,7 +44,8 @@ export const GROUPS: Array<{ id: string; title: string; blurb: string }> = [
 const F = (group: string, key: string, label: string, kind: Kind, help: string, extra: Partial<Field> = {}): Field => ({ key, label, kind, help, group, ...extra });
 
 export const FIELDS: Field[] = [
-  F("server", "KOFRA_PUBLIC_URL", "Public address", "url", "The address people type, such as https://apps.example.com. Needed for sign-in links, password reset emails and secure cookies.", { placeholder: "https://apps.example.com" }),
+  F("server", "KOFRA_PUBLIC_URL", "Public address", "url", "The address people type, such as https://apps.example.com (or https://example.com/store). Needed for sign-in links, password reset emails and secure cookies.", { placeholder: "https://apps.example.com" }),
+  F("server", "KOFRA_BASE_PATH", "Serve under a path", "text", "Only if the store shares an address with another site, for example /store gives https://example.com/store. Leave empty to serve at the root or on its own subdomain.", { placeholder: "/store" }),
   F("server", "KOFRA_PORT", "Port", "number", "The port the server listens on.", { default: "8080" }),
   F("server", "KOFRA_HOST", "Listen on", "text", "0.0.0.0 accepts connections from the network. Use 127.0.0.1 behind a reverse proxy on the same machine.", { default: "0.0.0.0" }),
   F("server", "KOFRA_LOG_LEVEL", "Log level", "select", "How much the server writes to its log.", { options: ["debug", "info", "warn", "error"], default: "info" }),
@@ -112,7 +113,10 @@ export function validate(values: Record<string, string>): Record<string, string>
   url("KOFRA_PUBLIC_URL", ["http:", "https:"], "an address starting with http:// or https://");
   url("KOFRA_S3_ENDPOINT", ["http:", "https:"], "an address starting with http:// or https://");
   url("KOFRA_OIDC_ISSUER", ["http:", "https:"], "an address starting with https://");
-  if (v("KOFRA_PUBLIC_URL") && !err.KOFRA_PUBLIC_URL && new URL(v("KOFRA_PUBLIC_URL")).pathname.replace(/\/+$/, "")) err.KOFRA_PUBLIC_URL = "Use the address without a path, like https://apps.example.com.";
+  if (!err.KOFRA_PUBLIC_URL) {
+    try { resolveBase(v("KOFRA_PUBLIC_URL") || undefined, v("KOFRA_BASE_PATH") || undefined); }
+    catch (e) { err[v("KOFRA_BASE_PATH") ? "KOFRA_BASE_PATH" : "KOFRA_PUBLIC_URL"] = (e as Error).message.replace(/^KOFRA_(BASE_PATH|PUBLIC_URL)/, "The path"); }
+  }
   const port = Number(v("KOFRA_PORT"));
   if (v("KOFRA_PORT") && !(Number.isInteger(port) && port >= 1 && port <= 65535)) err.KOFRA_PORT = "Enter a port between 1 and 65535.";
   const days = Number(v("KOFRA_SESSION_DAYS"));

@@ -96,7 +96,7 @@ export function vscodeGalleryRoutes(app: FastifyInstance, ctx: Ctx) {
     return [...byId.values()];
   }
 
-  const originOf = (req: FastifyRequest) => ctx.config.publicUrl ?? `${String(req.headers["x-forwarded-proto"] ?? req.protocol)}://${req.headers.host}`;
+  const originOf = (req: FastifyRequest) => ctx.config.publicUrl ?? `${String(req.headers["x-forwarded-proto"] ?? req.protocol)}://${req.headers.host}${ctx.config.basePath}`;
 
   function register(prefix: string) {
     const baseOf = (req: FastifyRequest) => `${originOf(req)}${(req.params as { token?: string }).token ? `/vscode/t/${(req.params as { token: string }).token}` : "/vscode"}`;

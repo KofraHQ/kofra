@@ -64,7 +64,7 @@ export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
          JOIN artifacts f ON f.release_id = r.id AND f.file_name ~* '\\.(whl|tar\\.gz|zip)$'
         WHERE a.store_id = $1 AND a.archived_at IS NULL AND ${accessSql(user, params)} ORDER BY a.slug`, params);
     return reply.type("text/html; charset=utf-8").header("cache-control", "private, no-cache").send(
-      page("Simple index", rows.map((r) => `<a href="/pypi/simple/${esc(normalizeProject(r.slug))}/">${esc(r.slug)}</a><br>`).join("\n")));
+      page("Simple index", rows.map((r) => `<a href="${ctx.config.basePath}/pypi/simple/${esc(normalizeProject(r.slug))}/">${esc(r.slug)}</a><br>`).join("\n")));
   });
 
   app.get<{ Params: { project: string } }>("/pypi/simple/:project", (req, reply) => reply.redirect(`/pypi/simple/${encodeURIComponent(req.params.project)}/`, 301));
@@ -79,7 +79,7 @@ export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
         ORDER BY r.created_at, f.file_name`, params);
     if (!rows.length) throw new HttpError(404, "No such project");
     const links = rows.filter((r) => PY_FILE.test(r.file_name)).map((r) =>
-      `<a href="/download/${r.id}/${encodeURIComponent(r.file_name)}#sha256=${r.sha256}">${esc(r.file_name)}</a><br>`);
+      `<a href="${ctx.config.basePath}/download/${r.id}/${encodeURIComponent(r.file_name)}#sha256=${r.sha256}">${esc(r.file_name)}</a><br>`);
     return reply.type("text/html; charset=utf-8").header("cache-control", "private, no-cache").send(
       page(`Links for ${req.params.project}`, `<h1>Links for ${esc(req.params.project)}</h1>\n${links.join("\n")}`));
   });

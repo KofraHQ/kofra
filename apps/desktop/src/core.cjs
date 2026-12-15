@@ -213,7 +213,7 @@ class Desktop {
     const updates = [];
     for (const item of Object.values(registry)) {
       try {
-        const res = await this.fetch(new URL(`/api/v1/apps/${encodeURIComponent(item.slug)}`, storeUrl).href);
+        const res = await this.fetch(`${storeUrl.replace(/\/+$/, "")}/api/v1/apps/${encodeURIComponent(item.slug)}`);
         if (!res.ok) continue;
         const app = await res.json();
         const latest = app.latest?.version;
@@ -255,7 +255,10 @@ function navigationGuard(getStoreUrl) {
     try { u = new URL(url); } catch { return false; }
     const s = getStoreUrl();
     if (s && u.origin === new URL(s).origin) {
-      signingIn = u.pathname === "/api/v1/auth/oidc/start";
+      // A store under a path (https://host/store) shares its host with other things; stay inside it.
+      const base = new URL(s).pathname.replace(/\/+$/, "");
+      if (base && u.pathname !== base && !u.pathname.startsWith(`${base}/`)) return false;
+      signingIn = u.pathname === `${base}/api/v1/auth/oidc/start`;
       return true;
     }
     return signingIn && u.protocol === "https:";
