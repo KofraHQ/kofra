@@ -1,7 +1,9 @@
 // A namespace import, because zstd only exists in Node 22.15+ and a named import would stop the server from starting on older ones.
 import * as zlib from "node:zlib";
 import type { Readable } from "node:stream";
-import { XzReadableStream } from "xz-decompress";
+import * as xzModule from "xz-decompress";
+// xz-decompress is an older CommonJS package: Node's own loader exposes it only as the default export, bundlers and test runners also as named ones.
+const { XzReadableStream } = ((xzModule as unknown as { default?: typeof xzModule }).default ?? xzModule);
 
 /*
  * Reads the package details that APT and RPM repositories list (name, version, architecture, dependencies) out of
