@@ -1,7 +1,7 @@
 # Builds and publishes Kofra installers when a version tag is pushed:
 #   git tag v0.2.0 && git push origin v0.2.0
 # Produces kofra_<version>_amd64.deb, kofra_<version>_arm64.deb, kofra-<version>-x64.msi,
-# Kofra Desktop for Windows, Linux and macOS, a Docker image on GitHub Container Registry,
+# Kofra Desktop for Windows, Linux and macOS, the Kofra extension for VS Code (.vsix), a Docker image on GitHub Container Registry,
 # and SHA256SUMS, attached to a GitHub Release.
 name: release
 
@@ -220,6 +220,30 @@ jobs:
             apps/desktop/dist/latest*.yml
           if-no-files-found: error
 
+  vscode:
+    name: Kofra for VS Code
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Set the version
+        run: npm pkg set version="${{ needs.build.outputs.version }}" --workspace apps/vscode
+      - run: npm test --workspace apps/vscode
+      - name: Package the extension
+        working-directory: apps/vscode
+        run: |
+          npx --yes @vscode/vsce package --no-dependencies --out "kofra-vscode-${{ needs.build.outputs.version }}.vsix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vscode
+          path: apps/vscode/kofra-vscode-*.vsix
+          if-no-files-found: error
+
   docker:
     name: Docker image
     needs: build
@@ -250,7 +274,7 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [build, deb, msi, desktop]
+    needs: [build, deb, msi, desktop, vscode]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -259,7 +283,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: out
-          pattern: "{deb-*,msi,desktop-*}"
+          pattern: "{deb-*,msi,desktop-*,vscode}"
           merge-multiple: true
       - name: Checksums
         run: cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS

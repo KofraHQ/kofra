@@ -9,5 +9,6 @@ coverage/
 data/
 .kofra-data/
 apps/desktop/dist/
+apps/vscode/*.vsix
 docs/.vitepress/dist/
 docs/.vitepress/cache/

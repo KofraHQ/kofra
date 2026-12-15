@@ -23,6 +23,8 @@ jobs:
           if [ -f /etc/apparmor.d/usr.sbin.slapd ]; then sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.slapd || true; fi
       - run: npm ci
       - run: npm run typecheck
+      - name: Kofra for VS Code tests
+        run: npm test --workspace apps/vscode
       - run: npm test
         env:
           KOFRA_REQUIRE_LDAP_TESTS: "1"

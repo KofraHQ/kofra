@@ -27,6 +27,7 @@
 - [x] Email alerts to the app's owner when a new issue appears or a resolved one returns
 - [x] Telemetry SDKs for .NET 6+ and C++17, next to the JavaScript and Python ones
 - [x] Telemetry retention: raw events deleted after a configurable number of days (default 90)
+- [x] Kofra for VS Code: an extension that lists, installs and updates the store's extensions in standard VS Code
 - [x] Extension gallery: VSCodium, Code - OSS and similar editors search, install and update extensions from the store
 - [x] APT and RPM repositories: `apt install` and `dnf install` from the store (unsigned for now)
 - [x] pip index: `pip install` from the store with a token (PEP 503), plus read-only tokens for members

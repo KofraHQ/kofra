@@ -51,4 +51,4 @@ On Windows PowerShell the path is `"$HOME\Downloads\your-file.vsix"`. If `code` 
 
 *The screenshots use a sample extension and VS Code's dark theme.*
 
-Using VSCodium or another open-source build? You can also [use the store as the editor's extension gallery](/use/vscode-registry) and skip downloading files by hand.
+On the standard VS Code, the [Kofra for VS Code](/use/vscode-extension) extension lists the store's extensions and installs and updates them for you. Using VSCodium or another open-source build? You can also [use the store as the editor's extension gallery](/use/vscode-registry) and skip downloading files by hand.

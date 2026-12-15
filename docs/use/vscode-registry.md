@@ -5,8 +5,8 @@ same way they do from a public marketplace. Apps of the **VS Code extension** ty
 served in the format these editors speak.
 
 This works with editors that let you choose their extension registry: **VSCodium**, **Code - OSS** and other
-open-source builds. Microsoft's own VS Code is built to use Microsoft's marketplace, so for that editor use
-**Install from VSIX** instead ([how](/use/vscode-extensions)).
+open-source builds. Microsoft's own VS Code is built to use Microsoft's marketplace, so for that editor use the
+[Kofra for VS Code](/use/vscode-extension) extension instead.
 
 ## Point your editor at the store
 

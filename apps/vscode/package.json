@@ -1,0 +1,78 @@
+{
+  "name": "kofra",
+  "displayName": "Kofra",
+  "description": "Browse, install and update the extensions in your organisation's Kofra store, from inside VS Code.",
+  "version": "0.1.0",
+  "publisher": "kofra",
+  "private": true,
+  "license": "MIT",
+  "icon": "icon.png",
+  "homepage": "https://github.com/vineetjk/kofra",
+  "repository": { "type": "git", "url": "https://github.com/vineetjk/kofra.git", "directory": "apps/vscode" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "keywords": ["kofra", "extensions", "private marketplace", "app store"],
+  "main": "./src/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "package": "npx --yes @vscode/vsce package --no-dependencies"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [{ "id": "kofra", "title": "Kofra", "icon": "media/kofra.svg" }]
+    },
+    "views": {
+      "kofra": [{ "id": "kofra.extensions", "name": "Extensions" }]
+    },
+    "viewsWelcome": [
+      {
+        "view": "kofra.extensions",
+        "contents": "Install and update your organisation's extensions from its Kofra store.\n[Connect to a store](command:kofra.connect)",
+        "when": "!kofra.connected"
+      }
+    ],
+    "commands": [
+      { "command": "kofra.connect", "title": "Connect to a store…", "category": "Kofra" },
+      { "command": "kofra.disconnect", "title": "Disconnect from the store", "category": "Kofra" },
+      { "command": "kofra.refresh", "title": "Refresh", "category": "Kofra", "icon": "$(refresh)" },
+      { "command": "kofra.search", "title": "Search…", "category": "Kofra", "icon": "$(search)" },
+      { "command": "kofra.clearSearch", "title": "Clear search", "category": "Kofra", "icon": "$(clear-all)" },
+      { "command": "kofra.updateAll", "title": "Update all", "category": "Kofra", "icon": "$(cloud-download)" },
+      { "command": "kofra.install", "title": "Install", "category": "Kofra", "icon": "$(cloud-download)" },
+      { "command": "kofra.openPage", "title": "Open in the store", "category": "Kofra", "icon": "$(link-external)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "kofra.search", "when": "view == kofra.extensions && kofra.connected && !kofra.filtered", "group": "navigation@1" },
+        { "command": "kofra.clearSearch", "when": "view == kofra.extensions && kofra.filtered", "group": "navigation@1" },
+        { "command": "kofra.updateAll", "when": "view == kofra.extensions && kofra.updates", "group": "navigation@2" },
+        { "command": "kofra.refresh", "when": "view == kofra.extensions && kofra.connected", "group": "navigation@3" },
+        { "command": "kofra.connect", "when": "view == kofra.extensions", "group": "9_connection@1" },
+        { "command": "kofra.disconnect", "when": "view == kofra.extensions && kofra.connected", "group": "9_connection@2" }
+      ],
+      "view/item/context": [
+        { "command": "kofra.install", "when": "view == kofra.extensions && viewItem =~ /^kofra\\.(new|update)$/", "group": "inline" },
+        { "command": "kofra.openPage", "when": "view == kofra.extensions && viewItem =~ /^kofra\\./", "group": "navigation" }
+      ]
+    },
+    "configuration": {
+      "title": "Kofra",
+      "properties": {
+        "kofra.serverUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Address of your Kofra store, for example `https://apps.example.com`. Use **Kofra: Connect to a store** to set this and the token together.",
+          "scope": "application"
+        },
+        "kofra.checkForUpdatesEveryHours": {
+          "type": "number",
+          "default": 6,
+          "minimum": 0,
+          "markdownDescription": "How often to look for newer versions of extensions installed from the store. `0` checks only when VS Code starts.",
+          "scope": "application"
+        }
+      }
+    }
+  }
+}
