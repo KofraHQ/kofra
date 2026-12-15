@@ -1,6 +1,6 @@
 {
   "name": "@kofra/api",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,8 +12,8 @@
     "@electric-sql/pglite": "^0.6.3",
     "@fastify/cookie": "^11.1.5",
     "@fastify/multipart": "^10.1.10",
-    "@kofra/schema": "0.3.0",
-    "@kofra/theme": "0.3.0",
+    "@kofra/schema": "0.4.0",
+    "@kofra/theme": "0.4.0",
     "fastify": "^5.2.0",
     "jose": "^6.3.1",
     "ldapts": "^9.3.6",

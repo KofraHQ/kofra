@@ -2,7 +2,7 @@
   "name": "kofra",
   "displayName": "Kofra",
   "description": "Browse, install and update the extensions in your organisation's Kofra store, with icons, READMEs and version history, from inside VS Code.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "kofra",
   "license": "MIT",
   "icon": "icon.png",
