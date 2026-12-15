@@ -120,7 +120,11 @@ A sandbox installs and runs the file in an isolated machine and records every co
 next to Kofra's own check, marked **Sandbox run**. An address a sandbox saw is only treated as usual when it's on your
 own network: a schema or certificate host that a program actually contacted is flagged like any other.
 
-Connect any sandbox (a script driving a test VM, your security team's service) through the API:
+For **CAPE**, Kofra ships a ready-made bridge: one Python script that runs on the CAPE server, submits each waiting
+file and reports what it contacted. Its guide covers the whole setup, from the isolated network to the systemd service:
+[integrations/cape-bridge](https://github.com/vineetjk/kofra/tree/main/integrations/cape-bridge).
+
+Connect any other sandbox (a script driving a test VM, your security team's service) through the API:
 
 1. An admin creates a token on their **Account** page with **Sandbox: report what files contact**. A sandbox token can
    only list waiting files, download them and report on them. It can't browse the store or publish.

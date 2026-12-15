@@ -18,6 +18,10 @@ One database migration (`0015_network_reports`), applied automatically at start.
 - **Sandbox results.** A sandbox token (admins only) can list files waiting for approval, download them and report the
   connections it saw when running them, through `GET /api/v1/network-checks/queue` and
   `PUT /api/v1/artifacts/:id/network-report`. Its results appear next to Kofra's own check.
+- **CAPE bridge** (`integrations/cape-bridge`): a standard-library Python script for the CAPE server that submits
+  every file waiting for approval to CAPE and reports the connections from its network analysis to Kofra. It checks
+  each file's SHA-256, retries failed analyses, survives restarts, and leaves out the guest's own traffic through a
+  baseline taken from a clean run. Ships with a systemd unit and a setup guide.
 - The ready-made **Desktop software** and **Mobile apps** approval flows ask publishers which internet addresses the
   app contacts.
 
