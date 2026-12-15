@@ -16,8 +16,10 @@ NODE_DIR="$(cd "${1:?node dir}" && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$(mktemp -d)"
 OLD=0.3.0
-NEW=0.3.98
-NEWER=0.3.99
+# The test builds must be newer than this tree's own version (which the installed server reports), or
+# apply-update refuses them; versions far ahead keep that true for every release.
+NEW=99.0.0
+NEWER=99.0.1
 ENV=/etc/kofra/kofra.env
 TOKEN=/var/lib/kofra/setup-token
 cp "$HERE/kofra.env" "$OUT/kofra.env.orig"
