@@ -14,6 +14,14 @@
     if (e.icon) t.append(el("img", { src: e.icon, alt: "" })); else t.textContent = e.initials;
     return t;
   };
+  // The Kofra mark: a shop front with a download arrow, the same glyph as the activity bar icon.
+  const logo = (cls, size) => {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "#fff", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+    for (const d of ["M3 9l1.5-4.5h15L21 9", "M4 9h16v10.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9z", "M9 14l3 3 3-3M12 10.5V17"]) { const p = document.createElementNS(ns, "path"); p.setAttribute("d", d); svg.append(p); }
+    return el("div", { class: "tile " + cls, style: "--tile:#4f46e5", "aria-hidden": "true" }, svg);
+  };
   const send = (m) => vscode.postMessage(m);
 
   function buttonFor(e) {
@@ -44,14 +52,14 @@
     app.replaceChildren();
     if (!s.connected) {
       app.append(el("div", { class: "state" },
-        el("div", { class: "tile big", style: "--tile:#4f46e5" }, "K"),
+        logo("big", 32),
         el("b", {}, "Your organisation's extensions"),
         el("p", { class: "muted" }, "Connect VS Code to a Kofra store to browse, install and update the extensions your team publishes."),
         el("button", { onclick: () => send({ type: "connect" }) }, "Connect to a store")));
       return;
     }
     app.append(el("div", { class: "head" },
-      el("div", { class: "tile mark", style: "--tile:#4f46e5", "aria-hidden": "true" }, "K"),
+      logo("mark", 20),
       el("div", { class: "t" }, el("b", {}, "Kofra store"), el("span", { class: "muted", title: s.host }, el("span", { class: "dot" + (s.error ? " bad" : "") }), s.host)),
       el("button", { class: "secondary", title: "Refresh", "aria-label": "Refresh", style: "margin-left:auto;padding:2px 8px", onclick: () => send({ type: "refresh" }) }, "↻")));
     app.append(el("div", { class: "search" }, el("input", { id: "q", type: "search", placeholder: "Search extensions", "aria-label": "Search extensions", value: s.filter, oninput: (ev) => { clearTimeout(typing); const v = ev.target.value; typing = setTimeout(() => send({ type: "search", text: v }), 250); } })));
