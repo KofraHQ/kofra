@@ -154,7 +154,7 @@ function navigate(href, { replace = false } = {}) {
   href = url(strip(href));
   if (href === location.pathname + location.search && !replace) return;
   history[replace ? "replaceState" : "pushState"](null, "", href);
-  window.scrollTo(0, 0);
+  document.getElementById("scroll")?.scrollTo(0, 0);
   route();
 }
 

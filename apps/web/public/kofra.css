@@ -1283,3 +1283,17 @@ fieldset.field { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
 .tp-grow small { color: var(--kofra-color-muted); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .theme-preview .btn { --h: 26px; padding: 0 10px; font-size: 11px; }
 .theme-preview .badge { height: 18px; font-size: 10px; padding: 0 6px; }
+
+/* The app fits the window: the sidebar, top bar and footer stay put and only the page content scrolls. */
+body.app-body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+body.app-body .update-strip { flex: none; }
+body.app-body .shell { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+body.app-body .sidebar { position: static; height: auto; min-height: 0; overflow: hidden; }
+.sidebar-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+body.app-body .main { min-height: 0; overflow: hidden; }
+body.app-body .topbar { position: static; flex: none; }
+body.app-body .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+body.app-body .scroll > .page { flex: none; }
+body.app-body .site-foot { flex: none; margin-top: 0; padding: var(--s-3) 0; border-top: 1px solid var(--kofra-color-border); }
+body.app-body .detail-grid aside { top: var(--s-4); }
+@media (max-width: 900px) { body.app-body .shell > .sidebar { position: fixed; height: auto; } }

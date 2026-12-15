@@ -236,10 +236,12 @@ export function sidebarHTML({ storeName, logo = null, path = "/", user, counts =
       ${storeLogoHTML(logo, storeName)}
       ${isWideLogo(logo) ? "" : `<span style="min-width:0"><span class="name">${esc(storeName)}</span><span class="sub">App store</span></span>`}
     </a>
+    <div class="sidebar-nav">
     <nav class="nav-group nav" aria-label="Browse">${link("/", "Discover", "compass")}${link("/browse", "All apps", "layout-grid")}${desktop ? link("/installed", "Installed", "package", counts.updates) : ""}</nav>
     ${publishing}
     ${developer}
     ${admin}
+    </div>
     <div class="sidebar-foot">
       ${desktop ? "" : `<a class="desktop-link" href="/desktop" data-link>${icon("monitor")}<span><b>Kofra Desktop</b><span>Install apps in one click</span></span></a>`}
       ${user ? `<a class="user" href="/account" data-link><span class="avatar">${esc(initials(user.name || user.email))}</span>
