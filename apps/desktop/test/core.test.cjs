@@ -118,3 +118,18 @@ test("the window stays on the store, except while signing in through a single si
   assert.equal(allow("https://login.example-idp.com/authorize"), false, "sign-in is over once back on the store");
   assert.equal(navigationGuard(() => undefined)("https://x.test/"), false);
 });
+
+test("finds editors by the target platform's paths, whatever system the code runs on", () => {
+  const saved = process.env.LOCALAPPDATA;
+  process.env.LOCALAPPDATA = "C:\\Users\\pat\\AppData\\Local";
+  try {
+    const win = "C:\\Users\\pat\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code.cmd";
+    const d = new Desktop({ dataDir: os.tmpdir(), fetch, platform: "win32", exists: (p) => p === win, which: () => false });
+    assert.deepEqual(d.findEditors(), [{ name: "VS Code", cmd: win }]);
+    const mac = "/Applications/VSCodium.app/Contents/Resources/app/bin/codium";
+    const m = new Desktop({ dataDir: os.tmpdir(), fetch, platform: "darwin", exists: (p) => p === mac, which: () => false });
+    assert.deepEqual(m.findEditors(), [{ name: "VSCodium", cmd: mac }]);
+  } finally {
+    if (saved === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = saved;
+  }
+});

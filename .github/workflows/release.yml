@@ -54,7 +54,9 @@ jobs:
           sudo systemctl stop slapd || true
           # Ubuntu's AppArmor profile only lets slapd read /etc/ldap; the tests run it from a temp folder.
           if [ -f /etc/apparmor.d/usr.sbin.slapd ]; then sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.slapd || true; fi
-      - run: npm ci
+      - name: npm ci, retried once (binary downloads from GitHub sometimes time out)
+        shell: bash
+        run: npm ci || { echo "::warning::npm ci failed; retrying in 30 seconds"; sleep 30; npm ci; }
       - run: npm run typecheck
       - run: npm test
         env:
@@ -152,6 +154,8 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     strategy:
+      # One platform's failure shouldn't cancel the others; a rerun then only repeats what failed.
+      fail-fast: false
       matrix:
         include:
           - { name: Windows, os: windows-latest, flag: --win }
@@ -163,7 +167,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - name: npm ci, retried once (binary downloads from GitHub sometimes time out)
+        shell: bash
+        run: npm ci || { echo "::warning::npm ci failed; retrying in 30 seconds"; sleep 30; npm ci; }
       - name: Set the version
         shell: bash
         run: npm pkg set version="${{ needs.build.outputs.version }}" --workspace apps/desktop
@@ -242,7 +248,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - name: npm ci, retried once (binary downloads from GitHub sometimes time out)
+        shell: bash
+        run: npm ci || { echo "::warning::npm ci failed; retrying in 30 seconds"; sleep 30; npm ci; }
       - name: Set the version
         # The marketplaces only take x.y.z, so 1.2.0-rc.1 becomes 1.2.0 here (and is published as a pre-release).
         run: |

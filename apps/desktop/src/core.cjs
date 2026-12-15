@@ -100,22 +100,24 @@ class Desktop {
    */
   findEditors() {
     const p = this.platform;
+    // Paths in the target platform's own style, whatever system this code happens to run on.
+    const P = p === "win32" ? path.win32 : path.posix;
     const home = os.homedir();
     const out = [];
     const add = (name, cmd) => { if (cmd && !out.some((e) => e.cmd === cmd)) out.push({ name, cmd }); };
     if (p === "darwin") {
       for (const [name, app, bin] of [["VS Code", "Visual Studio Code.app", "code"], ["VS Code Insiders", "Visual Studio Code - Insiders.app", "code"], ["VSCodium", "VSCodium.app", "codium"], ["Cursor", "Cursor.app", "cursor"]]) {
-        for (const dir of ["/Applications", path.join(home, "Applications")]) {
-          const cmd = path.join(dir, app, "Contents", "Resources", "app", "bin", bin);
+        for (const dir of ["/Applications", P.join(home, "Applications")]) {
+          const cmd = P.join(dir, app, "Contents", "Resources", "app", "bin", bin);
           if (this.exists(cmd)) add(name, cmd);
         }
       }
     } else if (p === "win32") {
-      const local = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+      const local = process.env.LOCALAPPDATA || P.join(home, "AppData", "Local");
       const programs = process.env.ProgramFiles || "C:\\Program Files";
       for (const [name, dir, bin] of [["VS Code", "Microsoft VS Code", "code.cmd"], ["VS Code Insiders", "Microsoft VS Code Insiders", "code-insiders.cmd"], ["VSCodium", "VSCodium", "codium.cmd"]]) {
-        for (const base of [path.join(local, "Programs"), programs]) {
-          const cmd = path.join(base, dir, "bin", bin);
+        for (const base of [P.join(local, "Programs"), programs]) {
+          const cmd = P.join(base, dir, "bin", bin);
           if (this.exists(cmd)) add(name, cmd);
         }
       }

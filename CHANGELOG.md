@@ -2,6 +2,23 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## 0.2.1
+
+The first published release with everything in 0.2.0 below. The 0.2.0 tag only produced the Docker image: its Kofra Desktop
+build for Windows failed a test, so no installers were published for it. If you're upgrading from 0.1.0, read
+"Before you upgrade" under 0.2.0.
+
+### Fixed
+
+- Kofra Desktop looked for VS Code with the path style of the machine running the code rather than the system it
+  targets. Real installs weren't affected, but its tests failed on Windows.
+- The release workflow no longer cancels the other Kofra Desktop builds when one fails, and retries `npm ci` once
+  when a download times out.
+
+### Planned
+
+- Kofra Desktop rebuilt in Rust (Tauri). See the roadmap.
+
 ## 0.2.0
 
 ### Before you upgrade

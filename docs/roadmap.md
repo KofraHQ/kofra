@@ -75,4 +75,65 @@
 | Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |
 | Native installs | winget source, `twine` uploads for the pip index, the Open VSX REST API and `ovsx publish`, signed APT/RPM repositories, F-Droid |
 | Scale | Multi-store mode, search with typo tolerance |
-| Clients | Signing for the Linux packages and the server `.msi`, silent updates for MSI apps, uninstall from Kofra Desktop |
+| Clients | Kofra Desktop rebuilt in Rust ([plan below](#kofra-desktop-in-rust)), signing for the Linux packages and the server `.msi`, silent updates for MSI apps, uninstall from Kofra Desktop |
+
+## Kofra Desktop in Rust
+
+**Status:** planned. Target: a preview in 0.4.0, the default in 0.5.0 (see [RELEASING.md](https://github.com/vineetjk/kofra/blob/main/RELEASING.md)).
+
+Kofra Desktop is an Electron app today. Its own logic is small (about 500 lines: the connect screen, the installers,
+the list of installed apps, update checks and the tray), but each download carries a whole copy of Chromium and Node.js.
+The plan is to rebuild it with [Tauri 2](https://tauri.app): the app logic in Rust, with the system's own web view
+showing the store.
+
+### Why
+
+- **Smaller and lighter.** Targets: an installer under 20 MB (Electron's is over 100 MB), under 100 MB of memory when
+  idle, and start-up in under a second. These are goals to measure in the spike, not promises.
+- **Safer installs.** The code that downloads files, checks SHA-256 and starts installers moves to Rust, with a small and
+  explicit set of commands the page can call.
+- **Signed self-updates.** Tauri's updater only accepts updates signed with the project's own key, on every platform,
+  whether or not the installers themselves are code-signed.
+
+### What stays the same
+
+- The store's web pages. The desktop app keeps offering the same `window.kofraDesktop` API (`install`, `installed`,
+  `forget`, `checkUpdates`, `connect`, `recent`, `info`), so the store doesn't change and both apps work with any store version.
+- The app identifier `dev.kofra.desktop`, the product name and the installer formats, so it upgrades in place.
+
+### How
+
+| Part | Approach |
+| --- | --- |
+| Shell | Tauri 2 window loading the store's address, including stores served under a path. Links outside the store open in the browser, except the store's own single sign-on start. |
+| Bridge | An init script defines `window.kofraDesktop` and calls Rust commands. The connected store's origin is the only remote origin allowed to call them (a capability added at run time). |
+| Downloads | `reqwest` (rustls) with progress events, SHA-256 with `sha2`, writes to a temporary file, then renames. |
+| Access to private apps | Downloads run in Rust, so they can't use the web view's session cookie. The app signs in the way the VS Code extension does (password or LDAP, or browser approval for single sign-on) and keeps a read-only token in the OS keychain (`keyring`). |
+| Installers | A port of `core.cjs`: `msiexec /i … /passive` and `.exe` on Windows; `apt-get`, `dnf` or `zypper` through `pkexec` for `.deb` and `.rpm`, and AppImages made executable, on Linux; `.dmg` and `.pkg` opened on macOS; `.vsix` into VS Code, Insiders, VSCodium or Cursor. |
+| Installed apps | The same `installed.json`, read from the Electron app's folder once and moved over. |
+| Background | Tray icon, update checks every few hours with OS notifications, a single running copy (`tauri-plugin-single-instance`, `-notification`, `-updater`). |
+| Builds | Windows NSIS installer (x64, ARM64), macOS universal `.dmg`, Linux `.deb`, `.rpm` and AppImage. The release workflow builds it in place of `electron-builder`, using the same signing secrets plus the updater key (`TAURI_SIGNING_PRIVATE_KEY`). |
+
+### Steps
+
+1. **Spike (go / no-go).** A Tauri window that connects to a store, exposes `window.kofraDesktop` to that store's page only,
+   and installs one `.msi`, `.deb` and `.dmg`. Check single sign-on (Okta / Entra ID) and a store under `/store` in all three
+   web views: WebView2 on Windows, WKWebView on macOS and WebKitGTK on Linux. Measure size, memory and start-up.
+   Stop if a web view can't run the store or its sign-in.
+2. **Core in Rust.** Port `core.cjs` and its tests (`apps/desktop/test/core.test.cjs`) to a `kofra-desktop-core` crate with no UI,
+   so it can be tested on its own.
+3. **Shell.** Connect screen with recent stores, navigation rules, tray, notifications, update checks, signing in and out.
+4. **Builds and CI.** Build and sign in the release workflow. Run an install from a real store on Windows, macOS and Linux
+   runners on every release.
+5. **Preview** in 0.4.0 next to the Electron app, as "Kofra Desktop (preview)", with installers marked as a preview.
+6. **Switch** in 0.5.0. The Rust app becomes Kofra Desktop. The last Electron version updates people to it and its
+   installed list moves over. The Electron code is removed one minor release later.
+
+### Risks to settle in the spike
+
+- **Web view support.** The store needs import maps: Safari 16.4 on macOS (macOS 13.3 or newer, or a Safari update on older
+  versions) and WebKitGTK 2.40 or newer on Linux. Older systems would need the Electron app, or a store change that doesn't need import maps.
+- **Single sign-on in WebKitGTK and WKWebView.** Some identity providers block embedded browsers. Fall back to signing in through the system browser if needed.
+- **Moving from the Electron updater to Tauri's.** It needs a tested last Electron release, so nobody is left on an app that no longer updates.
+- **Linux packaging.** Package dependencies differ across distributions (WebKitGTK, `libayatana-appindicator` for the tray).
+
