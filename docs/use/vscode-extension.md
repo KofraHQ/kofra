@@ -25,11 +25,29 @@ before saving them, and says in plain words if something is wrong.
 
 ## Install and update
 
-- The view lists every extension the store holds that you may use, with its version and whether it's installed.
-- Select the download icon to install. The extension downloads the file and hands it to VS Code's own installer.
-- Use the search icon to filter by name, description or keyword.
-- When a newer version is published, VS Code shows a notification and **Update all** installs them. The check runs when VS Code starts
-  and every 6 hours (`kofra.checkForUpdatesEveryHours`; `0` checks only at start).
+The sidebar shows one card per extension: its icon (or a coloured tile with initials when it has none), name, version, publisher, rating, install count, a two-line description, and a button that reads **Install**, **Update**, **✓ Installed**, or "Needs VS Code ≥ x" when your editor is too old. Type in the search box to filter by name, description or keyword.
+
+![The Kofra sidebar in VS Code's dark theme, listing five extensions](/images/vscode-ext-list-dark.png)
+
+Select a card to open the extension's own page in an editor tab:
+
+- A header with the large icon, name, version, publisher, installs, rating and the last update date, and the buttons **Install**, **Update**, **Uninstall** and **Open in the store**.
+- **Details**: the extension's README, shown safely (no scripts, and images are replaced by their description).
+- **Changelog** and **Versions**: every version with its date and the VS Code it needs, and **Install this version** to go back to an older one.
+- An **Installation** panel with the extension identifier (with a **Copy** button), the latest and installed versions, the VS Code version it needs next to yours, its dependencies, categories and tags.
+
+![An extension's page, with README, versions and installation details](/images/vscode-ext-detail-dark.png)
+
+The look follows your VS Code theme, light or dark.
+
+![The same page in a light theme](/images/vscode-ext-detail-light.png)
+
+Before you connect, the view explains what it does and offers one button.
+
+![The Kofra view before connecting to a store](/images/vscode-ext-disconnected-dark.png)
+
+- **Update all** appears when newer versions exist. A notification also tells you when a newer version is published. The check runs
+  when VS Code starts and every 6 hours (`kofra.checkForUpdatesEveryHours`; `0` checks only at start).
 - Extensions that need a newer VS Code than yours are shown but not offered for install.
 
 The store's rules apply as usual: private extensions only show up for people who may use them, and installing counts against the person.
@@ -49,3 +67,7 @@ endpoints on the store.
 
 It installs extensions you pick from the store. It doesn't show up inside the Extensions view's own search box. Extensions
 it installs update through this extension, not through VS Code's built-in update button.
+
+::: info About the screenshots
+They show the extension's real screens, rendered with the real page code and the colours of VS Code's Dark Modern and Light Modern themes, using sample extensions from a demo store. They are not captures of a VS Code window.
+:::

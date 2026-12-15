@@ -2,6 +2,10 @@
 /* Talking to a Kofra store's extension gallery. No VS Code APIs in here, so it can be tested on its own. */
 
 const T_VSIX = "Microsoft.VisualStudio.Services.VSIXPackage";
+const T_ICON = "Microsoft.VisualStudio.Services.Icons.Default";
+const T_README = "Microsoft.VisualStudio.Services.Content.Details";
+const T_CHANGELOG = "Microsoft.VisualStudio.Services.Content.Changelog";
+const prop = (v, key) => v?.properties?.find((p) => p.key === `Microsoft.VisualStudio.Code.${key}`)?.value;
 
 /** "https://apps.example.com/" -> "https://apps.example.com". Throws a readable error for anything that isn't a web address. */
 function normalizeServer(input) {
@@ -76,22 +80,32 @@ async function listExtensions({ server, token, text, vscodeVersion, fetchImpl = 
   const found = data?.results?.[0]?.extensions;
   if (!Array.isArray(found)) throw new StoreError(`${base} didn't answer like a Kofra store.`, res.status);
   const origin = new URL(base).origin;
+  // The store may not know its own public address (behind a proxy), so keep the path and use the address we were given.
+  const rebuild = (source) => {
+    try { const u = new URL(source); return origin + u.pathname.replace(/^\/vscode\/t\/[^/]+/, "/vscode") + u.search; } catch { return source; }
+  };
   const out = [];
   for (const e of found) {
     const versions = Array.isArray(e.versions) ? e.versions : [];
-    const pick = versions.find((v) => satisfiesEngine(v.properties?.find((p) => p.key === "Microsoft.VisualStudio.Code.Engine")?.value, vscodeVersion));
+    const compatible = (v) => satisfiesEngine(prop(v, "Engine"), vscodeVersion);
+    const pick = versions.find(compatible);
     const stat = (n) => e.statistics?.find((s) => s.statisticName === n)?.value;
     const shown = pick ?? versions[0];
     if (!shown) continue;
-    const file = shown.files?.find((f) => f.assetType === T_VSIX)?.source ?? `${shown.assetUri}/${T_VSIX}`;
-    // The store may not know its own public address (behind a proxy), so keep the path and use the address we were given.
-    let downloadUrl;
-    try { const u = new URL(file); downloadUrl = origin + u.pathname.replace(/^\/vscode\/t\/[^/]+/, "/vscode") + u.search; } catch { downloadUrl = file; }
+    const fileOf = (v, type) => v.files?.find((f) => f.assetType === type)?.source;
+    const urlOf = (v, type) => { const f = fileOf(v, type); return f ? rebuild(f) : null; };
     out.push({
       id: `${e.publisher?.publisherName}.${e.extensionName}`, publisher: e.publisher?.publisherName ?? "", name: e.extensionName,
       displayName: e.displayName || e.extensionName, description: e.shortDescription ?? "", version: shown.version,
-      engine: shown.properties?.find((p) => p.key === "Microsoft.VisualStudio.Code.Engine")?.value ?? "*",
-      installs: stat("install") ?? 0, rating: stat("averagerating") ?? null, downloadUrl, incompatible: !pick,
+      engine: prop(shown, "Engine") ?? "*", installs: stat("install") ?? 0, rating: stat("averagerating") ?? null, ratingCount: stat("ratingcount") ?? 0,
+      downloadUrl: urlOf(shown, T_VSIX) ?? rebuild(`${shown.assetUri}/${T_VSIX}`), incompatible: !pick,
+      iconUrl: urlOf(shown, T_ICON), readmeUrl: urlOf(shown, T_README), changelogUrl: urlOf(shown, T_CHANGELOG),
+      categories: e.categories ?? [], tags: e.tags ?? [], dependencies: (prop(shown, "ExtensionDependencies") ?? "").split(",").filter(Boolean),
+      published: e.publishedDate ?? null, updated: shown.lastUpdated ?? e.lastUpdated ?? null,
+      versions: versions.map((v) => ({
+        version: v.version, date: v.lastUpdated ?? null, engine: prop(v, "Engine") ?? "*", preRelease: prop(v, "PreRelease") === "true",
+        compatible: compatible(v), downloadUrl: urlOf(v, T_VSIX) ?? rebuild(`${v.assetUri}/${T_VSIX}`),
+      })),
     });
   }
   return out;
@@ -109,4 +123,22 @@ async function downloadVsix({ url, token, fetchImpl = fetch }) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-module.exports = { normalizeServer, compareVersions, satisfiesEngine, listExtensions, statusOf, downloadVsix, StoreError };
+/** Small files next to the extension: its icon (as a data address a web view can show) or its README. */
+async function fetchAsset({ url, token, fetchImpl = fetch, maxBytes = 512 * 1024 }) {
+  const res = await fetchImpl(url, { headers: headers(token) });
+  if (!res.ok) throw new StoreError(explain(res.status, url), res.status);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > maxBytes) throw new StoreError("That file is too large to show.", 413);
+  return buf;
+}
+
+function iconDataUri(buf) {
+  const head = buf.subarray(0, 12);
+  const type = head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) ? "image/png"
+    : head[0] === 0xff && head[1] === 0xd8 ? "image/jpeg"
+    : head.subarray(0, 4).toString() === "RIFF" && head.subarray(8, 12).toString() === "WEBP" ? "image/webp"
+    : /^\s*(<\?xml|<svg)/.test(buf.subarray(0, 200).toString("utf8")) ? "image/svg+xml" : null;
+  return type ? `data:${type};base64,${buf.toString("base64")}` : null;
+}
+
+module.exports = { fetchAsset, iconDataUri, normalizeServer, compareVersions, satisfiesEngine, listExtensions, statusOf, downloadVsix, StoreError };

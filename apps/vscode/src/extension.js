@@ -2,13 +2,18 @@
 const vscode = require("vscode");
 const fs = require("node:fs");
 const path = require("node:path");
-const { downloadVsix, listExtensions, normalizeServer, statusOf, StoreError } = require("./gallery.js");
+const { downloadVsix, fetchAsset, iconDataUri, listExtensions, normalizeServer, statusOf, StoreError } = require("./gallery.js");
+const { render: renderMarkdown } = require("./markdown.js");
+const { page, placeholder } = require("./html.js");
 
 const SECRET = "kofra.token";
 
 function activate(context) {
   const state = { items: [], error: null, filter: "", loading: false };
-  const changed = new vscode.EventEmitter();
+  const busy = new Set();
+  const icons = new Map(); // extension id + version -> data address, or null when it has none
+  const panels = new Map(); // extension id -> { panel, detail, post }
+  let listView;
 
   const server = () => {
     const s = vscode.workspace.getConfiguration("kofra").get("serverUrl");
@@ -17,13 +22,70 @@ function activate(context) {
   const token = () => context.secrets.get(SECRET);
   const installedVersion = (id) => vscode.extensions.getExtension(id)?.packageJSON?.version;
   const setContext = (key, value) => vscode.commands.executeCommand("setContext", key, value);
+  const statusFor = (e) => (e.incompatible && statusOf(e, installedVersion(e.id)) === "notInstalled" ? "incompatible" : statusOf(e, installedVersion(e.id)));
+  const find = (id) => state.items.find((e) => e.id === id);
+  const updatable = () => state.items.filter((e) => !e.incompatible && statusOf(e, installedVersion(e.id)) === "updateAvailable");
+
+  const webviewHtml = (webview, { script, title, bodyClass }) => {
+    const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, "media", f)).toString();
+    return page({ cspSource: webview.cspSource, cssUri: media("ui.css"), scriptUri: media(script), title, bodyClass });
+  };
+  const webviewOptions = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, "media")] };
+
+  async function iconFor(e) {
+    const key = `${e.id}@${e.version}`;
+    if (icons.has(key)) return icons.get(key);
+    let uri = null;
+    if (e.iconUrl) {
+      try { uri = iconDataUri(await fetchAsset({ url: e.iconUrl, token: await token(), maxBytes: 256 * 1024 })); } catch { uri = null; }
+    }
+    icons.set(key, uri);
+    return uri;
+  }
+
+  /* ---------- the sidebar ---------- */
+  function listState() {
+    return {
+      connected: !!server(), host: server().replace(/^https?:\/\//, ""), error: state.error, loading: state.loading, filter: state.filter,
+      updates: updatable().length, busyAny: busy.size > 0,
+      items: state.items.map((e) => ({
+        id: e.id, displayName: e.displayName, publisher: e.publisher, version: e.version, description: e.description, installs: e.installs,
+        rating: e.rating, ratingCount: e.ratingCount, engine: e.engine, status: statusFor(e), busy: busy.has(e.id),
+        icon: icons.get(`${e.id}@${e.version}`) ?? null, ...placeholder(e.id, e.displayName),
+      })),
+    };
+  }
+  const pushList = () => { listView?.webview.postMessage({ type: "state", state: listState() }); };
+
+  const listProvider = {
+    resolveWebviewView(view) {
+      listView = view;
+      view.webview.options = webviewOptions;
+      view.webview.html = webviewHtml(view.webview, { script: "list.js", title: "Kofra" });
+      view.webview.onDidReceiveMessage((m) => onListMessage(m));
+      view.onDidDispose?.(() => { if (listView === view) listView = undefined; });
+    },
+  };
+
+  function onListMessage(m) {
+    switch (m?.type) {
+      case "ready": return pushList();
+      case "refresh": return load();
+      case "connect": return vscode.commands.executeCommand("kofra.connect");
+      case "disconnect": return vscode.commands.executeCommand("kofra.disconnect");
+      case "search": state.filter = String(m.text ?? "").trim().slice(0, 200); return load();
+      case "updateAll": return vscode.commands.executeCommand("kofra.updateAll");
+      case "install": { const e = find(m.id); return e && installOne(e); }
+      case "open": return openDetail(String(m.id));
+    }
+  }
 
   async function load({ quiet = false } = {}) {
     const url = server();
     await setContext("kofra.connected", !!url);
     await setContext("kofra.filtered", !!state.filter);
-    if (!url) { state.items = []; state.error = null; await setContext("kofra.updates", false); changed.fire(); return; }
-    state.loading = true; changed.fire();
+    if (!url) { state.items = []; state.error = null; state.loading = false; await setContext("kofra.updates", false); pushList(); return; }
+    state.loading = true; pushList();
     try {
       state.items = await listExtensions({ server: url, token: await token(), text: state.filter, vscodeVersion: vscode.version });
       state.error = null;
@@ -33,42 +95,55 @@ function activate(context) {
     }
     state.loading = false;
     await setContext("kofra.updates", updatable().length > 0);
-    changed.fire();
+    pushList();
+    for (const e of state.items) if (!icons.has(`${e.id}@${e.version}`)) iconFor(e).then(pushList);
+    for (const id of panels.keys()) pushDetail(id);
   }
-  const updatable = () => state.items.filter((e) => !e.incompatible && statusOf(e, installedVersion(e.id)) === "updateAvailable");
 
-  /* ---------- the tree ---------- */
-  const provider = {
-    onDidChangeTreeData: changed.event,
-    getTreeItem: (e) => e,
-    getChildren(parent) {
-      if (parent) return [];
-      if (!server()) return [];
-      if (state.error) {
-        const item = new vscode.TreeItem(state.error);
-        item.iconPath = new vscode.ThemeIcon("warning");
-        item.command = { command: "kofra.connect", title: "Connect" };
-        item.tooltip = "Select to check the address and token";
-        return [item];
+  /* ---------- the detail tab ---------- */
+  async function detailState(e, entry) {
+    const t = await token();
+    const getText = async (url) => { try { return url ? renderMarkdown((await fetchAsset({ url, token: t, maxBytes: 2 * 1024 * 1024 })).toString("utf8")) : ""; } catch { return ""; } };
+    if (entry.readme === undefined) {
+      entry.readme = await getText(e.readmeUrl);
+      entry.changelog = await getText(e.changelogUrl);
+    }
+    return {
+      id: e.id, displayName: e.displayName, publisher: e.publisher, version: e.version, description: e.description, installs: e.installs,
+      rating: e.rating, ratingCount: e.ratingCount, engine: e.engine, status: statusFor(e), installedVersion: installedVersion(e.id) ?? null,
+      busy: busy.has(e.id), error: entry.error ?? null, vscodeVersion: vscode.version, host: server().replace(/^https?:\/\//, ""),
+      published: e.published, updated: e.updated, categories: e.categories, tags: e.tags, dependencies: e.dependencies, versions: e.versions,
+      readmeHtml: entry.readme, changelogHtml: entry.changelog, icon: await iconFor(e), ...placeholder(e.id, e.displayName),
+    };
+  }
+  async function pushDetail(id) {
+    const entry = panels.get(id), e = find(id);
+    if (!entry || !e || !entry.ready) return;
+    entry.panel.webview.postMessage({ type: "state", state: await detailState(e, entry) });
+  }
+
+  function openDetail(id) {
+    const e = find(id);
+    if (!e) return;
+    const existing = panels.get(id);
+    if (existing) { existing.panel.reveal(); return pushDetail(id); }
+    const panel = vscode.window.createWebviewPanel("kofra.detail", e.displayName, vscode.ViewColumn.One, { ...webviewOptions, retainContextWhenHidden: true });
+    const entry = { panel, ready: false };
+    panels.set(id, entry);
+    panel.webview.html = webviewHtml(panel.webview, { script: "detail.js", title: e.displayName, bodyClass: "detail" });
+    panel.onDidDispose(() => panels.delete(id));
+    panel.webview.onDidReceiveMessage(async (m) => {
+      const cur = find(id);
+      switch (m?.type) {
+        case "ready": entry.ready = true; return pushDetail(id);
+        case "install": if (cur) { const v = m.version ? cur.versions.find((x) => x.version === m.version) : null; await installOne(v ? { ...cur, version: v.version, downloadUrl: v.downloadUrl } : cur); } return;
+        case "uninstall": await vscode.commands.executeCommand("workbench.extensions.uninstallExtension", id); return pushDetail(id);
+        case "openStore": return vscode.commands.executeCommand("kofra.openPage", cur ?? { id });
+        case "copy": return vscode.env.clipboard?.writeText(String(m.text ?? ""));
+        case "link": { const url = String(m.url ?? ""); if (/^(https?:|mailto:)/i.test(url)) vscode.env.openExternal(vscode.Uri.parse(url)); return; }
       }
-      if (state.loading && !state.items.length) return [Object.assign(new vscode.TreeItem("Loading…"), { iconPath: new vscode.ThemeIcon("loading~spin") })];
-      if (!state.items.length) return [new vscode.TreeItem(state.filter ? `Nothing matches “${state.filter}”.` : "The store has no extensions yet.")];
-      return state.items.map(toItem);
-    },
-  };
-
-  function toItem(e) {
-    const status = e.incompatible ? "incompatible" : statusOf(e, installedVersion(e.id));
-    const item = new vscode.TreeItem(e.displayName, vscode.TreeItemCollapsibleState.None);
-    const label = { notInstalled: "", upToDate: "installed", updateAvailable: `update from ${installedVersion(e.id)}`, incompatible: `needs VS Code ${e.engine}` }[status];
-    item.description = `${e.version}${label ? ` · ${label}` : ""}`;
-    item.iconPath = new vscode.ThemeIcon({ notInstalled: "extensions", upToDate: "check", updateAvailable: "arrow-circle-up", incompatible: "circle-slash" }[status]);
-    item.contextValue = { notInstalled: "kofra.new", upToDate: "kofra.done", updateAvailable: "kofra.update", incompatible: "kofra.done" }[status];
-    const md = new vscode.MarkdownString(`**${e.displayName}** ${e.version}\n\n${e.description}\n\n\`${e.id}\``);
-    item.tooltip = md;
-    item.extension = e;
-    item.id = e.id;
-    return item;
+    });
+    context.subscriptions.push(panel);
   }
 
   /* ---------- actions ---------- */
@@ -87,11 +162,18 @@ function activate(context) {
   }
 
   async function installOne(e) {
+    if (busy.has(e.id)) return;
+    busy.add(e.id); pushList(); pushDetail(e.id);
+    const entry = panels.get(e.id);
+    if (entry) entry.error = null;
     try {
       await install(e);
       vscode.window.showInformationMessage(`Installed ${e.displayName} ${e.version}.`);
     } catch (err) {
+      if (entry) entry.error = `Couldn't install: ${err.message}`;
       vscode.window.showErrorMessage(`Kofra: couldn't install ${e.displayName}. ${err.message}`);
+    } finally {
+      busy.delete(e.id);
     }
     await load({ quiet: true });
   }
@@ -99,8 +181,9 @@ function activate(context) {
   const pick = (arg) => arg?.extension ?? arg;
 
   context.subscriptions.push(
-    vscode.window.createTreeView("kofra.extensions", { treeDataProvider: provider }),
-    vscode.commands.registerCommand("kofra.install", (arg) => { const e = pick(arg); if (e) return installOne(e); }),
+    vscode.window.registerWebviewViewProvider("kofra.extensions", listProvider),
+    vscode.commands.registerCommand("kofra.install", (arg) => { const e = pick(arg); if (e) return installOne(find(e.id) ?? e); }),
+    vscode.commands.registerCommand("kofra.open", async (id) => { if (!state.items.length && server()) await load({ quiet: true }); return openDetail(String(id)); }),
     vscode.commands.registerCommand("kofra.refresh", () => load()),
     vscode.commands.registerCommand("kofra.search", async () => {
       const text = await vscode.window.showInputBox({ prompt: "Search the store's extensions", value: state.filter });
@@ -110,8 +193,7 @@ function activate(context) {
     }),
     vscode.commands.registerCommand("kofra.clearSearch", async () => { state.filter = ""; await load(); }),
     vscode.commands.registerCommand("kofra.updateAll", async () => {
-      const list = updatable();
-      for (const e of list) await installOne(e);
+      for (const e of updatable()) await installOne(e);
     }),
     vscode.commands.registerCommand("kofra.openPage", async (arg) => {
       const e = pick(arg);
@@ -147,7 +229,7 @@ function activate(context) {
       vscode.window.showInformationMessage("Connected to your Kofra store.");
     }),
     vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("kofra.serverUrl")) load({ quiet: true }); }),
-    vscode.extensions.onDidChange(() => changed.fire()),
+    vscode.extensions.onDidChange(() => { pushList(); for (const id of panels.keys()) pushDetail(id); }),
   );
 
   /* ---------- update checks ---------- */
