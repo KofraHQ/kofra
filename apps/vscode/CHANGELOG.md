@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- No changes to the extension. Its version follows Kofra's.
+
 ## 0.2.0
 
 - Sign in with your store account (username and password, LDAP / Active Directory) or in the browser (single sign-on) instead of pasting an API token. The store's name, logo and your name show at the top of the view.

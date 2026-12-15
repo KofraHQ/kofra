@@ -2,9 +2,19 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
-## Unreleased
+## 0.3.0
 
-New features, so the next release is 0.3.0.
+Directory sign-in for Active Directory without a service account. No database migrations; going back to 0.2.1 is safe.
+
+### Before you upgrade
+
+- Directories set up in search mode (the default, and the only mode before) keep working as they are.
+- With directory sign-in on, a password that doesn't match a local account is now also tried against the directory.
+  If the directory accepts it and has the same email, that local account becomes a directory account (as already
+  happened when someone signed in with their directory user name). Local accounts whose password does match, such
+  as the break-glass admin, are unaffected.
+- The settings console checks the directory address more strictly: `ldap://host[:port]` or `ldaps://host[:port]`,
+  with no path.
 
 ### Added
 
