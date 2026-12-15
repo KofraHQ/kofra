@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Sign in with your store account (username and password, LDAP / Active Directory) or in the browser (single sign-on) instead of pasting an API token. The store's name, logo and your name show at the top of the view.
 - **Sign out** deletes the extension's token on the store.

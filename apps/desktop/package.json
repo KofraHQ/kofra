@@ -1,7 +1,7 @@
 {
   "name": "kofra-desktop",
   "productName": "Kofra Desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Install and update apps from your organisation's Kofra store",
   "author": "Kofra <kofra@users.noreply.github.com>",
