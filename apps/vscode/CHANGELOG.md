@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - A new README for the Marketplace page: features, getting started, commands, settings, privacy and troubleshooting.
 - **Learn more** on the Marketplace page opens the extension's documentation.
