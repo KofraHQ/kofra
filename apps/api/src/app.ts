@@ -11,7 +11,9 @@ import { catalogueRoutes } from "./catalogue.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import { mailRoutes } from "./mail.js";
+import { approvalRoutes } from "./approvals.js";
 import { developerRoutes } from "./developers.js";
+import { roleRoutes } from "./roles.js";
 import { type Fetch, updateRoutes } from "./updates.js";
 import { type Ctx, HttpError, installErrorHandler, type StoreRow } from "./http.js";
 import { newToken } from "./passwords.js";
@@ -47,7 +49,7 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/admin/access-requests", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/server", "/admin/announcements", "/account", "/desktop", "/installed", "/connect"];
+export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/admin/roles", "/admin/flows", "/admin/access-requests", "/developer-access", "/guides/vscode", "/admin/settings", "/admin/server", "/admin/announcements", "/account", "/desktop", "/installed", "/connect"];
 
 export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; s3Fetch?: Fetch; storage?: import("./storage.js").Storage; mailTransport?: import("./mail.js").TransportFactory; settingsEnv?: NodeJS.ProcessEnv; settingsProbes?: import("./server-settings.js").Probes; restart?: () => void }): KofraApi {
   const { db, config } = opts;
@@ -102,6 +104,8 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   mailRoutes(app, ctx);
   serverSettingsRoutes(app, ctx, { setupToken, env: opts.settingsEnv, probes: opts.settingsProbes, restart: opts.restart });
   developerRoutes(app, ctx);
+  roleRoutes(app, ctx);
+  approvalRoutes(app, ctx);
 
   /* ---------- web UI ---------- */
   // Files are checked with the browser on every use (no-cache) but only sent again when they changed (ETag),

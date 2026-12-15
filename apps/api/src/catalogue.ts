@@ -2,7 +2,8 @@ import type { MultipartFile } from "@fastify/multipart";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { type Arch, type Os, detectArch, detectClient, detectOs, pickArtifact } from "./detect.js";
-import { type Ctx, type CurrentUser, HttpError, requireScope, requireUser } from "./http.js";
+import { type FlowSnapshot, STORE_REVIEW, checkDetails, flowForRelease, notifyStage, stageAccess } from "./approvals.js";
+import { type Ctx, type CurrentUser, HttpError, can, requirePermission, requirePublisherOr, requireScope, requireUser } from "./http.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
 import { mustSignIn, policyOf, publicStore } from "./store.js";
 import { accessSql, canSeeApp, hasAccess, visibleSql } from "./teams.js";
@@ -26,7 +27,6 @@ const NewApp = z.object({
 });
 const AppPatch = NewApp.omit({ slug: true, type: true }).partial().extend({ visibility: z.enum(["everyone", "teams", "request"]).optional(), teamIds: z.array(z.uuid()).max(50).optional() });
 const ReviewBody = z.object({ rating: z.number().int().min(1).max(5), body: z.string().trim().max(4000).default("") });
-const RejectBody = z.object({ note: z.string().trim().min(1).max(1000) });
 
 interface AppRow {
   id: string;
@@ -46,13 +46,17 @@ interface AppRow {
 export async function serveArtifact(ctx: Ctx, req: FastifyRequest, reply: FastifyReply, id: string) {
   const user = await viewer(ctx, req);
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new HttpError(404, "File not found");
-  const f = await ctx.db.one<{ id: string; file_name: string; storage_key: string; os: string; state: string; app_id: string; store_id: string; owner_id: string | null; visibility: string }>(
-    `SELECT f.id, f.file_name, f.storage_key, f.os, r.state, r.app_id, f.store_id, a.owner_id, a.visibility
+  const f = await ctx.db.one<{ id: string; file_name: string; storage_key: string; os: string; state: string; app_id: string; store_id: string; owner_id: string | null; visibility: string; flow: FlowSnapshot | null }>(
+    `SELECT f.id, f.file_name, f.storage_key, f.os, r.state, r.app_id, f.store_id, a.owner_id, a.visibility, r.approval_flow AS flow
        FROM artifacts f JOIN releases r ON r.id = f.release_id JOIN apps a ON a.id = r.app_id WHERE f.id = $1`,
     [id],
   );
-  if (!f || !(await hasAccess(ctx, user, { id: f.app_id, visibility: f.visibility, owner_id: f.owner_id }))) throw new HttpError(404, "File not found");
-  const privileged = user && (user.role === "admin" || user.id === f.owner_id);
+  if (!f) throw new HttpError(404, "File not found");
+  // The people approving a release need its files to check them, whoever may use the app.
+  const approver = f.state === "in_review" && !!user && (can(user, "releases.review") || (await Promise.all(
+    (f.flow ?? STORE_REVIEW).stages.map((s) => stageAccess(ctx.db, user, s, { adminsOverride: false })))).some((x) => x.ok));
+  if (!approver && !(await hasAccess(ctx, user, { id: f.app_id, visibility: f.visibility, owner_id: f.owner_id }))) throw new HttpError(404, "File not found");
+  const privileged = user && (user.role === "admin" || can(user, "apps.manage") || user.id === f.owner_id || approver);
   if (!["published", "deprecated"].includes(f.state) && !privileged) throw new HttpError(404, "File not found");
   if (["published", "deprecated"].includes(f.state)) {
     await ctx.db.query("INSERT INTO downloads (store_id, app_id, artifact_id, user_id, os) VALUES ($1, $2, $3, $4, $5)", [
@@ -88,10 +92,10 @@ async function loadApp(ctx: Ctx, slug: string, req?: FastifyRequest, opts: { lis
   return app;
 }
 
-const canManage = (u: CurrentUser | undefined, app: AppRow) => !!u && (u.role === "admin" || u.id === app.owner_id);
+const canManage = (u: CurrentUser | undefined, app: AppRow) => !!u && (u.role === "admin" || can(u, "apps.manage") || u.id === app.owner_id);
 
 function requireManage(req: FastifyRequest, app: AppRow): CurrentUser {
-  const u = requireUser(req, "publisher");
+  const u = requirePublisherOr(req, "apps.manage");
   requireScope(u, "publish");
   if (!canManage(u, app)) throw new HttpError(403, "Only the app's owner or an admin can change it");
   return u;
@@ -197,9 +201,9 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     let sql = LIST_SQL.replace("l.description, a.visibility", `l.description, a.visibility, (NOT ${accessSql(user, params)}) AS locked`);
     sql += visibleSql(user, params);
     if (req.query.mine === "1") {
-      const u = requireUser(req, "publisher");
+      const u = requirePublisherOr(req, "apps.manage");
       params.push(u.id);
-      sql += ` AND (a.owner_id = $${params.length} OR ${u.role === "admin" ? "true" : "false"})`;
+      sql += ` AND (a.owner_id = $${params.length} OR ${u.role === "admin" || can(u, "apps.manage") ? "true" : "false"})`;
     } else {
       sql += " AND r.id IS NOT NULL";
     }
@@ -267,7 +271,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     const owner = a.owner_id ? await ctx.db.one<{ name: string | null; email: string }>("SELECT name, email FROM users WHERE id = $1", [a.owner_id]) : undefined;
     const states = manage ? ["published", "in_review", "rejected", "deprecated", "yanked"] : ["published", "deprecated"];
     const releases = await ctx.db.query<{ id: string; files: ListRow["files"]; state: string }>(
-      `SELECT r.id, r.version, r.channel, r.state, r.notes, r.source, r.review_note AS "reviewNote",
+      `SELECT r.id, r.version, r.channel, r.state, r.notes, r.source, r.review_note AS "reviewNote", r.approval_flow IS NOT NULL AS approved,
               r.published_at AS "publishedAt", r.created_at AS "createdAt",
               coalesce((SELECT json_agg(json_build_object('id', f.id, 'fileName', f.file_name, 'os', f.os, 'arch', f.arch,
                          'size', f.size, 'sha256', f.sha256, 'signed', f.signer_fingerprint IS NOT NULL) ORDER BY f.os, f.arch)
@@ -336,14 +340,14 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
 
   /* ---------- promotion (admins) ---------- */
   app.put<{ Params: { slug: string } }>("/api/v1/apps/:slug/promote", async (req) => {
-    requireUser(req, "admin");
+    requirePermission(req, "apps.manage");
     const a = await loadApp(ctx, req.params.slug);
     const body = z.object({ headline: z.string().trim().max(120).optional(), tone: z.number().int().min(0).max(7).default(0) }).parse(req.body ?? {});
     await ctx.db.query("UPDATE apps SET promoted_at = coalesce(promoted_at, now()), promo_headline = $2, promo_tone = $3 WHERE id = $1", [a.id, body.headline || null, body.tone]);
     return { ok: true };
   });
   app.delete<{ Params: { slug: string } }>("/api/v1/apps/:slug/promote", async (req) => {
-    requireUser(req, "admin");
+    requirePermission(req, "apps.manage");
     const a = await loadApp(ctx, req.params.slug);
     await ctx.db.query("UPDATE apps SET promoted_at = NULL, promo_headline = NULL WHERE id = $1", [a.id]);
     return { ok: true };
@@ -365,7 +369,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
         const ok = ids.length
           ? await db.query<{ id: string }>(
               `SELECT t.id FROM teams t WHERE t.store_id = $1 AND t.id = ANY($2::uuid[]) AND ($4 OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.user_id = $3))`,
-              [a.store_id, ids, u.id, u.role === "admin"])
+              [a.store_id, ids, u.id, u.role === "admin" || can(u, "teams.manage")])
           : [];
         if (ok.length !== ids.length) throw new HttpError(422, "You can only choose teams you belong to");
         await db.query("UPDATE apps SET visibility = $2 WHERE id = $1", [a.id, body.visibility === "everyone" ? "org" : body.visibility]);
@@ -490,17 +494,19 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     const source = u.via === "token" ? (["ci", "cli", "mcp"].includes(fields.source ?? "") ? fields.source! : "ci") : "web";
 
     const hasPublished = !!(await ctx.db.one("SELECT 1 FROM releases WHERE app_id = $1 AND state = 'published'", [a.id]));
-    const needsReview = u.role !== "admin" && (policy.reviewMode === "every-release" || (policy.reviewMode === "new-apps" && !hasPublished));
-    const state = needsReview ? "in_review" : "published";
+    const flow = await flowForRelease(ctx.db, store, a.type, u, hasPublished);
+    const details = flow ? checkDetails(flow, Object.fromEntries(Object.entries(fields).filter(([k]) => k.startsWith("detail:")).map(([k, v]) => [k.slice(7), v]))) : null;
+    const state = flow ? "in_review" : "published";
 
     const release = await ctx.db.tx(async (db) => {
       if (await db.one("SELECT 1 FROM releases WHERE app_id = $1 AND version = $2", [a.id, version])) {
         throw new HttpError(409, `Version ${version} already exists. Published versions can't be replaced; use a new version number.`);
       }
       const r = await db.one<{ id: string }>(
-        `INSERT INTO releases (store_id, app_id, version, channel, state, notes, source, created_by, published_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5 = 'published' THEN now() END) RETURNING id`,
-        [a.store_id, a.id, version, channel, state, fields.notes?.trim() || null, source, u.id],
+        `INSERT INTO releases (store_id, app_id, version, channel, state, notes, source, created_by, published_at, approval_flow, approval_stage, details)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5 = 'published' THEN now() END, $9, $10, $11) RETURNING id`,
+        [a.store_id, a.id, version, channel, state, fields.notes?.trim() || null, source, u.id,
+          flow ? JSON.stringify(flow) : null, flow ? 0 : null, details ? JSON.stringify(details) : null],
       );
       for (const f of files) {
         const pick = <T extends string>(explicit: string | undefined, values: readonly T[], fallback: T) =>
@@ -516,15 +522,22 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       }
       await db.query(
         "INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, $2, $3, 'release.create', $4, $5, md5($4 || now()::text))",
-        [a.store_id, u.id, source, `${a.slug}@${version}`, { state, files: files.length }],
+        [a.store_id, u.id, source, `${a.slug}@${version}`, { state, files: files.length, flow: flow?.name }],
       );
       return r!;
     });
-    return reply.code(201).send({ id: release.id, version, state, url: `/apps/${a.slug}` });
+    if (flow) {
+      const name = (await ctx.db.one<{ title: string }>("SELECT title FROM listings WHERE app_id = $1 AND locale = 'en'", [a.id]))?.title ?? a.slug;
+      notifyStage(ctx, a.store_id, { id: release.id, version, app_name: name, slug: a.slug, flow, stage: 0, created_by: u.id });
+    }
+    return reply.code(201).send({
+      id: release.id, version, state, url: `/apps/${a.slug}`,
+      ...(flow ? { approval: { flow: flow.name, stages: flow.stages.map((s) => s.name) } } : {}),
+    });
   });
 
   app.get<{ Querystring: { state?: string } }>("/api/v1/releases", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "releases.review");
     const state = req.query.state ?? "in_review";
     return {
       items: await ctx.db.query(
@@ -540,23 +553,6 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       ),
     };
   });
-
-  const transition = (to: "published" | "rejected" | "yanked", from: string[]) =>
-    async (req: FastifyRequest<{ Params: { id: string } }>) => {
-      const u = requireUser(req, "admin");
-      const note = to === "rejected" ? RejectBody.parse(req.body).note : null;
-      const r = await ctx.db.one<{ id: string }>(
-        `UPDATE releases SET state = $2, reviewed_by = $3, review_note = coalesce($4, review_note),
-                published_at = CASE WHEN $2 = 'published' THEN now() ELSE published_at END
-          WHERE id = $1 AND store_id = $5 AND state = ANY($6) RETURNING id`,
-        [req.params.id, to, u.id, note, u.storeId, from],
-      );
-      if (!r) throw new HttpError(409, `Only releases that are ${from.join(" or ")} can be ${to}`);
-      return { ok: true, state: to };
-    };
-  app.post("/api/v1/releases/:id/approve", transition("published", ["in_review"]));
-  app.post("/api/v1/releases/:id/reject", transition("rejected", ["in_review"]));
-  app.post("/api/v1/releases/:id/yank", transition("yanked", ["published", "deprecated"]));
 
   /* ---------- downloads ---------- */
 
@@ -606,7 +602,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.delete<{ Params: { id: string } }>("/api/v1/reviews/:id", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "apps.manage");
     await ctx.db.query("DELETE FROM reviews WHERE id = $1 AND store_id = $2", [req.params.id, u.storeId]);
     return { ok: true };
   });
@@ -628,7 +624,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
   /* ---------- store-wide statistics (admins) ---------- */
 
   app.get("/api/v1/stats", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "insights.view");
     const s = u.storeId;
     const totals = await ctx.db.one(
       `SELECT (SELECT count(*)::int FROM apps WHERE store_id = $1 AND archived_at IS NULL) AS apps,

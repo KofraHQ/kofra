@@ -8,10 +8,10 @@ import {
   StorePolicy,
   ThemeTokens,
 } from "@kofra/schema";
-import { checkContrast, toCss } from "@kofra/theme";
+import { THEME_PRESETS, checkTheme, toCss } from "@kofra/theme";
 import { z } from "zod";
 import { createSession, newLocalUser, publicUser } from "./auth.js";
-import { type Ctx, HttpError, type StoreRow, requireUser } from "./http.js";
+import { type Ctx, HttpError, type StoreRow, requirePermission, requireUser } from "./http.js";
 import { hashPassword, safeEqual } from "./passwords.js";
 
 function slugify(name: string): string {
@@ -29,6 +29,9 @@ export function mergeTheme(partial: SetupRequest["theme"], base: ThemeTokens = D
     ...(partial?.radius !== undefined && { radius: partial.radius }),
     ...(partial?.density && { density: partial.density }),
     ...(partial?.mode && { mode: partial.mode }),
+    // null takes a gradient or preset off; leaving them out keeps the current ones.
+    ...(partial?.gradient !== undefined && { gradient: partial.gradient }),
+    ...(partial?.preset !== undefined && { preset: partial.preset }),
     colors: { ...base.colors, ...defined(partial?.colors) },
     fonts: { ...base.fonts, ...defined(partial?.fonts) },
   });
@@ -138,7 +141,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
     const store = (await ctx.store())!;
     await createSession(ctx, reply, req, admin!);
     req.log.info({ storeId: store.id }, "store setup complete");
-    return reply.code(201).send({ store: publicStore(store), user: publicUser(admin!), contrastWarnings: checkContrast(theme.colors) });
+    return reply.code(201).send({ store: publicStore(store), user: publicUser(admin!), contrastWarnings: checkTheme(theme) });
   });
 
   app.get("/api/v1/store", async () => {
@@ -219,8 +222,10 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
   const PreviewBody = SetupRequest.shape.theme.unwrap();
   app.post("/api/v1/theme/preview", async (req) => {
     const theme = mergeTheme(PreviewBody.parse(req.body ?? {}));
-    return { css: toCss(theme, ".preview-frame"), issues: checkContrast(theme.colors) };
+    return { css: toCss(theme, ".preview-frame"), issues: checkTheme(theme) };
   });
+
+  app.get("/api/v1/theme/presets", async () => ({ items: THEME_PRESETS }));
 
   app.get("/theme.css", async (_req, reply) => {
     return reply
@@ -243,19 +248,24 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
   });
 
   app.get("/api/v1/users", async (req) => {
-    const me = requireUser(req, "admin");
+    const me = requirePermission(req, "people.manage");
     return {
       items: await ctx.db.query(
-        `SELECT id, email, name, role, status, auth_source AS "authSource", last_login_at AS "lastLoginAt", created_at AS "createdAt"
-           FROM users WHERE store_id = $1 ORDER BY created_at`,
+        `SELECT u.id, u.email, u.name, u.role, u.status, u.auth_source AS "authSource", u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt",
+                coalesce((SELECT json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY lower(r.name))
+                            FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id), '[]') AS roles
+           FROM users u WHERE u.store_id = $1 ORDER BY u.created_at`,
         [me.storeId],
       ),
+      // People managers who aren't admins can't make admins or change them.
+      canManageAdmins: me.role === "admin",
     };
   });
 
   app.post("/api/v1/users", async (req, reply) => {
-    const me = requireUser(req, "admin");
+    const me = requirePermission(req, "people.manage");
     const body = NewUser.parse(req.body);
+    if (body.role === "admin" && me.role !== "admin") throw new HttpError(403, "Only admins can add admins");
     const exists = await ctx.db.one("SELECT 1 FROM users WHERE store_id = $1 AND lower(email) = lower($2)", [me.storeId, body.email]);
     if (exists) throw new HttpError(409, "A user with that email already exists");
     const user = await newLocalUser(ctx.db, me.storeId, body);
@@ -263,13 +273,14 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
   });
 
   app.patch<{ Params: { id: string } }>("/api/v1/users/:id", async (req) => {
-    const me = requireUser(req, "admin");
+    const me = requirePermission(req, "people.manage");
     const body = UserPatch.parse(req.body);
-    if (req.params.id === me.id && (body.role && body.role !== "admin" || body.status === "disabled")) {
-      throw new HttpError(409, "You can't remove your own admin access");
+    if (req.params.id === me.id && (body.role && body.role !== me.role || body.status === "disabled")) {
+      throw new HttpError(409, me.role === "admin" ? "You can't remove your own admin access" : "You can't change your own access");
     }
-    const target = await ctx.db.one<{ auth_source: string }>("SELECT auth_source FROM users WHERE id = $1 AND store_id = $2", [req.params.id, me.storeId]);
+    const target = await ctx.db.one<{ auth_source: string; role: string }>("SELECT auth_source, role FROM users WHERE id = $1 AND store_id = $2", [req.params.id, me.storeId]);
     if (!target) throw new HttpError(404, "User not found");
+    if (me.role !== "admin" && (target.role === "admin" || body.role === "admin")) throw new HttpError(403, "Only admins can change admins");
     if (body.password && target.auth_source !== "local") throw new HttpError(409, "This account signs in with LDAP; change the password there");
     if (body.role) await ctx.db.query("UPDATE users SET role = $2 WHERE id = $1", [req.params.id, body.role]);
     if (body.status) {

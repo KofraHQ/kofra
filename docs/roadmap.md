@@ -13,11 +13,13 @@
 **Publishing**
 - [x] Create apps; upload releases with per-file platform detection and override; screenshots and icon
 - [x] Review queue: approve, send back with a note, withdraw; review policy (new apps / every release / never)
+- [x] Approval flows per app type: ordered steps approved by reviewers, teams or roles, required approvals, questions for the publisher, full history
 - [x] Immutable versions
 - [x] API tokens; GitHub Action and a portable publish script for any CI
 
 **Accounts**
 - [x] Local accounts, LDAP / Active Directory with group → role mapping, roles (member, publisher, admin)
+- [x] Custom roles with responsibilities, given on top of member, publisher or admin
 - [x] Everyone starts as a member; people apply for developer access and an admin decides
 - [x] A connected directory leads the sign-in page and requires sign-in, so every download is tied to a person
 - [x] Password reset by email and changing your own password

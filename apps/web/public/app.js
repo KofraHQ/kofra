@@ -1,6 +1,6 @@
 import { showAnnouncements } from "/assets/announce.js";
 import { mountUpdateStrip } from "/assets/update-strip.js";
-import { ApiError, api, desktop, emptyState, esc, icon, isCurrentPath, sidebarHTML, strip, toast, topbarHTML, url } from "/assets/ui.js";
+import { ApiError, api, can, desktop, emptyState, esc, icon, isCurrentPath, mayOpen, sidebarHTML, strip, toast, topbarHTML, url } from "/assets/ui.js";
 
 /*
  * The signed-in shell: loads the store and the user, renders the sidebar and routes between
@@ -12,26 +12,27 @@ const ROUTES = [
   [/^\/browse$/, "browse", "member"],
   [/^\/desktop$/, "desktop", "member"],
   [/^\/installed$/, "installed", "member"],
-  [/^\/insights\/([a-z0-9-]+)$/, "insights", "publisher"],
+  [/^\/insights\/([a-z0-9-]+)$/, "insights", "publisher|insights.view"],
   [/^\/apps\/([a-z0-9-]+)$/, "app", "member"],
   [/^\/my-apps$/, "my-apps", "publisher"],
   [/^\/publish$/, "publish", "publisher"],
-  [/^\/manage\/([a-z0-9-]+)$/, "manage", "publisher"],
+  [/^\/manage\/([a-z0-9-]+)$/, "manage", "publisher|apps.manage"],
   [/^\/admin$/, "admin-overview", "admin"],
-  [/^\/admin\/review$/, "admin-review", "admin"],
-  [/^\/admin\/users$/, "admin-users", "admin"],
-  [/^\/admin\/developers$/, "admin-developers", "admin"],
+  [/^\/admin\/review$/, "admin-review", "approver"],
+  [/^\/admin\/users$/, "admin-users", "perm:people.manage"],
+  [/^\/admin\/roles$/, "admin-roles", "admin"],
+  [/^\/admin\/flows$/, "admin-flows", "admin"],
+  [/^\/admin\/developers$/, "admin-developers", "perm:developers.review"],
   [/^\/developer-access$/, "developer-access", "member"],
   [/^\/guides\/vscode$/, "guide-vscode", "member"],
-  [/^\/admin\/teams$/, "admin-teams", "admin"],
-  [/^\/admin\/access-requests$/, "admin-access-requests", "publisher"],
+  [/^\/admin\/teams$/, "admin-teams", "perm:teams.manage"],
+  [/^\/admin\/access-requests$/, "admin-access-requests", "publisher|access.review"],
   [/^\/admin\/settings$/, "admin-settings", "admin"],
   [/^\/admin\/server$/, "admin-server", "admin"],
-  [/^\/admin\/announcements$/, "admin-announcements", "admin"],
+  [/^\/admin\/announcements$/, "admin-announcements", "perm:announcements.manage"],
   [/^\/account$/, "account", "member"],
   [/^\/connect$/, "connect", "member"],
 ];
-const RANK = { member: 0, publisher: 1, admin: 2 };
 const $ = (id) => document.getElementById(id);
 
 const status = await api("/api/v1/setup/status");
@@ -65,13 +66,14 @@ const ctx = {
     $("topbar").innerHTML = topbarHTML(crumbs, { showPublish: user && user.role !== "member", ...opts });
   },
   async refreshCounts() {
-    if (!user || user.role === "member") return;
-    try {
-      counts.access = (await api("/api/v1/access-requests")).pending || null;
-      if (user.role !== "admin") { renderSidebar(); return; }
-      counts.review = (await api("/api/v1/releases?state=in_review")).items.length || null;
-      counts.developers = (await api("/api/v1/developer-requests")).pending || null;
-    } catch { /* not critical */ }
+    if (!user) return;
+    // Each count only for the people who act on it.
+    const jobs = [];
+    if (user.role !== "member" || can(user, "access.review")) jobs.push(api("/api/v1/access-requests").then((r) => { counts.access = r.pending || null; }));
+    if (user.role === "admin" || user.approver) jobs.push(api("/api/v1/approvals/summary").then((r) => { counts.review = r.waiting || null; }));
+    if (can(user, "developers.review")) jobs.push(api("/api/v1/developer-requests").then((r) => { counts.developers = r.pending || null; }));
+    if (!jobs.length) return;
+    await Promise.allSettled(jobs);
     renderSidebar();
   },
 };
@@ -114,7 +116,7 @@ async function route() {
   const view = $("view");
   if (!hit) return notFound(view);
   const [match, mod, role] = hit;
-  if (RANK[user?.role ?? "member"] < RANK[role] || (!user && role !== "member")) {
+  if (!mayOpen(user, role)) {
     ctx.setCrumbs("Not allowed");
     view.innerHTML = emptyState("shield-check", "You don't have access to this page", "Ask a store admin if you need it.");
     return;

@@ -82,11 +82,31 @@ App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`; then one or more `files`. → `{ id, version, state }` |
-| GET | `/api/v1/releases?state=in_review` | admin | The review queue |
-| POST | `/api/v1/releases/:id/approve` | admin | Publish |
-| POST | `/api/v1/releases/:id/reject` | admin | `{ note }`, shown to the publisher |
-| POST | `/api/v1/releases/:id/yank` | admin | Withdraw a published release |
+| POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`, `detail:<key>` for each [approval question](/admin/review#questions-for-the-publisher); then one or more `files`. → `{ id, version, state, approval? }` |
+| GET | `/api/v1/releases?state=in_review` | Review releases | Releases in a state |
+| GET | `/api/v1/approvals` | signed in | Releases waiting, with `flow`, `stage`, `details`, `decisions`, `canDecide`. Approvers see the ones at their step; reviewers see all |
+| GET | `/api/v1/approvals/summary` | signed in | `{ waiting, approver }` |
+| POST | `/api/v1/releases/:id/approve` | step's approvers | `{ comment? }`. Approves the current step; the last one publishes. → `{ state, stage, stages }` |
+| POST | `/api/v1/releases/:id/reject` | step's approvers | `{ note }`, shown to the publisher |
+| GET | `/api/v1/releases/:id/approvals` | owner, approvers | The flow, current step, the publisher's answers and every decision |
+| POST | `/api/v1/releases/:id/yank` | Withdraw releases | Withdraw a published release |
+
+## Approval flows and roles
+
+Admins only, signed in (not with API tokens), except the preview.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/v1/approval-flows` | Flows, with `waiting` counts, and the store's `reviewMode` |
+| POST / PUT / DELETE | `/api/v1/approval-flows`, `/api/v1/approval-flows/:id` | `{ name, description?, appTypes, isDefault?, appliesTo: "new-apps" \| "every-release", includeAdmins?, adminsOverride?, stages: [{ name, approvers: { kind: "reviewers" } \| { kind: "team" \| "role", id }, required }], fields: [{ key, label, help?, kind: "text" \| "textarea" \| "url" \| "select", required?, options? }] }` |
+| GET | `/api/v1/approval-flows/preview?slug=` or `?type=` | Publishers: whether the next release needs approval, the flow's steps and its questions |
+| GET | `/api/v1/roles`, `/api/v1/roles/permissions` | Roles with members; the responsibilities a role can have |
+| POST / PATCH / DELETE | `/api/v1/roles`, `/api/v1/roles/:id` | `{ name, description?, permissions: [] }` |
+| PUT | `/api/v1/roles/:id/members` | `{ ids }`: everyone who holds the role |
+| PUT | `/api/v1/users/:id/roles` | `{ ids }`: every role a person holds |
+| GET | `/api/v1/theme/presets` | Theme presets (anyone) |
+
+`GET /api/v1/auth/session` includes the person's `permissions` (every one for admins), `roles` and `approver`.
 | GET | `/download/:fileId` | viewer | Streams the file and counts the install |
 
 ## Ratings, reviews, likes and statistics

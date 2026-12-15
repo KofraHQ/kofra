@@ -126,7 +126,7 @@ export default defineConfig({
         items: [
           { text: "People and roles", link: "/admin/people" },
           { text: "Teams and private apps", link: "/admin/teams" },
-          { text: "Review queue", link: "/admin/review" },
+          { text: "Approvals and approval flows", link: "/admin/review" },
           { text: "Featuring apps", link: "/admin/featuring" },
           { text: "Announcements", link: "/admin/announcements" },
           { text: "Store settings and branding", link: "/admin/settings" },

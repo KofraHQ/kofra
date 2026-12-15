@@ -18,7 +18,27 @@ export interface CurrentUser {
   scopes?: string[];
   /** The API token the request was made with, when via is "token". */
   tokenId?: string;
+  /** Responsibilities from the custom roles this person holds (admins have all of them anyway). */
+  permissions?: string[];
 }
+
+/**
+ * The responsibilities a custom role can carry. Each opens one part of the admin area to people who aren't admins.
+ * Store and server settings, roles, approval flows and updates stay with admins, so nobody can give themselves more.
+ */
+export const PERMISSIONS = [
+  { key: "releases.review", label: "Review releases", help: "Sees the review queue and approves or sends back releases at stages for the store's reviewers." },
+  { key: "releases.withdraw", label: "Withdraw releases", help: "Takes a published release out of the store." },
+  { key: "apps.manage", label: "Manage every app", help: "Edits any app's listing, screenshots, visibility and releases, not only their own." },
+  { key: "insights.view", label: "See every app's insights", help: "Downloads, installs, usage and crash reports for all apps." },
+  { key: "people.manage", label: "Manage people", help: "Adds people, and changes members and publishers. Can't make admins or give roles." },
+  { key: "teams.manage", label: "Manage teams", help: "Creates teams and chooses their members." },
+  { key: "developers.review", label: "Decide developer requests", help: "Approves or declines requests to become a publisher." },
+  { key: "access.review", label: "Decide access requests", help: "Approves or declines requests to see private apps, for every app." },
+  { key: "announcements.manage", label: "Send announcements", help: "Writes announcements and sends them to everyone." },
+] as const;
+export type Permission = (typeof PERMISSIONS)[number]["key"];
+export const PERMISSION_KEYS: string[] = PERMISSIONS.map((p) => p.key);
 
 export interface StoreRow {
   id: string;
@@ -93,6 +113,26 @@ export function requireUser(req: FastifyRequest, role: Role = "member"): Current
   return req.user;
 }
 
+
+/** Whether this person holds a responsibility: admins hold every one. API tokens never do; responsibilities need a signed-in person. */
+export function can(user: CurrentUser | undefined, permission: Permission): boolean {
+  if (!user || user.via === "token") return false;
+  return user.role === "admin" || !!user.permissions?.includes(permission);
+}
+
+/** Throws unless the signed-in person is an admin or holds the responsibility through a role. */
+export function requirePermission(req: FastifyRequest, permission: Permission): CurrentUser {
+  const user = requireUser(req);
+  if (user.via === "token") throw new HttpError(403, "API tokens can't be used for this. Sign in instead.");
+  if (!can(user, permission)) throw new HttpError(403, "You don't have permission to do that");
+  return user;
+}
+
+/** For pages publishers use that a responsibility opens to anyone holding it (teams, access requests). */
+export function requirePublisherOr(req: FastifyRequest, permission: Permission): CurrentUser {
+  const user = requireUser(req);
+  return can(user, permission) ? user : requireUser(req, "publisher");
+}
 
 export function requireScope(user: CurrentUser, scope: string) {
   if (user.via === "token" && !user.scopes?.includes(scope)) throw new HttpError(403, `This token lacks the "${scope}" scope`);

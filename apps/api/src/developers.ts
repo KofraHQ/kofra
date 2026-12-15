@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { type Ctx, HttpError, requireUser } from "./http.js";
+import { type Ctx, HttpError, requirePermission, requireUser } from "./http.js";
 import { Mailer, inBackground } from "./mail.js";
 
 /*
@@ -63,7 +63,7 @@ export function developerRoutes(app: FastifyInstance, ctx: Ctx) {
   /* ---------- admins ---------- */
 
   app.get<{ Querystring: { status?: string } }>("/api/v1/developer-requests", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "developers.review");
     const all = req.query.status === "all";
     const items = await ctx.db.query(
       `${REQUEST} WHERE r.store_id = $1 AND ${all ? "r.status <> 'withdrawn'" : "r.status = 'pending'"} ORDER BY (r.status = 'pending') DESC, coalesce(r.decided_at, r.created_at) DESC LIMIT 200`,
@@ -74,7 +74,7 @@ export function developerRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   async function decide(req: { params: { id: string }; body: unknown; user?: ReturnType<typeof requireUser> }, approve: boolean) {
-    const admin = requireUser(req as never, "admin");
+    const admin = requirePermission(req as never, "developers.review");
     const { note } = Decision.parse(req.body ?? {});
     if (!approve && !note) throw new HttpError(422, "Tell them why, so they know what to change");
     const r = await ctx.db.one<{ id: string; user_id: string; email: string; name: string | null; role: string }>(

@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { type Ctx, HttpError, requireUser } from "./http.js";
+import { type Ctx, type CurrentUser, HttpError, can, requirePublisherOr, requireUser } from "./http.js";
 import { Mailer, inBackground } from "./mail.js";
 import { hasAccess } from "./teams.js";
 
@@ -35,8 +35,8 @@ export function accessRequestRoutes(app: FastifyInstance, ctx: Ctx) {
   }
 
   /** Owners decide on their own apps; admins on any. */
-  function mayDecide(u: { id: string; role: string }, ownerId: string | null) {
-    return u.role === "admin" || (ownerId !== null && ownerId === u.id);
+  function mayDecide(u: CurrentUser, ownerId: string | null) {
+    return can(u, "access.review") || (ownerId !== null && ownerId === u.id);
   }
 
   app.post<{ Params: { slug: string } }>("/api/v1/apps/:slug/access-requests", async (req, reply) => {
@@ -75,14 +75,14 @@ export function accessRequestRoutes(app: FastifyInstance, ctx: Ctx) {
 
   /** Requests waiting for a decision: all of them for admins, the ones for their own apps for publishers. */
   app.get<{ Querystring: { status?: string; app?: string } }>("/api/v1/access-requests", async (req) => {
-    const u = requireUser(req, "publisher");
+    const u = requirePublisherOr(req, "access.review");
     const all = req.query.status === "all";
-    const params: unknown[] = [u.storeId, u.id, u.role === "admin"];
+    const params: unknown[] = [u.storeId, u.id, can(u, "access.review")];
     let where = `r.store_id = $1 AND (a.owner_id = $2 OR $3) AND ${all ? "r.status <> 'withdrawn'" : "r.status = 'pending'"}`;
     if (req.query.app) { params.push(req.query.app); where += ` AND a.slug = $${params.length}`; }
     const items = await ctx.db.query(`${REQUEST} WHERE ${where} ORDER BY (r.status = 'pending') DESC, coalesce(r.decided_at, r.created_at) DESC LIMIT 200`, params);
     const pending = (await ctx.db.one<{ n: number }>(
-      "SELECT count(*)::int AS n FROM access_requests r JOIN apps a ON a.id = r.app_id WHERE r.store_id = $1 AND r.status = 'pending' AND (a.owner_id = $2 OR $3)", [u.storeId, u.id, u.role === "admin"]))!.n;
+      "SELECT count(*)::int AS n FROM access_requests r JOIN apps a ON a.id = r.app_id WHERE r.store_id = $1 AND r.status = 'pending' AND (a.owner_id = $2 OR $3)", [u.storeId, u.id, can(u, "access.review")]))!.n;
     return { items, pending };
   });
 

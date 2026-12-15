@@ -3,7 +3,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { LdapConfig } from "./config.js";
 import type { Db } from "./db.js";
-import { type Ctx, type CurrentUser, HttpError, type Role, requireUser } from "./http.js";
+import { isApprover } from "./approvals.js";
+import { type Ctx, type CurrentUser, HttpError, PERMISSION_KEYS, type Permission, type Role, can, requireUser } from "./http.js";
 import { hashPassword, newToken, verifyPassword } from "./passwords.js";
 import { resetAvailable } from "./password.js";
 import { domainFor, type LdapIdentity, ldapSignIn, parseLogin, roleFromGroups } from "./ldap.js";
@@ -65,14 +66,15 @@ export function installAuth(app: FastifyInstance, ctx: Ctx) {
     }
     const token = req.cookies?.[SESSION_COOKIE];
     if (!token) return;
-    const row = await ctx.db.one<UserRow & { session_id: string }>(
-      `SELECT u.id, u.store_id, u.email, u.name, u.role, u.status, s.id AS session_id
+    const row = await ctx.db.one<UserRow & { session_id: string; permissions: string[] }>(
+      `SELECT u.id, u.store_id, u.email, u.name, u.role, u.status, s.id AS session_id,
+              (SELECT coalesce(array_agg(DISTINCT p), '{}') FROM user_roles ur JOIN roles r ON r.id = ur.role_id, unnest(r.permissions) p WHERE ur.user_id = u.id) AS permissions
          FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.id = $1 AND s.expires_at > now()`,
       [sha256(token)],
     );
     if (row && row.status === "active") {
-      req.user = { id: row.id, storeId: row.store_id, email: row.email, name: row.name, role: row.role, via: "session", sessionId: row.session_id };
+      req.user = { id: row.id, storeId: row.store_id, email: row.email, name: row.name, role: row.role, via: "session", sessionId: row.session_id, permissions: row.permissions ?? [] };
     }
   });
 
@@ -215,8 +217,19 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
   /** Like /me, but answers 200 with null when signed out, for pages that check quietly. */
   app.get("/api/v1/auth/session", async (req) => {
     if (!req.user) return { user: null };
-    const row = await ctx.db.one<{ auth_source: string }>("SELECT auth_source FROM users WHERE id = $1", [req.user.id]);
-    return { user: publicUser({ ...req.user, auth_source: row?.auth_source }) };
+    const u = req.user;
+    const row = await ctx.db.one<{ auth_source: string }>("SELECT auth_source FROM users WHERE id = $1", [u.id]);
+    const roles = await ctx.db.query<{ id: string; name: string }>(
+      "SELECT r.id, r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1 ORDER BY lower(r.name)", [u.id]);
+    return {
+      user: {
+        ...publicUser({ ...u, auth_source: row?.auth_source }),
+        // What this person may do beyond their base role: every responsibility for admins, their roles' for others.
+        permissions: PERMISSION_KEYS.filter((p) => can(u, p as Permission)),
+        roles,
+        approver: await isApprover(ctx.db, u),
+      },
+    };
   });
 
   app.get("/api/v1/me", async (req) => {

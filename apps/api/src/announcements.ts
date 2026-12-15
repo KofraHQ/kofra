@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { type Ctx, HttpError, requireUser } from "./http.js";
+import { type Ctx, HttpError, requirePermission, requireUser } from "./http.js";
 import { Mailer, inBackground } from "./mail.js";
 import { mustSignIn } from "./store.js";
 import { visibleSql } from "./teams.js";
@@ -144,7 +144,7 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
   /* ---------- for admins ---------- */
 
   app.get("/api/v1/announcements", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "announcements.manage");
     const withStats = SELECT.replace(
       "FROM announcements n",
       `, (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = n.id)::int AS reads,
@@ -167,7 +167,7 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.post("/api/v1/announcements", async (req, reply) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "announcements.manage");
     const b = Fields.parse(req.body ?? {});
     checkCta(b.ctaLabel, b.ctaUrl);
     const startsAt = b.startsAt ? new Date(b.startsAt) : new Date();
@@ -189,12 +189,12 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.post<{ Params: { id: string } }>("/api/v1/announcements/:id/email", async (req, reply) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "announcements.manage");
     return reply.code(202).send({ recipients: await emailAnnouncement(u.storeId, req.params.id, u.id) });
   });
 
   app.patch<{ Params: { id: string } }>("/api/v1/announcements/:id", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "announcements.manage");
     const cur = await ctx.db.one<{ kind: string; title: string; body: string; app_id: string | null; cta_label: string | null; cta_url: string | null; audience: string; starts_at: Date; ends_at: Date | null }>(
       "SELECT kind, title, body, app_id, cta_label, cta_url, audience, starts_at, ends_at FROM announcements WHERE id = $1 AND store_id = $2",
       [req.params.id, u.storeId],
@@ -217,7 +217,7 @@ export function announcementRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.delete<{ Params: { id: string } }>("/api/v1/announcements/:id", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "announcements.manage");
     await ctx.db.query("DELETE FROM announcements WHERE id = $1 AND store_id = $2", [req.params.id, u.storeId]);
     return { ok: true };
   });

@@ -4,7 +4,38 @@ All notable changes to Kofra. Versions follow [Semantic Versioning](https://semv
 
 ## Unreleased
 
-Fixes, so the next release is 0.3.1. No database migrations.
+New features, so the next release is 0.4.0. One database migration (`0014_approval_flows`), applied automatically at
+start.
+
+### Added
+
+- **Approval flows.** Admins define flows in **Admin → Approval flows** and assign app types to them, for example
+  Windows, macOS and Linux installers through Security and then IT. Each flow has:
+  - ordered steps, each approved by the store's reviewers, a team or a custom role, needing one or more approvals;
+  - questions the publisher answers when uploading (vendor, licence, business reason…), shown to approvers;
+  - whether it covers first releases or every release, whether admins can decide any step, and whether admins' own
+    releases go through it. One flow can be the default for every other type.
+  Types without a flow keep the store's review setting. A release keeps the flow it started with when the flow changes.
+- **Approval history.** Every approval and send-back is recorded with who, which step, when and the comment, shown in
+  **Admin → Approvals** and on the app's **Manage** page, and written to the audit log. Approvers are emailed when a
+  release reaches their step, and publishers when it's published or sent back (when email is set up).
+- **Approvals page** (was the review queue): shows each release's steps, the publisher's answers, files and decisions,
+  with a comment on approval. Team and role approvers who aren't admins get it in their sidebar with a count.
+- **Custom roles.** Admins create roles in **Admin → Roles** with any of these responsibilities: review releases,
+  withdraw releases, manage every app, see every app's insights, manage people, manage teams, review developer
+  requests, review access requests, post announcements. Roles are given on top of member, publisher or admin, from the
+  role or from the People page. A role with no responsibilities works as an approval group. Settings, roles and
+  approval flows stay with admins; people managers can't make or change admins.
+- **Theme presets and gradients.** **Settings → Appearance** now has 14 presets (flat colours and gradients, two in
+  dark mode), editing of all six colours, an optional gradient (start, middle, end, angle) for primary buttons, the
+  store mark and banners, density, corners from 0 to 20 px, and a live preview. Text on the gradient is checked for
+  contrast along its whole length.
+- `kofra apply-update --package FILE` installs a local Kofra `.deb` the same way as an update from the store (as root).
+
+### Changed
+
+- Withdrawing a release needs the **Withdraw releases** responsibility (admins have it).
+- `POST /api/v1/releases/:id/approve` takes an optional `{ comment }` and returns the step reached.
 
 ### Fixed
 
@@ -22,10 +53,6 @@ Fixes, so the next release is 0.3.1. No database migrations.
     update fails, the installer's last lines.
 - A server already stuck at that question needs one manual fix; see "If an update from the store doesn't finish" in
   the upgrade guide.
-
-### Added
-
-- `kofra apply-update --package FILE` installs a local Kofra `.deb` the same way as an update from the store (as root).
 
 ## 0.3.0
 

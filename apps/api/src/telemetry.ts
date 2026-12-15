@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { type Ctx, HttpError, requireUser } from "./http.js";
+import { type Ctx, HttpError, can, requireUser } from "./http.js";
 import { inBackground, Mailer } from "./mail.js";
 import { policyOf } from "./store.js";
 
@@ -114,7 +114,7 @@ async function manageableApp(ctx: Ctx, req: FastifyRequest, slug: string) {
     [store?.id, slug],
   );
   if (!a) throw new HttpError(404, "App not found");
-  if (u.role !== "admin" && u.id !== a.owner_id) throw new HttpError(403, "Only the app's owner or an admin can see its telemetry");
+  if (!can(u, "insights.view") && u.role !== "admin" && u.id !== a.owner_id) throw new HttpError(403, "Only the app's owner or an admin can see its telemetry");
   return a;
 }
 

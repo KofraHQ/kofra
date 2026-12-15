@@ -1,4 +1,5 @@
 import { ApiError, api, esc, icon, toast, typeOf } from "/assets/ui.js";
+import { mountAppearance } from "/assets/pages/appearance.js";
 
 export async function render(view, ctx) {
   ctx.setTitle("Settings");
@@ -31,15 +32,7 @@ export async function render(view, ctx) {
         <div id="logo-msg" role="alert"></div>
       </section>
 
-      <section class="card panel"><div class="panel-head"><h2>Appearance</h2></div>
-        <div class="field"><label class="label" for="primary">Brand colour</label>
-          <div class="color-input"><input type="color" id="primary-picker" value="${esc(s.theme.colors.primary)}" aria-label="Pick brand colour"><input class="input" id="primary" name="primary" maxlength="7" value="${esc(s.theme.colors.primary)}"></div>
-          <p class="check-line" id="contrast"></p></div>
-        <div class="field"><span class="label">Appearance</span><div class="segmented">
-          ${[["light", "Light"], ["system", "System"], ["dark", "Dark"]].map(([v, l]) => `<label><input type="radio" name="mode" value="${v}" ${s.theme.mode === v ? "checked" : ""}>${l}</label>`).join("")}</div></div>
-        <div class="field"><span class="label">Corners</span><div class="segmented">
-          ${[[4, "Sharp"], [8, "Default"], [12, "Round"]].map(([v, l]) => `<label><input type="radio" name="radius" value="${v}" ${s.theme.radius === v ? "checked" : ""}>${l}</label>`).join("")}</div></div>
-      </section>
+      <section class="card panel appearance" id="appearance"></section>
 
       <section class="card panel"><div class="panel-head"><h2>Access and review</h2></div>
         <label class="switch-row"><input type="checkbox" name="requireSignIn" ${p.requireSignIn || s.signInForced ? "checked" : ""} ${s.signInForced ? "disabled" : ""}><span><b>Require sign-in to browse and download</b><span class="help">${s.signInForced ? "Always on while a directory sign-in is connected, so every download and install is linked to a person." : "Turn off to let anyone on your network see and download apps."}</span></span></label>
@@ -108,18 +101,7 @@ export async function render(view, ctx) {
 
   const form = view.querySelector("#form");
   mountSmtp(view, smtp);
-  const check = async () => {
-    const hex = form.primary.value;
-    if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
-    const { issues } = await api("/api/v1/theme/preview", { method: "POST", body: { colors: { primary: hex } } });
-    const bad = issues.find((i) => i.pair.startsWith("button") || i.pair.startsWith("primary"));
-    const el = view.querySelector("#contrast");
-    el.className = `check-line ${bad ? "bad" : "ok"}`;
-    el.innerHTML = bad ? `${icon("triangle-alert")}<span>Too light to read on white (${bad.ratio}:1)</span>` : `${icon("circle-check")}<span>Readable in light and dark mode</span>`;
-  };
-  view.querySelector("#primary-picker").addEventListener("input", (e) => { form.primary.value = e.target.value.toUpperCase(); check(); });
-  form.primary.addEventListener("input", check);
-  check();
+  const appearance = await mountAppearance(view.querySelector("#appearance"), s);
 
   const aiForm = view.querySelector("#ai");
   const aiBody = () => {
@@ -171,7 +153,7 @@ export async function render(view, ctx) {
           tagline: f.get("tagline") || null,
           supportEmail: f.get("supportEmail") || null,
           poweredByFooter: f.has("poweredByFooter"),
-          theme: { colors: { primary: String(f.get("primary")).toUpperCase() }, mode: f.get("mode"), radius: Number(f.get("radius")) },
+          theme: appearance.value(),
           policy: { requireSignIn: s.signInForced ? p.requireSignIn : f.has("requireSignIn"), reviewMode: f.get("reviewMode"), maxUploadBytes: Number(f.get("maxUploadMb")) * 1024 ** 2, telemetryRetentionDays: Number(f.get("telemetryRetentionDays")) },
         },
       });

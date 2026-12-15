@@ -183,6 +183,19 @@ export function storeLogoHTML(logo, storeName) {
     : `<span class="store-logo has-img"><img src="${esc(logo.url)}" alt="" width="${logo.width}" height="${logo.height}"></span>`;
 }
 
+/** Whether the signed-in person holds a responsibility (admins hold every one). */
+export const can = (user, permission) => !!user && (user.role === "admin" || !!user.permissions?.includes(permission));
+
+/** Whether a page is open to this person: a base role ("publisher"), a responsibility ("perm:teams.manage") or "approver". */
+export function mayOpen(user, need) {
+  if (need === "member") return true;
+  if (!user) return false;
+  if (need === "approver") return user.role === "admin" || !!user.approver;
+  if (need.startsWith("perm:")) return can(user, need.slice(5));
+  if (need.startsWith("publisher|")) return user.role !== "member" || can(user, need.slice(10));
+  return ({ member: 0, publisher: 1, admin: 2 })[user.role] >= ({ member: 0, publisher: 1, admin: 2 })[need];
+}
+
 export function sidebarHTML({ storeName, logo = null, path = "/", user, counts = {} }) {
   const role = user?.role ?? "member";
   const link = (href, label, ic, count) => {
@@ -193,23 +206,30 @@ export function sidebarHTML({ storeName, logo = null, path = "/", user, counts =
     ? `<nav class="nav-group nav" aria-label="Publishing"><div class="nav-title">Publishing</div>
         ${link("/my-apps", "My apps", "package")}
         ${link("/publish", "Publish an app", "upload")}
-        ${role === "admin" ? "" : link("/admin/access-requests", "Access requests", "lock", counts.access)}
+        ${can(user, "access.review") ? "" : link("/admin/access-requests", "Access requests", "lock", counts.access)}
       </nav>` : "";
   const developer = role === "member"
     ? `<nav class="nav-group nav" aria-label="Publishing"><div class="nav-title">Publishing</div>
         ${link("/developer-access", "Become a publisher", "user-check")}
       </nav>` : "";
-  const admin = role === "admin"
-    ? `<nav class="nav-group nav" aria-label="Admin"><div class="nav-title">Admin</div>
-        ${link("/admin", "Overview", "chart-column")}
-        ${link("/admin/review", "Review queue", "clipboard-check", counts.review)}
-        ${link("/admin/developers", "Developer requests", "user-check", counts.developers)}
-        ${link("/admin/access-requests", "Access requests", "lock", counts.access)}
-        ${link("/admin/teams", "Teams", "layers")}
-        ${link("/admin/users", "People", "users")}
-        ${link("/admin/announcements", "Announcements", "bell")}
-        ${link("/admin/settings", "Settings", "settings")}
-        ${link("/admin/server", "Server", "box")}
+  // Admins see everything; people with a custom role see the pages their responsibilities open.
+  const isAdmin = role === "admin";
+  const adminLinks = [
+    isAdmin && link("/admin", "Overview", "chart-column"),
+    (isAdmin || user?.approver) && link("/admin/review", "Approvals", "clipboard-check", counts.review),
+    can(user, "developers.review") && link("/admin/developers", "Developer requests", "user-check", counts.developers),
+    can(user, "access.review") && link("/admin/access-requests", "Access requests", "lock", counts.access),
+    can(user, "teams.manage") && link("/admin/teams", "Teams", "layers"),
+    can(user, "people.manage") && link("/admin/users", "People", "users"),
+    isAdmin && link("/admin/roles", "Roles", "id-card"),
+    isAdmin && link("/admin/flows", "Approval flows", "route"),
+    can(user, "announcements.manage") && link("/admin/announcements", "Announcements", "bell"),
+    isAdmin && link("/admin/settings", "Settings", "settings"),
+    isAdmin && link("/admin/server", "Server", "box"),
+  ].filter(Boolean);
+  const admin = adminLinks.length
+    ? `<nav class="nav-group nav" aria-label="${isAdmin ? "Admin" : "Responsibilities"}"><div class="nav-title">${isAdmin ? "Admin" : "Responsibilities"}</div>
+        ${adminLinks.join("")}
       </nav>` : "";
   return `
     <a class="store-switch" href="/" data-link aria-label="${esc(storeName)} home">

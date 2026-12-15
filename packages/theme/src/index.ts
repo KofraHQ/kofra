@@ -1,7 +1,8 @@
-import type { ThemeTokens } from "@kofra/schema";
+import type { ThemeGradient, ThemeTokens } from "@kofra/schema";
 import { contrastRatio, luminance, mix } from "./color.js";
 
 export * from "./color.js";
+export * from "./presets.js";
 
 type Palette = ThemeTokens["colors"];
 
@@ -30,6 +31,36 @@ export function checkContrast(colors: Palette): ContrastIssue[] {
   return pairs
     .map(([pair, fg, bg, required]) => ({ pair, ratio: round(contrastRatio(fg, bg)), required }))
     .filter((p) => p.ratio < p.required);
+}
+
+/** Points along a gradient, its stops included, to check text against every part of it. */
+function samples(g: ThemeGradient): string[] {
+  const stops = [g.from, ...(g.via ? [g.via] : []), g.to];
+  const out: string[] = [];
+  for (let i = 0; i < stops.length - 1; i++) for (let t = 0; t < 1; t += 0.25) out.push(mix(stops[i]!, stops[i + 1]!, t));
+  return [...out, g.to];
+}
+
+/** The text that reads best across the whole gradient: white or near-black, whichever's worst spot is better. */
+export function onGradient(g: ThemeGradient): string {
+  const worst = (fg: string) => Math.min(...samples(g).map((c) => contrastRatio(fg, c)));
+  return worst("#FFFFFF") >= worst("#09090B") ? "#FFFFFF" : "#09090B";
+}
+
+/** Checks a whole theme: its colours and, when it has one, text on its gradient. */
+export function checkTheme(theme: Pick<ThemeTokens, "colors" | "gradient">): ContrastIssue[] {
+  const issues = checkContrast(theme.colors);
+  if (theme.gradient) {
+    const fg = onGradient(theme.gradient);
+    const ratio = round(Math.min(...samples(theme.gradient).map((c) => contrastRatio(fg, c))));
+    if (ratio < 4.5) issues.push({ pair: "button text on gradient", ratio, required: 4.5 });
+  }
+  return issues;
+}
+
+/** The CSS for a gradient; the angle is in degrees. */
+export function gradientCss(g: ThemeGradient): string {
+  return `linear-gradient(${g.angle ?? 135}deg, ${[g.from, g.via, g.to].filter(Boolean).join(", ")})`;
 }
 
 /** Lightens a colour towards white until it reaches the ratio against a dark background. */
@@ -100,6 +131,23 @@ export function toCss(theme: ThemeTokens, scope = ":root"): string {
     `  --kofra-radius-md: ${r}px;`,
     `  --kofra-radius-lg: ${Math.round(r * 1.5)}px;`,
     `  --kofra-control-height: ${theme.density === "compact" ? 32 : 36}px;`,
+    // Brand surfaces read these. Without a gradient they're the flat primary colour, in light and dark alike.
+    ...(theme.gradient
+      ? [
+          `  --kofra-gradient: ${gradientCss(theme.gradient)};`,
+          `  --kofra-gradient-hover: linear-gradient(rgb(0 0 0 / .1), rgb(0 0 0 / .1)), ${gradientCss(theme.gradient)};`,
+          `  --kofra-on-gradient: ${onGradient(theme.gradient)};`,
+          `  --kofra-hero: ${gradientCss(theme.gradient)};`,
+          `  --kofra-on-hero: ${onGradient(theme.gradient)};`,
+        ]
+      : [
+          "  --kofra-gradient: linear-gradient(var(--kofra-color-primary), var(--kofra-color-primary));",
+          "  --kofra-gradient-hover: linear-gradient(var(--kofra-color-primary-hover), var(--kofra-color-primary-hover));",
+          "  --kofra-on-gradient: var(--kofra-color-on-primary);",
+          // Large banners get depth from the brand colour alone.
+          "  --kofra-hero: linear-gradient(135deg, color-mix(in srgb, var(--kofra-color-primary) 55%, #09090B), var(--kofra-color-primary));",
+          "  --kofra-on-hero: #FFFFFF;",
+        ]),
   ];
   const light = colorVars(theme.colors);
   const dark = colorVars(deriveDark(theme.colors));

@@ -23,7 +23,7 @@ Start with the logs: `journalctl -u kofra -f` on Linux,
 | *Files can be at most … MB* | Raise **Largest file people can upload** in **Admin → Settings** |
 | *Version … already exists* | Versions are immutable. Publish a new version number |
 | The download button says *See downloads* | No file in the latest release matches the visitor's device. Check the platform of each file on **Manage**, or name files as in [Platform detection](/publish/platforms) |
-| A release stays *In review* | An admin needs to approve it in **Admin → Review queue**, or change the review policy |
+| A release stays *In review* | Its approvers need to approve it in **Admin → Approvals**. **Approvals** on the app's Manage page shows which step it's at and who approves it |
 
 ## Telemetry
 

@@ -18,8 +18,18 @@ export const ThemeTokens = z.object({
   radius: z.number().int().min(0).max(32),
   density: z.enum(["compact", "comfortable"]),
   mode: z.enum(["light", "dark", "system"]),
+  /** A gradient for the brand surfaces (primary buttons, the sidebar's brand, page banners). Null for flat colour. */
+  gradient: z.object({
+    from: HexColor,
+    via: HexColor.optional(),
+    to: HexColor,
+    angle: z.number().int().min(0).max(360).default(135),
+  }).nullable().optional(),
+  /** The preset this theme started from, so the settings page can show it chosen. */
+  preset: z.string().max(40).nullable().optional(),
 });
 export type ThemeTokens = z.infer<typeof ThemeTokens>;
+export type ThemeGradient = NonNullable<ThemeTokens["gradient"]>;
 
 export const DEFAULT_THEME: ThemeTokens = {
   colors: {

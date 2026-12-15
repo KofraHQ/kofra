@@ -9,7 +9,35 @@ were last active, and whether their access is active.
 | --- | --- |
 | **Member** | Browse, download, rate, review and like apps |
 | **Publisher** | Everything a member can, plus create apps, upload releases, screenshots and icons, use API tokens, use AI writing help, and see their own apps' Insights |
-| **Admin** | Everything, plus review releases, feature apps, post announcements, manage every app, manage people, change settings and see store-wide statistics. Admins' own releases skip review |
+| **Admin** | Everything, plus review releases, define roles and approval flows, feature apps, post announcements, manage every app, manage people, change settings and see store-wide statistics. Admins' own releases skip review |
+
+## Custom roles
+
+The three roles above are each person's **access**. On top of it, admins can create **custom roles** in **Admin →
+Roles**: a name, what it's for, and a set of responsibilities. Give a role to people from the role's card, or from
+**Roles** in their row on the People page. Someone can hold several roles.
+
+| Responsibility | Lets them |
+| --- | --- |
+| **Review releases** | Approve or send back releases waiting for the store's reviewers, and see every waiting release |
+| **Withdraw releases** | Withdraw published releases |
+| **Manage every app** | Change any app's listing, releases, screenshots and visibility, feature apps and remove reviews, and see every app, even ones limited to teams |
+| **See every app's insights** | Open any app's Insights page and the store-wide statistics |
+| **Manage people** | Add people and change members and publishers. They can't make admins, change admins or give roles |
+| **Manage teams** | Create teams and change who's in them |
+| **Review developer requests** | Approve or send back requests to become a publisher |
+| **Review access requests** | Decide requests for access to any app |
+| **Post announcements** | Write, publish and email announcements |
+
+A role with no responsibilities is useful as an approval group: name it in a step of an
+[approval flow](./review#approval-flows), such as *IT approvers* or *Security*.
+
+People see the pages their responsibilities open under **Responsibilities** in the sidebar. Settings, server settings,
+roles and approval flows always stay with admins, so nobody can give themselves more. API tokens never carry a role's
+responsibilities. Creating, changing, deleting and giving roles is recorded in the audit log.
+
+Starting points are offered when there are no roles yet: *IT approvers*, *Release managers*, *Catalogue editors* and
+*People managers*.
 
 ## Developer access
 
@@ -35,9 +63,9 @@ page when [email is set up](/configure/email#password-reset). Without email, set
 With [LDAP or Active Directory](/configure/ldap), you don't need to add anyone: accounts are
 created the first time people sign in.
 
-## Changing roles
+## Changing access
 
-Choose a new role in the person's row; it applies at once. With LDAP group settings, roles
+Choose a new access level in the person's row; it applies at once. With LDAP group settings, roles
 follow the directory and are updated at every sign-in, so change group membership instead.
 
 You can't change your own role, and the store always keeps at least one admin.

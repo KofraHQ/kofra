@@ -1,4 +1,5 @@
-import { ApiError, OS, api, appTile, bytes, date, esc, icon, platformLabel, storeOrigin, timeAgo, toast, upload } from "/assets/ui.js";
+import { detailsHTML, historyHTML, stepsHTML } from "/assets/pages/admin-review.js";
+import { ApiError, OS, api, appTile, bytes, can, date, esc, icon, platformLabel, storeOrigin, timeAgo, toast, upload } from "/assets/ui.js";
 
 /* Mirrors the server's file-name rules so publishers see the platform before uploading. */
 function guessOs(n) {
@@ -58,17 +59,18 @@ export async function render(view, ctx, [slug]) {
               <span>.msi, .exe, .deb, .rpm, .AppImage, .dmg, .apk, .vsix, .whl, firmware images…</span>
             </label>
             <ul class="pending" id="pending"></ul></div>
+          <div id="approval-box"></div>
           <div id="release-msg" role="alert"></div>
           <div class="progress" id="progress" hidden><span></span></div>
           <div class="form-actions">
-            <span class="help">${ctx.user.role === "admin" ? "As an admin, your releases publish immediately." : "New apps are reviewed by an admin before their first release goes live."}</span>
+            <span class="help" id="approval-help"></span>
             <button class="btn btn-primary" type="submit" id="release-submit">${icon("upload")}<span>Upload release</span></button></div>
         </form>
       </section>
 
       <section class="card panel">
         <div class="panel-head"><h2>Releases</h2></div>
-        <div id="releases">${releaseList(app, ctx.user.role === "admin")}</div>
+        <div id="releases">${releaseList(app, can(ctx.user, "releases.withdraw"))}</div>
       </section>
 
       <section class="card panel">
@@ -127,6 +129,28 @@ export async function render(view, ctx, [slug]) {
     </div>`;
   const $ = (id) => view.querySelector(`#${id}`);
 
+  /* ---------- approval: which flow the next release goes through, and its questions ---------- */
+  let approval = { review: false };
+  try { approval = await api(`/api/v1/approval-flows/preview?slug=${encodeURIComponent(slug)}`); } catch { /* the server decides anyway */ }
+  if (approval.review) {
+    const f = approval.flow;
+    $("approval-help").textContent = f.stages.length > 1 ? `It goes live once ${f.stages.length} steps approve it.` : "It goes live once it's approved.";
+    $("approval-box").innerHTML = `<div class="approval-box">
+      <p class="approval-flow-name">${icon("route", "icon-sm")}<span>This release goes through <b>${esc(f.name)}</b></span></p>
+      ${stepsHTML(f, 0, "todo")}
+      ${f.fields.length ? `<p class="help">The approvers need these details.</p>${f.fields.map((q) => {
+        const id = `detail-${q.key}`;
+        const req = q.required ? "required" : "";
+        const input = q.kind === "textarea" ? `<textarea class="input textarea" id="${id}" name="detail:${esc(q.key)}" rows="3" maxlength="4000" ${req}></textarea>`
+          : q.kind === "select" ? `<select class="select" id="${id}" name="detail:${esc(q.key)}" ${req}><option value="">Choose…</option>${q.options.map((o) => `<option>${esc(o)}</option>`).join("")}</select>`
+          : `<input class="input" id="${id}" name="detail:${esc(q.key)}" ${q.kind === "url" ? 'type="url" placeholder="https://"' : ""} maxlength="500" ${req}>`;
+        return `<div class="field"><label class="label" for="${id}">${esc(q.label)}${q.required ? "" : ` <span class="optional">(optional)</span>`}</label>${input}${q.help ? `<p class="help">${esc(q.help)}</p>` : ""}</div>`;
+      }).join("")}` : ""}
+    </div>`;
+  } else {
+    $("approval-help").textContent = "It goes live as soon as it's uploaded.";
+  }
+
   /* ---------- release upload ---------- */
   const pending = [];
   const renderPending = () => {
@@ -159,7 +183,11 @@ export async function render(view, ctx, [slug]) {
     const fail = (t) => { msg.innerHTML = `<div class="alert alert-danger">${icon("triangle-alert")}<span></span></div>`; msg.querySelector("span").textContent = t; };
     if (!form.version.checkValidity()) { form.version.focus(); return fail("Version: use something like 1.2.3"); }
     if (!pending.length) return fail("Add at least one file");
+    const details = [...form.querySelectorAll('[name^="detail:"]')];
+    const missing = details.find((el) => !el.checkValidity());
+    if (missing) { missing.focus(); return fail(`${missing.labels?.[0]?.textContent?.replace("(optional)", "").trim()}: ${missing.validationMessage}`); }
     const fd = new FormData();
+    for (const el of details) if (el.value.trim()) fd.append(el.name, el.value.trim());
     fd.append("version", form.version.value.trim());
     fd.append("channel", form.channel.value);
     fd.append("notes", form.notes.value);
@@ -170,7 +198,7 @@ export async function render(view, ctx, [slug]) {
     $("release-submit").disabled = true;
     try {
       const r = await upload(`/api/v1/apps/${slug}/releases`, fd, (f) => bar.firstElementChild.style.width = `${Math.round(f * 100)}%`);
-      toast(r.state === "published" ? `Version ${r.version} is live` : `Version ${r.version} was sent for review`);
+      toast(r.state === "published" ? `Version ${r.version} is live` : `Version ${r.version} was sent for approval${r.approval ? ` (${r.approval.flow})` : ""}`);
       ctx.navigate(`/manage/${slug}`, { replace: true });
     } catch (err) {
       fail(err instanceof ApiError ? err.message : "Upload failed");
@@ -325,6 +353,8 @@ export async function render(view, ctx, [slug]) {
   });
 
   $("releases").addEventListener("click", async (e) => {
+    const trail = e.target.closest("[data-approvals]")?.dataset.approvals;
+    if (trail) return showApprovals(view, trail);
     const id = e.target.closest("[data-yank]")?.dataset.yank;
     if (!id || !confirm("Withdraw this release? People won't be able to download it any more.")) return;
     try {
@@ -340,6 +370,20 @@ function suggestVersion(v) {
   return m ? `${m[1]}.${m[2]}.${+m[3] + 1}` : "";
 }
 
+/** A release's approval record: its steps, the publisher's answers and every decision. */
+async function showApprovals(view, id) {
+  const a = await api(`/api/v1/releases/${id}/approvals`);
+  let dialog = view.querySelector("#approvals-dialog");
+  if (!dialog) { dialog = document.createElement("dialog"); dialog.className = "modal modal-wide"; dialog.id = "approvals-dialog"; view.append(dialog); }
+  dialog.innerHTML = `<h2>Approvals</h2>
+    ${a.flow ? `<p class="approval-flow-name">${icon("route", "icon-sm")}<span>${esc(a.flow.name)}</span></p>${stepsHTML(a.flow, a.stage, a.state)}` : `<p class="text-muted">This release didn't need approval.</p>`}
+    ${detailsHTML(a.details)}
+    ${historyHTML(a.decisions) || (a.flow ? `<p class="text-muted">No decisions yet.</p>` : "")}
+    <div class="form-actions"><button class="btn btn-secondary" type="button" data-close>Close</button></div>`;
+  dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+  dialog.showModal();
+}
+
 function releaseList(app, isAdmin) {
   if (!app.releases.length) return `<p class="text-muted">No releases yet.</p>`;
   const STATE = { published: ["badge-success", "Live"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
@@ -349,6 +393,7 @@ function releaseList(app, isAdmin) {
       <td><span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>${r.reviewNote && r.state === "rejected" ? `<div class="help">${esc(r.reviewNote)}</div>` : ""}</td>
       <td><span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span class="text-muted">${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span></td>
       <td class="text-muted nowrap">${esc(date(r.publishedAt ?? r.createdAt))}</td>
-      <td class="right">${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</td>
+      <td class="right nowrap">${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}
+        ${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</td>
     </tr>`).join("")}</tbody></table></div>`;
 }

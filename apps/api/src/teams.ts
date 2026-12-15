@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { type Ctx, type CurrentUser, HttpError, requireUser } from "./http.js";
+import { type Ctx, type CurrentUser, HttpError, can, requirePermission, requirePublisherOr, requireUser } from "./http.js";
 
 /*
  * Teams and private apps. An admin creates teams and puts people in them. An app set to "Only
@@ -22,7 +22,7 @@ const LET_IN = (a: string, n: string) => `EXISTS (SELECT 1 FROM app_access x WHE
 export function accessSql(user: CurrentUser | undefined, params: unknown[], alias = "a"): string {
   const open = `${alias}.visibility NOT IN ('teams', 'request')`;
   if (!user) return open;
-  if (user.role === "admin") return "true";
+  if (user.role === "admin" || can(user, "apps.manage")) return "true";
   params.push(user.id);
   const n = `$${params.length}`;
   return `(${open} OR ${alias}.owner_id = ${n} OR ${IN_TEAM(alias, n)} OR ${LET_IN(alias, n)})`;
@@ -30,7 +30,7 @@ export function accessSql(user: CurrentUser | undefined, params: unknown[], alia
 
 /** SQL that keeps an app list to what this person may see: hidden apps drop out, requestable ones stay (locked). */
 export function visibleSql(user: CurrentUser | undefined, params: unknown[], alias = "a"): string {
-  if (user?.role === "admin") return "";
+  if (user?.role === "admin" || can(user, "apps.manage")) return "";
   return ` AND (${alias}.visibility <> 'teams' OR ${accessSql(user, params, alias)})`;
 }
 
@@ -40,7 +40,7 @@ type AppAccess = { id: string; visibility: string; owner_id: string | null };
 export async function hasAccess(ctx: Ctx, user: CurrentUser | undefined, app: AppAccess): Promise<boolean> {
   if (!["teams", "request"].includes(app.visibility)) return true;
   if (!user) return false;
-  if (user.role === "admin" || user.id === app.owner_id) return true;
+  if (user.role === "admin" || can(user, "apps.manage") || user.id === app.owner_id) return true;
   return !!(await ctx.db.one(
     `SELECT 1 WHERE EXISTS (SELECT 1 FROM app_teams t JOIN team_members m ON m.team_id = t.team_id WHERE t.app_id = $1 AND m.user_id = $2)
                  OR EXISTS (SELECT 1 FROM app_access WHERE app_id = $1 AND user_id = $2)`,
@@ -61,8 +61,8 @@ export function teamRoutes(app: FastifyInstance, ctx: Ctx) {
 
   /** Teams are listed for admins (everything) and publishers (their own, to choose from when making an app private). */
   app.get("/api/v1/teams", async (req) => {
-    const u = requireUser(req, "publisher");
-    const all = u.role === "admin";
+    const u = requirePublisherOr(req, "teams.manage");
+    const all = can(u, "teams.manage") || u.role === "admin";
     return {
       items: await ctx.db.query(
         `SELECT t.id, t.name, (SELECT count(*)::int FROM team_members m WHERE m.team_id = t.id) AS members,
@@ -75,7 +75,7 @@ export function teamRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/teams/:id", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "teams.manage");
     const t = await ctx.db.one<{ id: string; name: string }>("SELECT id, name FROM teams WHERE id = $1 AND store_id = $2", [req.params.id, u.storeId]);
     if (!t) throw new HttpError(404, "Team not found");
     const members = await ctx.db.query(
@@ -87,14 +87,14 @@ export function teamRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.post("/api/v1/teams", async (req, reply) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "teams.manage");
     const body = TeamBody.parse(req.body);
     const t = await ctx.db.one<{ id: string }>("INSERT INTO teams (store_id, name) VALUES ($1, $2) RETURNING id", [u.storeId, body.name]).catch(dupe);
     return reply.code(201).send({ id: t!.id, name: body.name });
   });
 
   app.patch<{ Params: { id: string } }>("/api/v1/teams/:id", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "teams.manage");
     const body = TeamBody.parse(req.body);
     const r = await ctx.db.query("UPDATE teams SET name = $3 WHERE id = $1 AND store_id = $2 RETURNING id", [req.params.id, u.storeId, body.name]).catch(dupe);
     if (!r?.length) throw new HttpError(404, "Team not found");
@@ -102,13 +102,13 @@ export function teamRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.delete<{ Params: { id: string } }>("/api/v1/teams/:id", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "teams.manage");
     await ctx.db.query("DELETE FROM teams WHERE id = $1 AND store_id = $2", [req.params.id, u.storeId]);
     return { ok: true };
   });
 
   app.post<{ Params: { id: string } }>("/api/v1/teams/:id/members", async (req, reply) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "teams.manage");
     const { email } = Members.parse(req.body);
     const t = await ctx.db.one("SELECT 1 FROM teams WHERE id = $1 AND store_id = $2", [req.params.id, u.storeId]);
     if (!t) throw new HttpError(404, "Team not found");
@@ -119,7 +119,7 @@ export function teamRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.delete<{ Params: { id: string; userId: string } }>("/api/v1/teams/:id/members/:userId", async (req) => {
-    const u = requireUser(req, "admin");
+    const u = requirePermission(req, "teams.manage");
     await ctx.db.query("DELETE FROM team_members WHERE team_id = (SELECT id FROM teams WHERE id = $1 AND store_id = $3) AND user_id = $2", [req.params.id, req.params.userId, u.storeId]);
     return { ok: true };
   });
