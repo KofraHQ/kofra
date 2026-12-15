@@ -229,3 +229,18 @@ describe("settings console: restart", () => {
     expect(restarted).toBe(true);
   });
 });
+
+describe("web files", () => {
+  it("are re-sent only when they changed", async () => {
+    const { app } = await freshApp();
+    const first = await app.inject({ method: "GET", url: "/assets/ui.js" });
+    expect(first.statusCode).toBe(200);
+    expect(first.headers["cache-control"]).toBe("no-cache");
+    const etag = first.headers.etag as string;
+    expect(etag).toBeTruthy();
+    const again = await app.inject({ method: "GET", url: "/assets/ui.js", headers: { "if-none-match": etag } });
+    expect(again.statusCode).toBe(304);
+    expect(again.body).toBe("");
+    expect((await app.inject({ method: "GET", url: "/assets/ui.js", headers: { "if-none-match": 'W/"nope"' } })).statusCode).toBe(200);
+  });
+});

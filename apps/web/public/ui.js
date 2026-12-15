@@ -7,6 +7,10 @@ export const icon = (name, cls = "") =>
   `<svg class="icon ${cls}" aria-hidden="true"><use href="/assets/icons.svg#i-${name}"></use></svg>`;
 
 /** The Kofra mark: stacked crates with a lid, over a wave. Drawn in currentColor. */
+/** Whether a sidebar link is the page being shown (the Discover link also covers app pages). */
+export const isCurrentPath = (href, path) =>
+  href === "/" || href === "/admin" ? path === href : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
+
 export const crateMark = `<svg viewBox="0 0 120 120" aria-hidden="true"><rect x="22" y="20" width="76" height="14" rx="5" fill="currentColor" opacity=".65"/><rect x="26" y="38" width="68" height="22" rx="6" fill="currentColor"/><rect x="26" y="64" width="68" height="22" rx="6" fill="currentColor"/><path d="M14 102q11.5-8 23 0t23 0t23 0t23 0" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>`;
 
 /** Eight colour pairs used for app icons and banners. */
@@ -172,7 +176,7 @@ export function storeLogoHTML(logo, storeName) {
 export function sidebarHTML({ storeName, logo = null, path = "/", user, counts = {} }) {
   const role = user?.role ?? "member";
   const link = (href, label, ic, count) => {
-    const current = href === "/" || href === "/admin" ? path === href : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
+    const current = isCurrentPath(href, path);
     return `<a href="${href}" data-link ${current ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${count ? `<span class="count">${count}</span>` : ""}</a>`;
   };
   const publishing = role !== "member"

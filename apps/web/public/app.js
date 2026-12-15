@@ -1,6 +1,6 @@
 import { showAnnouncements } from "/assets/announce.js";
 import { mountUpdateStrip } from "/assets/update-strip.js";
-import { ApiError, api, desktop, emptyState, esc, icon, sidebarHTML, toast, topbarHTML } from "/assets/ui.js";
+import { ApiError, api, desktop, emptyState, esc, icon, isCurrentPath, sidebarHTML, toast, topbarHTML } from "/assets/ui.js";
 
 /*
  * The signed-in shell: loads the store and the user, renders the sidebar and routes between
@@ -81,12 +81,35 @@ function renderSidebar() {
   if (!user) $("sidebar").querySelector(".sidebar-foot").innerHTML = `<a class="btn btn-secondary btn-sm" style="width:100%" href="/login" >${icon("log-in")}<span>Sign in</span></a>`;
 }
 
+/** Moving between pages only moves the highlight; the sidebar isn't rebuilt, so it doesn't flicker or lose its scroll position. */
+function markSidebar() {
+  const nav = $("sidebar");
+  if (!nav.querySelector("a[data-link]")) return renderSidebar();
+  for (const a of nav.querySelectorAll("a[data-link]")) {
+    const href = new URL(a.href).pathname;
+    if (a.closest(".store-switch")) continue;
+    if (isCurrentPath(href, location.pathname)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+}
+
+// While the next page loads, the current one stays on screen (dimmed, with a thin progress bar if it takes a moment)
+// instead of the content area going blank, so moving around doesn't feel like a reload.
+let busyTimer;
+const busy = (on) => {
+  const view = $("view");
+  clearTimeout(busyTimer);
+  if (on) busyTimer = setTimeout(() => document.body.setAttribute("data-loading", ""), 120);
+  else document.body.removeAttribute("data-loading");
+  view.toggleAttribute("aria-busy", on);
+};
+
 let current = 0;
 async function route() {
   const ticket = ++current;
   const path = location.pathname;
   $("shell").removeAttribute("data-nav-open");
-  renderSidebar();
+  busy(false);
+  markSidebar();
   const hit = ROUTES.map(([re, mod, role]) => [path.match(re), mod, role]).find(([m]) => m);
   const view = $("view");
   if (!hit) return notFound(view);
@@ -97,14 +120,21 @@ async function route() {
     return;
   }
   try {
+    busy(true);
     const page = await import(`/assets/pages/${mod}.js`);
     if (ticket !== current) return;
-    view.replaceChildren();
+    // The page writes its own content when its data has arrived; until then the old page stays visible.
     await page.render(view, ctx, match.slice(1));
+    if (ticket !== current) return;
+    busy(false);
+    view.classList.remove("enter");
+    void view.offsetWidth;
+    view.classList.add("enter");
     // Moving focus to the page helps screen readers, but not when the page just focused its own search box.
     if (!document.activeElement?.matches?.("input, textarea, select")) view.focus({ preventScroll: true });
   } catch (err) {
     if (ticket !== current) return;
+    busy(false);
     console.error(err);
     if (err instanceof ApiError && err.status === 404) return notFound(view);
     if (err instanceof ApiError && err.status === 401) return location.replace(`/login?next=${encodeURIComponent(path)}`);

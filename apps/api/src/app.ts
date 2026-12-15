@@ -1,8 +1,8 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
-import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { aiRoutes } from "./ai.js";
 import { announcementRoutes } from "./announcements.js";
 import { authRoutes, installAuth } from "./auth.js";
@@ -99,35 +99,41 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   developerRoutes(app, ctx);
 
   /* ---------- web UI ---------- */
-  const sendFile = async (reply: FastifyReply, name: string, cache = "no-cache") => {
+  // Files are checked with the browser on every use (no-cache) but only sent again when they changed (ETag),
+  // so moving around and reloading re-download nothing.
+  const sendFile = async (reply: FastifyReply, name: string, cache = "no-cache", req?: FastifyRequest) => {
     try {
-      const body = await readFile(join(config.webRoot, name));
-      return reply.type(MIME[extname(name)] ?? "application/octet-stream").header("cache-control", cache).send(body);
+      const path = join(config.webRoot, name);
+      const info = await stat(path);
+      const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+      reply.header("etag", etag).header("cache-control", cache);
+      if (req?.headers["if-none-match"] === etag) return reply.code(304).send();
+      return reply.type(MIME[extname(name)] ?? "application/octet-stream").send(await readFile(path));
     } catch {
       throw new HttpError(404, "Not found");
     }
   };
-  for (const route of SHELL_ROUTES) app.get(route, (_req, reply) => sendFile(reply, "app.html"));
-  app.get("/login", (_req, reply) => sendFile(reply, "login.html"));
-  for (const route of ["/forgot-password", "/reset-password"]) app.get(route, (_req, reply) => sendFile(reply, "reset.html"));
-  app.get("/setup", (_req, reply) => sendFile(reply, "setup.html"));
-  app.get("/setup/server", (_req, reply) => sendFile(reply, "server-setup.html"));
+  for (const route of SHELL_ROUTES) app.get(route, (req, reply) => sendFile(reply, "app.html", "no-cache", req));
+  app.get("/login", (req, reply) => sendFile(reply, "login.html", "no-cache", req));
+  for (const route of ["/forgot-password", "/reset-password"]) app.get(route, (req, reply) => sendFile(reply, "reset.html", "no-cache", req));
+  app.get("/setup", (req, reply) => sendFile(reply, "setup.html", "no-cache", req));
+  app.get("/setup/server", (req, reply) => sendFile(reply, "server-setup.html", "no-cache", req));
   app.get<{ Params: { file: string } }>("/assets/:file", (req, reply) => {
     if (!/^[\w.-]+\.(css|js|svg|png|ico)$/.test(req.params.file)) throw new HttpError(404, "Not found");
-    return sendFile(reply, req.params.file);
+    return sendFile(reply, req.params.file, "no-cache", req);
   });
   app.get<{ Params: { file: string } }>("/assets/pages/:file", (req, reply) => {
     if (!/^[\w-]+\.js$/.test(req.params.file)) throw new HttpError(404, "Not found");
-    return sendFile(reply, `pages/${req.params.file}`);
+    return sendFile(reply, `pages/${req.params.file}`, "no-cache", req);
   });
   app.get<{ Params: { file: string } }>("/assets/sdk/:file", (req, reply) => {
     if (!/^[\w-]+\.(js|py|cs|hpp)$/.test(req.params.file)) throw new HttpError(404, "Not found");
     reply.header("access-control-allow-origin", "*");
-    return sendFile(reply, `sdk/${req.params.file}`);
+    return sendFile(reply, `sdk/${req.params.file}`, "no-cache", req);
   });
   app.get<{ Params: { file: string } }>("/assets/fonts/:file", (req, reply) => {
     if (!/^[\w.-]+\.woff2$/.test(req.params.file)) throw new HttpError(404, "Not found");
-    return sendFile(reply, `fonts/${req.params.file}`, "public, max-age=31536000, immutable");
+    return sendFile(reply, `fonts/${req.params.file}`, "public, max-age=31536000, immutable", req);
   });
 
   return { app, ctx, setupToken };
