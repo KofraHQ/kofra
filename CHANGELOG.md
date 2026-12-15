@@ -2,10 +2,11 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
-## Unreleased
+## 0.4.0
 
-New features, so the next release is 0.4.0. One database migration (`0014_approval_flows`), applied automatically at
-start.
+Approval flows per app type, custom roles, and theme presets with gradients. One database migration
+(`0014_approval_flows`), applied automatically at start; back up the database before upgrading, because going back to
+0.3.0 after it has run is not supported.
 
 ### Added
 
