@@ -1030,6 +1030,9 @@ td .select-sm { min-width: 120px; }
 .update-strip.is-warning { background: var(--c-warning-bg); color: var(--c-warning); border-bottom-color: var(--c-warning-border); }
 .update-text { flex: 1; min-width: 0; margin: 0; }
 .update-text span { opacity: .85; }
+.update-log { margin-top: var(--s-2); }
+.update-log summary { cursor: pointer; }
+.update-log pre { margin: var(--s-2) 0 0; max-height: 240px; overflow: auto; padding: var(--s-3); border-radius: 6px; background: var(--kofra-color-surface, rgb(0 0 0 / .06)); color: var(--kofra-color-text); font: 12px/1.5 var(--font-mono, ui-monospace, monospace); white-space: pre-wrap; }
 .update-actions { display: flex; align-items: center; gap: var(--s-2); flex: none; }
 .update-strip .btn-ghost { color: inherit; }
 .update-spinner { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: update-spin .8s linear infinite; }

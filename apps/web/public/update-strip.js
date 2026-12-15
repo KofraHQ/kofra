@@ -7,6 +7,7 @@ import { api, esc, icon } from "/assets/ui.js";
  */
 
 const POLL_MS = 2000;
+const STAGE = { queued: "Queued", downloading: "Downloading", verifying: "Verifying", "backing-up": "Backing up", installing: "Installing", configuring: "Configuring", restarting: "Restarting", recovering: "Recovering" };
 const SLOW_START_MS = 60_000;
 
 export async function mountUpdateStrip(host) {
@@ -37,12 +38,12 @@ export async function mountUpdateStrip(host) {
     }
     const v = info.latest.version;
     const s = info.status;
-    const active = s && ["queued", "downloading", "verifying", "backing-up", "installing"].includes(s.state);
+    const active = s && ["queued", "downloading", "verifying", "backing-up", "installing", "configuring", "restarting", "recovering"].includes(s.state);
     if (active) {
       pending = v;
       const slow = s.state === "queued" && Date.now() - askedAt > SLOW_START_MS && askedAt;
       const text = slow ? "Still waiting for the updater to start. On Linux, check that kofra-updater.path is active." : s.message || "Updating…";
-      render(working(text, s.state === "downloading" ? s.progress : undefined, v), "is-busy");
+      render(working(`${STAGE[s.state] ? `${STAGE[s.state]}: ` : ""}${text}`, s.state === "downloading" ? s.progress : undefined, v), "is-busy");
       timer = setTimeout(refresh, POLL_MS);
       return;
     }
@@ -50,7 +51,8 @@ export async function mountUpdateStrip(host) {
     if (s?.state === "failed") {
       return render(`
         ${icon("triangle-alert")}
-        <p class="update-text"><b>The update to ${esc(v)} didn't finish.</b> <span>${esc(s.message || "Your data was not changed.")}</span></p>
+        <div class="update-text"><b>The update to ${esc(v)} didn't finish.</b> <span>${esc(s.message || "Your data was not changed.")}</span>
+          ${s.log?.length ? `<details class="update-log"><summary>Installer output</summary><pre>${esc(s.log.join("\n"))}</pre></details>` : ""}</div>
         <div class="update-actions">${link(info)}${info.canApply ? `<button class="btn btn-sm btn-primary" data-update="${esc(v)}" type="button">Try again</button>` : ""}</div>`, "is-warning");
     }
     render(`

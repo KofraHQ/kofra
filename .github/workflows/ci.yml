@@ -28,3 +28,27 @@ jobs:
       - run: npm test
         env:
           KOFRA_REQUIRE_LDAP_TESTS: "1"
+
+  deb-upgrade:
+    # Installs the published 0.3.0 package and upgrades it to this tree's, the way the store's updater does.
+    # An update must never stop at a dpkg prompt; see packaging/linux/test-upgrade.sh.
+    name: Debian upgrade
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "22.12.0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Download Node.js ${{ env.NODE_VERSION }} for the package
+        run: |
+          base="https://nodejs.org/dist/v${NODE_VERSION}"
+          file="node-v${NODE_VERSION}-linux-x64.tar.xz"
+          curl -fsSLO "$base/$file"
+          curl -fsSL "$base/SHASUMS256.txt" | grep " $file\$" | sha256sum -c -
+          mkdir node && tar -xJf "$file" -C node --strip-components=1
+      - run: sudo packaging/linux/test-upgrade.sh node

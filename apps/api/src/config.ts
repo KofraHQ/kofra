@@ -221,6 +221,15 @@ export function readLayers(env: NodeJS.ProcessEnv = process.env) {
   return { env, fromConsole, fromFile, dataDir, consolePath: path, configPath: file };
 }
 
+/**
+ * The first-run setup token the Debian package makes, kept in the data folder rather than kofra.env, so the
+ * settings file is the admin's alone and upgrades never find it changed. Deleted once setup is done.
+ */
+export const setupTokenFile = (dataDir: string) => join(dataDir, "setup-token");
+function readSetupToken(dataDir: string): string | undefined {
+  try { return readFileSync(setupTokenFile(dataDir), "utf8").trim() || undefined; } catch { return undefined; }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const { fromConsole, fromFile } = readLayers(env);
   const get = (k: string) => env[k] ?? fromConsole[k] ?? fromFile[k];
@@ -239,7 +248,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     filesDir: resolve(get("KOFRA_FILES_DIR") ?? join(dataDir, "files")),
     webRoot: get("KOFRA_WEB_ROOT") ?? resourceDir("web"),
     migrationsDir: get("KOFRA_MIGRATIONS_DIR") ?? resourceDir("migrations"),
-    setupToken: get("KOFRA_SETUP_TOKEN") || undefined,
+    setupToken: get("KOFRA_SETUP_TOKEN") || readSetupToken(dataDir),
     publicUrl: base.publicUrl,
     sessionDays: Number(get("KOFRA_SESSION_DAYS") ?? 14),
     trustProxy: parseTrustProxy(get("KOFRA_TRUST_PROXY")),

@@ -10,8 +10,10 @@ contains a one-time **setup token**.
 | Docker | `docker logs kofra` |
 | Source | The terminal, and `<data dir>/setup-link.txt` |
 
-The token is `KOFRA_SETUP_TOKEN` in the settings file. If you don't set one, Kofra makes a
-random one. Opening `/setup` without the token asks for it.
+The `.deb` package makes a random token when it installs and keeps it in
+`/var/lib/kofra/setup-token`; other installs make one when Kofra starts. To choose your own, set
+`KOFRA_SETUP_TOKEN` in the settings file. The token stops working, and the file is deleted, once
+setup is done. Opening `/setup` without the token asks for it.
 
 ## Server settings first (optional)
 

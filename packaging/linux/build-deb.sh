@@ -9,11 +9,13 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../.." && pwd)"
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 PKG="$STAGE/kofra"
 
-install -d "$PKG/DEBIAN" "$PKG/opt/kofra/node/bin" "$PKG/etc/kofra" "$PKG/lib/systemd/system" "$PKG/usr/bin" "$PKG/var/lib/kofra" "$PKG/usr/share/doc/kofra"
+install -d "$PKG/DEBIAN" "$PKG/opt/kofra/node/bin" "$PKG/etc/kofra" "$PKG/lib/systemd/system" "$PKG/usr/bin" "$PKG/var/lib/kofra" "$PKG/usr/share/doc/kofra" "$PKG/usr/share/kofra"
 cp -a "$ROOT/dist/kofra/." "$PKG/opt/kofra/"
 install -m 0755 "$NODE_DIR/bin/node" "$PKG/opt/kofra/node/bin/node"
 [ -f "$NODE_DIR/LICENSE" ] && install -m 0644 "$NODE_DIR/LICENSE" "$PKG/opt/kofra/node/LICENSE"
-install -m 0640 "$HERE/kofra.env" "$PKG/etc/kofra/kofra.env"
+# /etc/kofra/kofra.env is not part of the package: postinst creates it from this template on first install and never
+# touches it again. (Up to 0.3.0 it was a dpkg conffile, and a changed template made dpkg stop and ask during updates.)
+install -m 0644 "$HERE/kofra.env" "$PKG/usr/share/kofra/kofra.env"
 install -m 0644 "$HERE/kofra.service" "$PKG/lib/systemd/system/kofra.service"
 install -m 0644 "$HERE/kofra-updater.service" "$HERE/kofra-updater.path" "$PKG/lib/systemd/system/"
 install -m 0755 "$HERE/kofra.sh" "$PKG/usr/bin/kofra"
@@ -36,7 +38,6 @@ Description: Self-hosted app store for teams and organisations
  from the browser or CI, and let people install the right build for their
  device. Includes a built-in database; no other services are required.
 CONTROL
-echo "/etc/kofra/kofra.env" > "$PKG/DEBIAN/conffiles"
 install -m 0755 "$HERE/debian/preinst" "$HERE/debian/postinst" "$HERE/debian/prerm" "$HERE/debian/postrm" "$PKG/DEBIAN/"
 
 mkdir -p "$OUT"

@@ -2,6 +2,31 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+Fixes, so the next release is 0.3.1. No database migrations.
+
+### Fixed
+
+- **Updating from the store could hang on Debian and Ubuntu, with the store stopped.** When a release changed the
+  `kofra.env` template, dpkg stopped to ask whether to keep the server's `kofra.env`, which the package had changed
+  itself by writing the setup token into it, and nothing could answer. Now:
+  - `/etc/kofra/kofra.env` is no longer a dpkg conffile. It's made from a template on first install and never
+    changed again; the newest template is at `/usr/share/kofra/kofra.env`. This also covers servers whose updater
+    is still 0.3.0's.
+  - The setup token lives in `/var/lib/kofra/setup-token` (owner `kofra`, mode 600) and is deleted once setup is
+    done. Upgrading moves an existing token there.
+  - The updater runs dpkg with `--force-confdef --force-confold`, nothing on its input and a 10-minute limit. If dpkg
+    fails or hangs, it repairs with `dpkg --configure -a` and starts the store again.
+  - The update strip shows each stage (downloading, verifying, installing, configuring, restarting) and, when an
+    update fails, the installer's last lines.
+- A server already stuck at that question needs one manual fix; see "If an update from the store doesn't finish" in
+  the upgrade guide.
+
+### Added
+
+- `kofra apply-update --package FILE` installs a local Kofra `.deb` the same way as an update from the store (as root).
+
 ## 0.3.0
 
 Directory sign-in for Active Directory without a service account. No database migrations; going back to 0.2.1 is safe.

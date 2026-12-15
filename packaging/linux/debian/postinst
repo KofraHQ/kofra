@@ -1,18 +1,42 @@
 #!/bin/sh
 set -e
+ENV=/etc/kofra/kofra.env
+TEMPLATE=/usr/share/kofra/kofra.env
+TOKEN=/var/lib/kofra/setup-token
+
 if [ "$1" = "configure" ]; then
   if ! getent passwd kofra >/dev/null; then
     adduser --system --group --home /var/lib/kofra --no-create-home --shell /usr/sbin/nologin kofra >/dev/null
   fi
   install -d -o kofra -g kofra -m 0750 /var/lib/kofra
   chown -R kofra:kofra /var/lib/kofra
-  chown root:kofra /etc/kofra/kofra.env
-  chmod 0640 /etc/kofra/kofra.env
 
-  # First install: create the one-time setup token.
-  if grep -q '^KOFRA_SETUP_TOKEN=$' /etc/kofra/kofra.env; then
+  # kofra.env belongs to the administrator: made once from the template, never changed by an upgrade.
+  # (Packages up to 0.3.0 shipped it as a dpkg conffile; dpkg now leaves that copy alone, as it is.)
+  install -d -m 0755 /etc/kofra
+  if [ ! -e "$ENV" ]; then
+    install -m 0640 -o root -g kofra "$TEMPLATE" "$ENV"
+  fi
+  chown root:kofra "$ENV"
+  chmod 0640 "$ENV"
+
+  # Packages up to 0.3.0 wrote the setup token into kofra.env. Move it to the data folder.
+  old_token="$(sed -n 's/^KOFRA_SETUP_TOKEN=//p' "$ENV" | tail -n 1)"
+  if [ -n "$old_token" ]; then
+    if [ ! -s "$TOKEN" ]; then
+      (umask 077; printf '%s\n' "$old_token" > "$TOKEN")
+    fi
+    sed -i 's/^KOFRA_SETUP_TOKEN=.*$/# KOFRA_SETUP_TOKEN moved to \/var\/lib\/kofra\/setup-token/' "$ENV"
+  fi
+
+  # First install: a one-time setup token. Kofra deletes it once setup is done.
+  if [ -z "$2" ] && [ ! -s "$TOKEN" ]; then
     token="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)"
-    sed -i "s/^KOFRA_SETUP_TOKEN=$/KOFRA_SETUP_TOKEN=${token}/" /etc/kofra/kofra.env
+    (umask 077; printf '%s\n' "$token" > "$TOKEN")
+  fi
+  if [ -e "$TOKEN" ]; then
+    chown kofra:kofra "$TOKEN"
+    chmod 0600 "$TOKEN"
   fi
 
   if [ -d /run/systemd/system ]; then
@@ -24,15 +48,15 @@ if [ "$1" = "configure" ]; then
   fi
 
   if [ -z "$2" ]; then
-    port="$(sed -n 's/^KOFRA_PORT=//p' /etc/kofra/kofra.env)"
-    token="$(sed -n 's/^KOFRA_SETUP_TOKEN=//p' /etc/kofra/kofra.env)"
+    port="$(sed -n 's/^KOFRA_PORT=//p' "$ENV")"
+    token="$(cat "$TOKEN" 2>/dev/null || true)"
     host="$(hostname -f 2>/dev/null || hostname)"
     echo ""
     echo "  Kofra is installed. Finish setup in your browser:"
     echo ""
     echo "    http://${host}:${port:-8080}/setup?token=${token}"
     echo ""
-    echo "  Settings: /etc/kofra/kofra.env   Data: /var/lib/kofra   Logs: journalctl -u kofra"
+    echo "  Settings: $ENV   Data: /var/lib/kofra   Logs: journalctl -u kofra"
     echo ""
   else
     echo "Kofra upgraded from $2. Database changes are applied automatically on start."

@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { buildApp } from "./app.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, setupTokenFile } from "./config.js";
 import { migrate, openDb } from "./db.js";
 import { cleanImportWork, importBuiltIn } from "./import-builtin.js";
 import { seedDemo } from "./demo.js";
@@ -21,6 +21,7 @@ Usage: kofra [command]
   reset-password <email>      Set a new random password for a local account
   copy-files-to-s3            Upload the files stored on this server to the S3 bucket
   apply-update                Install the update an admin requested (run by the system updater)
+  apply-update --package F    Install a local Kofra .deb the same way (as root)
   version                     Print the version
 
 Configuration is read from environment variables and from the file named by KOFRA_CONFIG.
@@ -35,7 +36,11 @@ async function main() {
     // Runs as root or SYSTEM, outside the server, so it never opens the database.
     if (process.platform === "win32" && !process.env.KOFRA_CONFIG && process.env.ProgramData) process.env.KOFRA_CONFIG = join(process.env.ProgramData, "Kofra", "kofra.env");
     if (process.platform === "win32") process.env.KOFRA_INSTALL_METHOD ??= "msi";
-    return process.exit((await applyUpdate({ config: loadConfig(), currentVersion: VERSION })) ? 0 : 1);
+    // --package FILE installs a local .deb (root only), for offline servers and the packaging tests.
+    const at = args.indexOf("--package");
+    const localPackage = at >= 0 ? args[at + 1] : undefined;
+    if (at >= 0 && !localPackage) { console.error("--package needs a .deb file"); return process.exit(2); }
+    return process.exit((await applyUpdate({ config: loadConfig(), currentVersion: VERSION, localPackage })) ? 0 : 1);
   }
 
   const config = loadConfig();
@@ -86,8 +91,10 @@ async function main() {
   const seed = config.demo ? async () => { if (await seedDemo(ctx)) app.log.info("demo catalogue added"); } : async () => {};
   ctx.afterSetup = async () => {
     await rm(linkFile, { force: true });
+    await rm(setupTokenFile(config.dataDir), { force: true }); // it opens nothing once a store exists
     await seed();
   };
+  if (await ctx.store()) await rm(setupTokenFile(config.dataDir), { force: true }).catch(() => {});
 
   if (config.demo) {
     // Seed as soon as a store exists: now, or right after setup completes.

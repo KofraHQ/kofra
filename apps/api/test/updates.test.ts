@@ -4,8 +4,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "../src/config.js";
-import { type Runner, applyUpdate } from "../src/updater.js";
+import { loadConfig, setupTokenFile } from "../src/config.js";
+import { type RunOptions, type Runner, applyUpdate, defaultRunner } from "../src/updater.js";
 import { compareVersions, packageName, readStatus, requestFile } from "../src/updates.js";
 import { freshApp, setupStore, userAgent } from "./helpers.js";
 
@@ -104,6 +104,8 @@ describe("apply-update", () => {
   const BODY = "pretend this is a .deb";
   const FILE = process.arch === "arm64" ? "kofra_0.2.0_arm64.deb" : "kofra_0.2.0_amd64.deb";
   const BASE = "https://github.com/vineetjk/kofra/releases/download/v0.2.0/";
+  const FIELDS = `Package: kofra\nVersion: 0.2.0\nArchitecture: ${process.arch === "arm64" ? "arm64" : "amd64"}\n`;
+  const fast = { limits: { startMs: 4000 }, sleep: async () => {} };
 
   function setup(opts: { sums?: string; host?: string; fields?: string } = {}) {
     const dataDir = mkdtempSync(join(tmpdir(), "kofra-upd-"));
@@ -119,21 +121,26 @@ describe("apply-update", () => {
       return new Response(BODY, { headers: { "content-length": String(BODY.length) } });
     }) as typeof fetch;
     const calls: string[][] = [];
+    const seen: Array<RunOptions | undefined> = [];
     const runner: Runner = {
-      async run(file, args) {
+      async run(file, args, o) {
         calls.push([file, ...args]);
-        if (file === "dpkg-deb") return { stdout: opts.fields ?? `Package: kofra\nVersion: 0.2.0\nArchitecture: ${process.arch === "arm64" ? "arm64" : "amd64"}\n` };
+        seen.push(o);
+        if (file === "dpkg-deb") return { stdout: opts.fields ?? FIELDS };
         return { stdout: "" };
       },
     };
-    return { config, fetcher, runner, calls };
+    return { config, fetcher, runner, calls, seen };
   }
 
   it("downloads, verifies and installs the release, then reports done", async () => {
     const t = setup();
     expect(await applyUpdate({ config: t.config, currentVersion: "0.1.0", fetch: t.fetcher, runner: t.runner })).toBe(true);
-    expect(t.calls.map((c) => c[0])).toEqual(["dpkg-deb", "dpkg"]);
-    expect(t.calls[1]![1]).toBe("-i");
+    expect(t.calls.map((c) => c[0])).toEqual(["dpkg-deb", "dpkg", "systemctl"]);
+    // Never a question: the admin's config files are kept, and dpkg runs under a time limit.
+    expect(t.calls[1]!.slice(1)).toEqual(["--force-confdef", "--force-confold", "-i", expect.stringMatching(/kofra_0\.2\.0_(amd64|arm64)\.deb$/)]);
+    expect(t.seen[1]).toMatchObject({ env: { DEBIAN_FRONTEND: "noninteractive" }, timeoutMs: 10 * 60_000 });
+    expect(t.calls[2]).toEqual(["systemctl", "is-active", "--quiet", "kofra.service"]);
     expect(await readStatus(t.config)).toMatchObject({ state: "done", version: "0.2.0" });
     expect(existsSync(requestFile(t.config))).toBe(false);
   });
@@ -167,9 +174,89 @@ describe("apply-update", () => {
     expect(bad.calls).toHaveLength(0);
 
     const t = setup();
-    const failing: Runner = { run: async (file, args) => { t.calls.push([file, ...args]); if (file === "dpkg") throw Object.assign(new Error("boom"), { stderr: "dpkg: error processing" }); return { stdout: file === "dpkg-deb" ? `Package: kofra\nVersion: 0.2.0\nArchitecture: ${process.arch === "arm64" ? "arm64" : "amd64"}\n` : "" }; } };
-    expect(await applyUpdate({ config: t.config, currentVersion: "0.1.0", fetch: t.fetcher, runner: failing })).toBe(false);
-    expect(t.calls.at(-1)).toEqual(["systemctl", "start", "kofra.service"]);
-    expect(await readStatus(t.config)).toMatchObject({ state: "failed" });
+    let started = false;
+    const failing: Runner = {
+      run: async (file, args, o) => {
+        t.calls.push([file, ...args]);
+        if (file === "dpkg-deb") return { stdout: FIELDS };
+        if (file === "dpkg") { o?.onLine?.("dpkg: error processing archive kofra_0.2.0.deb (--install):"); o?.onLine?.(" trying to overwrite something"); throw Object.assign(new Error("dpkg exited with code 1"), { code: 1, output: "" }); }
+        if (file === "dpkg-query") return { stdout: "ii  0.1.0" }; // the old version is still the installed one
+        if (file === "systemctl" && args[0] === "start") { started = true; return { stdout: "" }; }
+        if (file === "systemctl" && args[0] === "is-active") { if (started) return { stdout: "" }; throw new Error("inactive"); }
+        return { stdout: "" };
+      },
+    };
+    expect(await applyUpdate({ config: t.config, currentVersion: "0.1.0", fetch: t.fetcher, runner: failing, ...fast })).toBe(false);
+    expect(t.calls).toContainEqual(["dpkg", "--force-confdef", "--force-confold", "--configure", "-a"]);
+    expect(t.calls).toContainEqual(["systemctl", "start", "kofra.service"]);
+    const st = (await readStatus(t.config))!;
+    expect(st).toMatchObject({ state: "failed", message: expect.stringMatching(/exit code 1.*Kofra 0\.1\.0 is running again/) });
+    expect(st.log).toEqual(expect.arrayContaining(["dpkg: error processing archive kofra_0.2.0.deb (--install):", " trying to overwrite something"]));
+  });
+
+  it("when dpkg hangs, stops it, finishes the install with dpkg --configure -a, and reports done", async () => {
+    const t = setup();
+    const hanging: Runner = {
+      run: async (file, args, o) => {
+        t.calls.push([file, ...args]);
+        if (file === "dpkg-deb") return { stdout: FIELDS };
+        if (file === "dpkg" && args.includes("-i")) {
+          o?.onLine?.("Unpacking kofra (0.2.0) over (0.1.0) ...");
+          throw Object.assign(new Error("dpkg didn't finish"), { timedOut: true, code: null, output: "" });
+        }
+        if (file === "dpkg-query") return { stdout: "ii  0.2.0" };
+        return { stdout: "" };
+      },
+    };
+    expect(await applyUpdate({ config: t.config, currentVersion: "0.1.0", fetch: t.fetcher, runner: hanging, ...fast })).toBe(true);
+    const st = (await readStatus(t.config))!;
+    expect(st).toMatchObject({ state: "done", message: expect.stringMatching(/0\.2\.0 is installed\. dpkg didn't finish within 10 minutes.*repair finished/) });
+    expect(st.log).toContain("Unpacking kofra (0.2.0) over (0.1.0) ...");
+  });
+
+  it("says so when the new version is installed but the service doesn't come back", async () => {
+    const t = setup();
+    const down: Runner = { run: async (file, args) => { t.calls.push([file, ...args]); if (file === "dpkg-deb") return { stdout: FIELDS }; if (file === "systemctl" && args[0] === "is-active") throw new Error("inactive"); return { stdout: "" }; } };
+    expect(await applyUpdate({ config: t.config, currentVersion: "0.1.0", fetch: t.fetcher, runner: down, ...fast })).toBe(false);
+    expect((await readStatus(t.config))!.message).toMatch(/installed, but the service didn't start/);
+  });
+
+  it("installs a local package with --package, with the same checks", async () => {
+    const t = setup();
+    const pkg = join(t.config.dataDir, "kofra_0.2.0.deb");
+    writeFileSync(pkg, "x");
+    expect(await applyUpdate({ config: t.config, currentVersion: "0.1.0", runner: t.runner, localPackage: pkg, ...fast })).toBe(true);
+    expect(t.calls.find((c) => c[0] === "dpkg")).toEqual(["dpkg", "--force-confdef", "--force-confold", "-i", pkg]);
+    expect(await applyUpdate({ config: t.config, currentVersion: "0.2.0", runner: t.runner, localPackage: pkg, ...fast })).toBe(false); // not newer
+  });
+});
+
+describe("running installers", () => {
+  it("gives the program nothing on stdin, so a question fails at once instead of hanging", async () => {
+    const lines: string[] = [];
+    const r = await defaultRunner.run("sh", ["-c", "if read answer; then echo got-an-answer; else echo no-stdin; fi; echo second >&2"], { timeoutMs: 5000, onLine: (l) => lines.push(l) });
+    expect(r.stdout.trim()).toBe("no-stdin");
+    expect(lines).toEqual(expect.arrayContaining(["no-stdin", "second"]));
+  });
+
+  it("stops a program that runs past its time limit", async () => {
+    const started = Date.now();
+    await expect(defaultRunner.run("sh", ["-c", "echo working; sleep 20"], { timeoutMs: 300 })).rejects.toMatchObject({ timedOut: true, output: expect.stringContaining("working") });
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it("reports the exit code and output of a failed program", async () => {
+    await expect(defaultRunner.run("sh", ["-c", "echo oops >&2; exit 3"])).rejects.toMatchObject({ code: 3, output: expect.stringContaining("oops") });
+  });
+});
+
+describe("setup token file", () => {
+  it("is read from the data folder unless KOFRA_SETUP_TOKEN is set", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "kofra-tok-"));
+    expect(loadConfig({ KOFRA_DATA_DIR: dataDir }).setupToken).toBeUndefined();
+    writeFileSync(setupTokenFile(dataDir), "from-the-package\n", { mode: 0o600 });
+    expect(loadConfig({ KOFRA_DATA_DIR: dataDir }).setupToken).toBe("from-the-package");
+    expect(loadConfig({ KOFRA_DATA_DIR: dataDir, KOFRA_SETUP_TOKEN: "chosen" }).setupToken).toBe("chosen");
+    expect(loadConfig({ KOFRA_DATA_DIR: dataDir, KOFRA_SETUP_TOKEN: "" }).setupToken).toBe("from-the-package");
   });
 });

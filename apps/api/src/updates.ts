@@ -22,7 +22,7 @@ export interface Latest {
   publishedAt: string | null;
 }
 
-export type Phase = "queued" | "downloading" | "verifying" | "backing-up" | "installing" | "done" | "failed";
+export type Phase = "queued" | "downloading" | "verifying" | "backing-up" | "installing" | "configuring" | "restarting" | "recovering" | "done" | "failed";
 
 export interface UpdateStatus {
   state: Phase;
@@ -30,6 +30,8 @@ export interface UpdateStatus {
   message?: string;
   /** 0..1 while downloading. */
   progress?: number;
+  /** The installer's last lines of output (Debian: dpkg's), shown when something goes wrong. */
+  log?: string[];
   at: string;
 }
 
@@ -94,7 +96,7 @@ export async function writeStatus(config: Pick<Config, "dataDir">, s: Omit<Updat
   await rename(tmp, statusFile(config));
 }
 
-const ACTIVE: Phase[] = ["queued", "downloading", "verifying", "backing-up", "installing"];
+const ACTIVE: Phase[] = ["queued", "downloading", "verifying", "backing-up", "installing", "configuring", "restarting", "recovering"];
 const STALE_MS = 30 * 60_000;
 
 /** An update that hasn't reported for half an hour is treated as failed, so a crash can't block retries. */

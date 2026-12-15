@@ -10,4 +10,7 @@ Environment=KOFRA_CONFIG=/etc/kofra/kofra.env
 Environment=KOFRA_HOME=/opt/kofra
 Environment=KOFRA_INSTALL_METHOD=deb
 ExecStart=/opt/kofra/node/bin/node /opt/kofra/server.mjs apply-update
+# Nothing can answer a question: the updater runs dpkg with --force-confold, stdin from /dev/null and a
+# 10-minute limit, then repairs (dpkg --configure -a) and starts kofra.service again if needed.
+StandardInput=null
 TimeoutStartSec=30min

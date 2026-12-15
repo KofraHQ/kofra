@@ -8,7 +8,7 @@ Start with the logs: `journalctl -u kofra -f` on Linux,
 
 | Problem | What to check |
 | --- | --- |
-| The setup link says the token is wrong | Use the newest link: `KOFRA_SETUP_TOKEN` in the settings file, `setup-link.txt` in the data folder, or the log |
+| The setup link says the token is wrong | Use the newest link: `setup-link.txt` in the data folder, or the log. The token itself is `KOFRA_SETUP_TOKEN` in the settings file if you set one, else `/var/lib/kofra/setup-token` (`.deb`) |
 | *Cross-site request blocked* when saving | Kofra checks that changes come from its own address. Behind a proxy, forward `Host` (or `X-Forwarded-Host`) and set `KOFRA_PUBLIC_URL`. See [HTTPS](/configure/https) |
 | Signed out straight after signing in over HTTPS | Set `KOFRA_PUBLIC_URL` to the `https://` address |
 | *Too many sign-in attempts* | Ten failed sign-ins in 15 minutes pause sign-in for that name for a few minutes. Wait, or reset the password |
