@@ -53,7 +53,7 @@ app's owner or an admin.
 | GET | `/api/v1/me` | signed in | `401` when signed out |
 | GET | `/api/v1/auth/session` | anyone | `{ user }`, or `{ user: null }` when signed out |
 | GET | `/api/v1/tokens` | publisher | Your tokens (never the token values) |
-| POST | `/api/v1/tokens` | publisher, session | `{ name, scopes?: ["publish"], expiresInDays?: 30 \| 90 \| 365 }` → `201 { id, token }`. The token is shown once |
+| POST | `/api/v1/tokens` | publisher, session | `{ name, scopes?: ["publish"], expiresInDays?: 30 \| 90 \| 365 }` → `201 { id, token }`. The token is shown once. Scopes: `publish`, `read`, or (admins only) `sandbox`, which reaches only the sandbox endpoints and downloads |
 | DELETE | `/api/v1/tokens/:id` | publisher | Revoke |
 | GET | `/api/v1/users` | admin | Everyone who can sign in |
 | POST | `/api/v1/users` | admin | Create a local account: `{ email, password, role, name? }` |
@@ -84,12 +84,17 @@ App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `
 | --- | --- | --- | --- |
 | POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`, `detail:<key>` for each [approval question](/admin/review#questions-for-the-publisher); then one or more `files`. → `{ id, version, state, approval? }` |
 | GET | `/api/v1/releases?state=in_review` | Review releases | Releases in a state |
-| GET | `/api/v1/approvals` | signed in | Releases waiting, with `flow`, `stage`, `details`, `decisions`, `canDecide`. Approvers see the ones at their step; reviewers see all |
+| GET | `/api/v1/approvals` | signed in | Releases waiting, with `flow`, `stage`, `details`, `decisions`, `canDecide`, and each file's `network` report. Approvers see the ones at their step; reviewers see all. Admins also get `allowedHosts` |
 | GET | `/api/v1/approvals/summary` | signed in | `{ waiting, approver }` |
-| POST | `/api/v1/releases/:id/approve` | step's approvers | `{ comment? }`. Approves the current step; the last one publishes. → `{ state, stage, stages }` |
+| POST | `/api/v1/releases/:id/approve` | step's approvers | `{ comment? }`. Approves the current step; the last one publishes. → `{ state, stage, stages }`. `409` while the [network check](/admin/review#network-check) is still running |
 | POST | `/api/v1/releases/:id/reject` | step's approvers | `{ note }`, shown to the publisher |
 | GET | `/api/v1/releases/:id/approvals` | owner, approvers | The flow, current step, the publisher's answers and every decision |
 | POST | `/api/v1/releases/:id/yank` | Withdraw releases | Withdraw a published release |
+| GET | `/api/v1/releases/:id/network` | owner, Review releases | Each file's network report: `{ items: [{ id, fileName, static, sandbox, unlisted }] }` |
+| GET | `/api/v1/network-checks/queue` | admin, sandbox token | Files of releases waiting for approval with no sandbox report yet: `{ items: [{ id, fileName, sha256, size, os, arch, app, version, download, report }] }` |
+| PUT | `/api/v1/artifacts/:id/network-report` | admin, sandbox token | `{ tool, connections: [{ host?, ip?, port?, protocol? }], notes? }`. Records what a sandbox saw the file contact, replacing an earlier sandbox report → the report |
+
+A network report is `{ source: "static" \| "sandbox", status: "pending" \| "done" \| "failed", coverage: "full" \| "partial", hosts: [{ host, ports, examples, where, sdk?, status: "allowed" \| "unlisted" \| "usual", reason? }], sdks, notes, unlisted }`. `status` is worked out against the store's allowed addresses each time it's read.
 
 ## Approval flows and roles
 

@@ -13,6 +13,7 @@ import type { Db } from "./db.js";
 import { mailRoutes } from "./mail.js";
 import { approvalRoutes } from "./approvals.js";
 import { developerRoutes } from "./developers.js";
+import { networkRoutes } from "./netcheck.js";
 import { roleRoutes } from "./roles.js";
 import { type Fetch, updateRoutes } from "./updates.js";
 import { type Ctx, HttpError, installErrorHandler, type StoreRow } from "./http.js";
@@ -106,6 +107,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   developerRoutes(app, ctx);
   roleRoutes(app, ctx);
   approvalRoutes(app, ctx);
+  networkRoutes(app, ctx);
 
   /* ---------- web UI ---------- */
   // Files are checked with the browser on every use (no-cache) but only sent again when they changed (ETag),

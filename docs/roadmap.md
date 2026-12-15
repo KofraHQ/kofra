@@ -14,6 +14,7 @@
 - [x] Create apps; upload releases with per-file platform detection and override; screenshots and icon
 - [x] Review queue: approve, send back with a note, withdraw; review policy (new apps / every release / never)
 - [x] Approval flows per app type: ordered steps approved by reviewers, teams or roles, required approvals, questions for the publisher, full history
+- [x] Network check in review: the internet addresses and analytics SDKs in every uploaded file, against an allowed list, with sandbox results through the API
 - [x] Immutable versions
 - [x] API tokens; GitHub Action and a portable publish script for any CI
 

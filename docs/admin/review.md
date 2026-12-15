@@ -75,6 +75,70 @@ the files of a release they're approving, even when the app is limited to other 
 When [email](/configure/email) is set up, the approvers of each step are emailed when a release reaches it, and the
 publisher is emailed when it's published or sent back.
 
+## Network check
+
+Kofra reads every uploaded file in the background and lists the internet addresses it may contact: the URLs, host
+names and `address:port` pairs written in it, including text stored as UTF-16 the way Windows programs store it.
+Zip-based packages (APK, VSIX, Python wheels, JAR, MSIX, NuGet) are opened, nested ones too, and each address shows
+which file inside the package it came from. It also names the analytics and crash-reporting SDKs it recognises, such as
+Sentry, Firebase, Application Insights, Mixpanel or Datadog, because they send data out.
+
+Each file on the **Approvals** page shows:
+
+| What you see | Meaning |
+| --- | --- |
+| **Not allowed** (amber) | An address that isn't on the store's allowed list. Ask the publisher what it's for |
+| **Allowed** (green) | On the allowed list |
+| Grey text with a reason | Usually nothing to worry about: XML schema names, licence links, certificate revocation checks that the operating system makes, placeholders, and addresses on your own network |
+| **Partly checked** | Part of the file is compressed in a way Kofra can't open, such as the cabinets inside an MSI or an NSIS or Inno Setup installer. Addresses in those parts aren't listed; a sandbox run shows them |
+| **Check failed** | Kofra couldn't read the file. It doesn't stop you approving |
+
+The release can't be approved until the check has finished, which takes seconds for most files. Sending back doesn't
+wait. When you approve a release whose files may contact addresses not on the allowed list, the approval dialog says so,
+and the audit log records those addresses with your decision.
+
+### The allowed list
+
+Set it in **Admin → Settings → Access and review → Internet addresses apps may contact**, one per line: a domain
+(`mycompany.com` also covers `login.mycompany.com`), an IPv4 address, or a range such as `10.0.0.0/8`. Admins can also
+choose **Allow** next to an address on the **Approvals** page. The list applies to every app in the store, and changing it
+updates every report straight away.
+
+### What it can and can't tell you
+
+The check lists addresses written in the file. It doesn't run the file, so it can't see an address the app builds at
+run time, downloads later or receives from a server. Treat an empty list as "nothing obvious", not as proof. To stop
+apps sending data out, block outgoing traffic at your firewall or proxy and allow only the addresses you trust; the
+allowed list here is for reviewing, and blocks nothing by itself.
+
+For more, run the file in a sandbox (below), and ask publishers which addresses their app contacts. The ready-made
+**Desktop software** and **Mobile apps** flows include that question.
+
+### Sandbox results
+
+A sandbox installs and runs the file in an isolated machine and records every connection it makes. Its results appear
+next to Kofra's own check, marked **Sandbox run**. An address a sandbox saw is only treated as usual when it's on your
+own network: a schema or certificate host that a program actually contacted is flagged like any other.
+
+Connect any sandbox (a script driving a test VM, your security team's service) through the API:
+
+1. An admin creates a token on their **Account** page with **Sandbox: report what files contact**. A sandbox token can
+   only list waiting files, download them and report on them. It can't browse the store or publish.
+2. The sandbox polls `GET /api/v1/network-checks/queue` for files of releases waiting for approval that it hasn't
+   reported on, downloads each one, and runs it.
+3. It sends what it saw with `PUT /api/v1/artifacts/<id>/network-report`:
+
+```bash
+curl -X PUT "$KOFRA/api/v1/artifacts/$FILE_ID/network-report" \
+  -H "Authorization: Bearer $SANDBOX_TOKEN" -H "Content-Type: application/json" \
+  -d '{ "tool": "CAPE 2.4", "connections": [
+        { "host": "api.vendor.com", "ip": "203.0.113.5", "port": 443, "protocol": "tcp" },
+        { "ip": "198.51.100.23", "port": 9443, "protocol": "udp" } ] }'
+```
+
+An admin signed in can send the same request, to record what they saw when they tried the app on a test machine. A
+new report for the same file replaces the last one.
+
 ## Approval history
 
 On the app's **Manage** page, **Approvals** next to a release shows its flow, where it is, the publisher's answers and
@@ -86,6 +150,7 @@ who approved or sent it back at each step, when, and with what comment. Every de
 - The files are what the publisher says they are, for the platforms shown.
 - The version, notes and answers make sense.
 - For a new app: the listing is clear and in the right category.
+- Every address marked **Not allowed** has a reason you accept, and matches what the publisher said it contacts.
 
 Download a file and compare its SHA-256 with the one shown before running it.
 
