@@ -6,12 +6,22 @@ them with a click. It works in the standard Microsoft build of VS Code, with no 
 
 ## Get it
 
-Download `kofra-vscode-<version>.vsix` from the [releases page](https://github.com/vineetjk/kofra/releases) and
-install it once, using **Extensions → ⋯ → Install from VSIX…** (or `code --install-extension kofra-vscode-<version>.vsix`).
-See [Installing a VS Code extension](/use/vscode-extensions) if you haven't done that before.
+Kofra for VS Code is on the **[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=kofra.kofra)**. Install it like any other extension:
 
-Tip: upload that same file to your own store as a VS Code extension. After that, anyone who has the
-extension can update it from the store like any other.
+- In VS Code, open the **Extensions** view, search for **Kofra** (published by `kofra`), and choose **Install**, or
+- open the [Marketplace page](https://marketplace.visualstudio.com/items?itemName=kofra.kofra) and choose **Install**, or
+- from a terminal: `code --install-extension kofra.kofra`.
+
+VS Code keeps it up to date from the Marketplace.
+
+**Computers without access to the Marketplace, and VSCodium.** Download `kofra-vscode-<version>.vsix` from the
+[releases page](https://github.com/vineetjk/kofra/releases) and install it with **Extensions → ⋯ → Install from VSIX…**
+(or `code --install-extension kofra-vscode-<version>.vsix`). See
+[Installing a VS Code extension](/use/vscode-extensions) if you haven't done that before. It isn't on Open VSX, the
+registry VSCodium uses, yet.
+
+Tip: upload that same `.vsix` to your own store as a VS Code extension. Then people on machines that can't reach the
+Marketplace can update it from the store like any other extension.
 
 ## Connect to your store
 

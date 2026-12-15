@@ -60,6 +60,8 @@ Kofra gives you an app store of your own:
 - One-click download for your OS and CPU, plus every other build
 - **Kofra Desktop** for Windows, Linux and macOS: install and update apps in one click,
   with checksums verified before anything runs
+- **[Kofra for VS Code](https://marketplace.visualstudio.com/items?itemName=kofra.kofra)** on the Visual Studio
+  Marketplace: browse, install and update your store's extensions from the editor
 - Star ratings, reviews and likes
 - Everyone starts as a member; people **apply for developer access** to publish
 - Light and dark mode; works on phones
