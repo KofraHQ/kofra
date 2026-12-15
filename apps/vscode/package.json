@@ -4,7 +4,6 @@
   "description": "Browse, install and update the extensions in your organisation's Kofra store, with icons, READMEs and version history, from inside VS Code.",
   "version": "0.1.0",
   "publisher": "kofra",
-  "private": true,
   "license": "MIT",
   "icon": "icon.png",
   "homepage": "https://github.com/vineetjk/kofra",
@@ -21,9 +20,11 @@
   ],
   "keywords": [
     "kofra",
-    "extensions",
     "private marketplace",
-    "app store"
+    "extension gallery",
+    "vsix",
+    "app store",
+    "self-hosted"
   ],
   "main": "./src/extension.js",
   "activationEvents": [
@@ -163,5 +164,22 @@
         }
       }
     }
-  }
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "galleryBanner": {
+    "color": "#4f46e5",
+    "theme": "dark"
+  },
+  "bugs": {
+    "url": "https://github.com/vineetjk/kofra/issues"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "pricing": "Free"
 }

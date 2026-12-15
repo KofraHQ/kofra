@@ -232,12 +232,16 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Set the version
-        run: npm pkg set version="${{ needs.build.outputs.version }}" --workspace apps/vscode
+        # The marketplaces only take x.y.z, so 1.2.0-rc.1 becomes 1.2.0 here (and is published as a pre-release).
+        run: |
+          V="${{ needs.build.outputs.version }}"
+          echo "PLAIN_VERSION=${V%%-*}" >> "$GITHUB_ENV"
+          npm pkg set version="${V%%-*}" --workspace apps/vscode
       - run: npm test --workspace apps/vscode
       - name: Package the extension
         working-directory: apps/vscode
         run: |
-          npx --yes @vscode/vsce package --no-dependencies --out "kofra-vscode-${{ needs.build.outputs.version }}.vsix"
+          npx --yes @vscode/vsce package --no-dependencies --out "kofra-vscode-$PLAIN_VERSION.vsix"
       - uses: actions/upload-artifact@v4
         with:
           name: vscode
@@ -302,3 +306,37 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" out/* --repo "${{ github.repository }}" \
             --title "Kofra ${{ needs.build.outputs.version }}" --generate-notes
+
+  publish-vscode:
+    name: Publish the VS Code extension
+    needs: [build, release]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: vscode
+          path: out
+      - name: Publish to the Visual Studio Marketplace and Open VSX
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # Versions with a dash (1.2.0-rc.1) go out as pre-releases. The marketplaces want plain x.y.z, and the extension version was already cut to x.y.z when it was packaged.
+          FLAG=""; case "$VERSION" in *-*) FLAG="--pre-release";; esac
+          FILE=$(ls out/kofra-vscode-*.vsix)
+          if [ -n "$VSCE_PAT" ]; then
+            npx --yes @vscode/vsce publish $FLAG --packagePath "$FILE" --pat "$VSCE_PAT"
+          else
+            echo "::notice::No VSCE_PAT secret: not published to the Visual Studio Marketplace."
+          fi
+          if [ -n "$OVSX_PAT" ]; then
+            npx --yes ovsx publish $FLAG "$FILE" --pat "$OVSX_PAT"
+          else
+            echo "::notice::No OVSX_PAT secret: not published to Open VSX."
+          fi
