@@ -1,6 +1,6 @@
 {
   "name": "kofra",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "license": "MIT",
   "description": "Kofra: an open, self-hostable, white-label app store. Publish once, everyone gets it.",
