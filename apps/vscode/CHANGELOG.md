@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - No changes to the extension. Its version follows Kofra's.
 

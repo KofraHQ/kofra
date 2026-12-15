@@ -1,6 +1,6 @@
 {
   "name": "@kofra/theme",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -11,6 +11,6 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@kofra/schema": "0.2.1"
+    "@kofra/schema": "0.3.0"
   }
 }
