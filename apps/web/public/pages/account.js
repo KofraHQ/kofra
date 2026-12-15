@@ -44,7 +44,7 @@ export async function render(view, ctx) {
         <div class="panel-head"><h2>API tokens</h2><p>${publisher ? "Let CI pipelines and scripts publish as you, or let pip and apt install from the store." : "Let pip and apt install what you can see in the store."} Treat tokens like passwords.</p></div>
         <form class="token-form" id="token-form">
           <input class="input" name="name" required maxlength="80" placeholder="What it's for, e.g. GitHub Actions" aria-label="Token name">
-          ${publisher ? `<select class="select" name="scope" aria-label="What it can do"><option value="publish">Publish and read</option><option value="read">Read only (pip, apt)</option></select>` : ""}
+          ${publisher ? `<select class="select" name="scope" aria-label="What it can do"><option value="publish">Publish and read</option><option value="read">Read only (pip, apt)</option>${u.role === "admin" ? `<option value="sandbox">Sandbox: report what files contact</option>` : ""}</select>` : ""}
           <select class="select" name="days" aria-label="Expires"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select>
           <button class="btn btn-primary" type="submit">Create token</button>
         </form>

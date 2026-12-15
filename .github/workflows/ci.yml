@@ -28,6 +28,9 @@ jobs:
       - run: npm test
         env:
           KOFRA_REQUIRE_LDAP_TESTS: "1"
+      - name: CAPE bridge tests
+        working-directory: integrations/cape-bridge
+        run: python3 -m unittest -v
 
   deb-upgrade:
     # Installs the published 0.3.0 package and upgrades it to this tree's, the way the store's updater does.

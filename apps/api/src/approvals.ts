@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db } from "./db.js";
 import { type Ctx, type CurrentUser, HttpError, can, requirePermission, requireUser } from "./http.js";
 import { Mailer, inBackground } from "./mail.js";
+import { networkFor, releaseNetwork } from "./netcheck.js";
 import { policyOf } from "./store.js";
 
 /*
@@ -222,6 +223,9 @@ export async function decide(ctx: Ctx, user: CurrentUser, releaseId: string, dec
     const access = await stageAccess(db, user, stage, r.flow);
     if (!access.ok) throw new HttpError(403, `The "${stage.name}" step is for ${await approverLabel(db, stage.approvers)}`);
     if (decision === "approved" && r.created_by === user.id) throw new HttpError(403, "You can't approve your own release");
+    // Approvers decide with the network check in front of them, so they wait for it. A failed check doesn't block.
+    const network = await releaseNetwork(ctx, db, r.id);
+    if (decision === "approved" && network.checking) throw new HttpError(409, "Kofra is still checking which internet addresses these files contact. Try again in a minute.");
     if (decision === "approved" && await db.one("SELECT 1 FROM release_approvals WHERE release_id = $1 AND stage_index = $2 AND user_id = $3 AND decision = 'approved'", [r.id, r.stage, user.id])) {
       throw new HttpError(409, "You've already approved this step");
     }
@@ -252,7 +256,8 @@ export async function decide(ctx: Ctx, user: CurrentUser, releaseId: string, dec
     await db.query(
       "INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, $2, 'web', $3, $4, $5, md5($4 || now()::text))",
       [r.store_id, user.id, decision === "approved" ? "release.approve" : "release.reject", `${r.slug}@${r.version}`,
-        { stage: stage.name, flow: r.flow.name, asAdmin: access.asAdmin, comment: comment || undefined, state }],
+        { stage: stage.name, flow: r.flow.name, asAdmin: access.asAdmin, comment: comment || undefined, state,
+          ...(network.unlisted.length ? { unlistedHosts: network.unlisted.slice(0, 50) } : {}) }],
     );
     return { r, state, next };
   });
@@ -287,6 +292,7 @@ export async function approvalQueue(ctx: Ctx, user: CurrentUser) {
     [user.storeId, JSON.stringify(STORE_REVIEW)],
   );
   const seeAll = can(user, "releases.review");
+  const network = await networkFor(ctx, rows.flatMap((r) => ((r.files ?? []) as Array<{ id: string }>).map((f) => f.id)));
   const items = [];
   for (const r of rows) {
     const stage = r.flow.stages[r.stage];
@@ -295,7 +301,8 @@ export async function approvalQueue(ctx: Ctx, user: CurrentUser) {
     const decisions = await history(ctx.db, r.id);
     items.push({
       id: r.id, version: r.version, channel: r.channel, notes: r.notes, source: r.source, createdAt: r.created_at,
-      slug: r.slug, type: r.type, name: r.app_name, createdBy: r.created_by_name, files: r.files ?? [], firstRelease: r.first_release,
+      slug: r.slug, type: r.type, name: r.app_name, createdBy: r.created_by_name, firstRelease: r.first_release,
+      files: ((r.files ?? []) as Array<{ id: string }>).map((f) => ({ ...f, network: network.get(f.id) ?? null })),
       flow: { name: r.flow.name, stages: await Promise.all(r.flow.stages.map(async (s) => ({ name: s.name, required: s.required, approvers: await approverLabel(ctx.db, s.approvers) }))) },
       stage: r.stage,
       details: r.flow.fields.filter((f) => r.details?.[f.key]).map((f) => ({ label: f.label, kind: f.kind, value: r.details![f.key] })),
@@ -410,7 +417,8 @@ export function approvalRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get("/api/v1/approvals", async (req) => {
     const u = requireUser(req);
     if (u.via === "token") throw new HttpError(403, "API tokens can't be used for this. Sign in instead.");
-    return { items: await approvalQueue(ctx, u) };
+    // Admins can add an address to the allowed list from the queue, so they get the list to add to.
+    return { items: await approvalQueue(ctx, u), ...(u.role === "admin" ? { allowedHosts: policyOf((await ctx.store())!).allowedHosts } : {}) };
   });
 
   /** How many releases wait for this person, and whether they approve anything at all (for the sidebar). */

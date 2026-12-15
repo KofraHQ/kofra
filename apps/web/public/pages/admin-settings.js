@@ -46,6 +46,9 @@ export async function render(view, ctx) {
         <div class="field"><label class="label" for="ret">Keep app telemetry for</label>
           <div class="input-group"><input class="input num" id="ret" name="telemetryRetentionDays" type="number" min="0" max="3650" value="${p.telemetryRetentionDays ?? 90}"><span class="addon addon-end">days</span></div>
           <p class="help">Older usage events, errors and crash reports are deleted every day. Grouped issues and their totals stay. Enter 0 to keep everything.</p></div>
+        <div class="field"><label class="label" for="allowed-hosts">Internet addresses apps may contact</label>
+          <textarea class="input textarea mono" id="allowed-hosts" name="allowedHosts" rows="4" placeholder="mycompany.com&#10;login.microsoftonline.com&#10;10.0.0.0/8">${esc((p.allowedHosts ?? []).join("\n"))}</textarea>
+          <p class="help">One per line: a domain (covers its subdomains), an IPv4 address or a range. Kofra reads every uploaded file and shows approvers any other address it finds. This doesn't block anything by itself; block it at your firewall too.</p></div>
       </section>
 
       <section class="card panel"><div class="panel-head"><h2>Sign-in</h2></div>
@@ -154,7 +157,8 @@ export async function render(view, ctx) {
           supportEmail: f.get("supportEmail") || null,
           poweredByFooter: f.has("poweredByFooter"),
           theme: appearance.value(),
-          policy: { requireSignIn: s.signInForced ? p.requireSignIn : f.has("requireSignIn"), reviewMode: f.get("reviewMode"), maxUploadBytes: Number(f.get("maxUploadMb")) * 1024 ** 2, telemetryRetentionDays: Number(f.get("telemetryRetentionDays")) },
+          policy: { requireSignIn: s.signInForced ? p.requireSignIn : f.has("requireSignIn"), reviewMode: f.get("reviewMode"), maxUploadBytes: Number(f.get("maxUploadMb")) * 1024 ** 2, telemetryRetentionDays: Number(f.get("telemetryRetentionDays")),
+            allowedHosts: String(f.get("allowedHosts") ?? "").split(/[\s,]+/).map((x) => x.trim()).filter(Boolean) },
         },
       });
       toast("Settings saved");

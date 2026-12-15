@@ -1,0 +1,23 @@
+[Unit]
+Description=Kofra ↔ CAPE bridge: sandbox runs for releases waiting for approval
+After=network-online.target cape-web.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kofra-cape
+Group=kofra-cape
+EnvironmentFile=/etc/kofra-cape-bridge.env
+ExecStart=/usr/bin/python3 /opt/kofra-cape-bridge/kofra_cape_bridge.py
+Restart=on-failure
+RestartSec=30
+StateDirectory=kofra-cape-bridge
+# It only needs to talk to Kofra and CAPE and write its own state.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/kofra-cape-bridge
+
+[Install]
+WantedBy=multi-user.target

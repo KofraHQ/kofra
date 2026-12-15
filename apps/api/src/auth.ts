@@ -82,6 +82,11 @@ export function installAuth(app: FastifyInstance, ctx: Ctx) {
   app.addHook("preHandler", async (req) => {
     // A token that can only read must not change anything, whatever route it reaches.
     // Two exceptions: the gallery's search is a POST, and a token may always delete itself (signing an app out).
+    // A sandbox token reports what files contacted, and does nothing else: no browsing, no publishing.
+    if (req.user?.via === "token" && req.user.scopes?.includes("sandbox")) {
+      if (!SANDBOX_ROUTES.test(req.url.split("?")[0]!)) throw new HttpError(403, "This token only reports sandbox results");
+      return;
+    }
     const readOnlyAllowed = /^\/vscode\/(t\/[^/]+\/)?gallery\/extensionquery/.test(req.url) || (req.method === "DELETE" && req.url.split("?")[0] === "/api/v1/tokens/current");
     if (req.user?.via === "token" && !req.user.scopes?.includes("publish") && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !readOnlyAllowed) {
       throw new HttpError(403, "This token is read-only");
@@ -183,9 +188,12 @@ export async function issueToken(db: Db, u: { id: string; storeId: string }, nam
 /* ---------------- routes ---------------- */
 
 const Login = z.object({ username: z.string().trim().min(1).max(254), password: z.string().min(1).max(512) });
+/** What a sandbox token may reach: the files waiting for approval, their downloads, and its reports. */
+const SANDBOX_ROUTES = /^(\/api\/v1\/network-checks\/queue|\/api\/v1\/artifacts\/[0-9a-f-]{36}\/network-report|\/download\/[0-9a-f-]{36}(\/[^/]*)?|\/api\/v1\/tokens\/current)$/;
+
 const NewToken = z.object({
   name: z.string().trim().min(1).max(80),
-  scopes: z.array(z.enum(["publish", "read"])).min(1).default(["publish"]),
+  scopes: z.array(z.enum(["publish", "read", "sandbox"])).min(1).default(["publish"]),
   expiresInDays: z.number().int().min(1).max(366).default(90),
 });
 
@@ -255,6 +263,11 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const body = NewToken.parse(req.body ?? {});
     // Members can't publish, so their tokens only read: enough for pip and apt to install what they may see.
     if (u.role === "member") body.scopes = ["read"];
+    // A sandbox downloads files nobody has approved yet, so only admins make one, and it does nothing else.
+    if (body.scopes.includes("sandbox")) {
+      if (u.role !== "admin") throw new HttpError(403, "Only admins can make a sandbox token");
+      body.scopes = ["sandbox"];
+    }
     const { id, token } = await issueToken(ctx.db, { id: u.id, storeId: u.storeId }, body.name, body.scopes, body.expiresInDays);
     return reply.code(201).send({ id, token, note: "Copy this token now. It will not be shown again." });
   });

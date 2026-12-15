@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { type Config, loadConfig } from "../src/config.js";
 import { type Db, migrate, openDb } from "../src/db.js";
+import { mailIdle } from "../src/mail.js";
 
 export const TOKEN = "test-setup-token";
 export const ORIGIN = "http://localhost:80";
@@ -32,6 +33,8 @@ export class Agent {
   cookie = "";
   constructor(private app: FastifyInstance) {}
   async req(method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {
+    // Background work (email, network checks) settles first, as it would in the time a person takes between clicks.
+    await mailIdle();
     const isForm = body instanceof FormData;
     let payload: string | Buffer | undefined;
     const h: Record<string, string> = { origin: ORIGIN, host: "localhost:80", ...headers };

@@ -2,6 +2,34 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+One database migration (`0015_network_reports`), applied automatically at start.
+
+### Added
+
+- **Network check in review.** Kofra reads every uploaded file in the background and lists the internet addresses it
+  may contact (URLs, host names, `address:port` pairs, in ASCII and UTF-16) and the analytics and crash-reporting SDKs
+  it carries. Zip-based packages are opened entry by entry. Approvers see each address marked **Not allowed**,
+  **Allowed** or usual (schemas, licences, certificate checks, your own network), and a release can't be approved
+  until its check has finished. The audit log records the unlisted addresses with each approval.
+- **Allowed addresses.** Admins list the domains, addresses and ranges apps may contact in **Admin → Settings → Access
+  and review**, or choose **Allow** on the **Approvals** page.
+- **Sandbox results.** A sandbox token (admins only) can list files waiting for approval, download them and report the
+  connections it saw when running them, through `GET /api/v1/network-checks/queue` and
+  `PUT /api/v1/artifacts/:id/network-report`. Its results appear next to Kofra's own check.
+- **CAPE bridge** (`integrations/cape-bridge`): a standard-library Python script for the CAPE server that submits
+  every file waiting for approval to CAPE and reports the connections from its network analysis to Kofra. It checks
+  each file's SHA-256, retries failed analyses, survives restarts, and leaves out the guest's own traffic through a
+  baseline taken from a clean run. Ships with a systemd unit and a setup guide.
+- The ready-made **Desktop software** and **Mobile apps** approval flows ask publishers which internet addresses the
+  app contacts.
+
+### Fixed
+
+- Saving some store settings no longer resets others to their defaults (for example `allowedEmailDomains`, or sign-in
+  and telemetry retention when only one setting is sent through the API).
+
 ## 0.4.1
 
 No changes to the server or Kofra Desktop, and no migration. The VS Code extension is now published to the Visual Studio

@@ -165,7 +165,10 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
     if (body.supportEmail !== undefined) settings.supportEmail = body.supportEmail ?? undefined;
     if (body.poweredByFooter !== undefined) settings.poweredByFooter = body.poweredByFooter;
     const theme = body.theme ? mergeTheme(body.theme, themeOf(store)) : themeOf(store);
-    const policy = StorePolicy.parse({ ...policyOf(store), ...body.policy });
+    // Only the fields sent change: a partial schema fills in defaults for the rest, which would reset them.
+    const sent = ((req.body as { policy?: Record<string, unknown> } | null)?.policy ?? {}) as Record<string, unknown>;
+    const changed = Object.fromEntries(Object.entries(body.policy ?? {}).filter(([k]) => k in sent));
+    const policy = StorePolicy.parse({ ...policyOf(store), ...changed });
     await ctx.db.query("UPDATE stores SET name = $2, settings = $3, theme = $4, policy = $5 WHERE id = $1", [
       store.id, body.name ?? store.name, settings, theme, policy,
     ]);

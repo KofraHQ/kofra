@@ -4,6 +4,7 @@ import { z } from "zod";
 import { type Arch, type Os, detectArch, detectClient, detectOs, pickArtifact } from "./detect.js";
 import { type FlowSnapshot, STORE_REVIEW, checkDetails, flowForRelease, notifyStage, stageAccess } from "./approvals.js";
 import { type Ctx, type CurrentUser, HttpError, can, requirePermission, requirePublisherOr, requireScope, requireUser } from "./http.js";
+import { queueStaticChecks, runNetworkChecks } from "./netcheck.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
 import { mustSignIn, policyOf, publicStore } from "./store.js";
 import { accessSql, canSeeApp, hasAccess, visibleSql } from "./teams.js";
@@ -508,24 +509,28 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
         [a.store_id, a.id, version, channel, state, fields.notes?.trim() || null, source, u.id,
           flow ? JSON.stringify(flow) : null, flow ? 0 : null, details ? JSON.stringify(details) : null],
       );
+      const artifactIds: string[] = [];
       for (const f of files) {
         const pick = <T extends string>(explicit: string | undefined, values: readonly T[], fallback: T) =>
           explicit && (values as readonly string[]).includes(explicit) ? (explicit as T) : fallback;
-        await db.query(
+        const row = await db.one<{ id: string }>(
           `INSERT INTO artifacts (store_id, release_id, file_name, size, sha256, os, arch, storage_key, content_type, scan_state)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'not-scanned')`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'not-scanned') RETURNING id`,
           [a.store_id, r!.id, f.fileName, f.size, f.sha256,
             pick(f.os, OS_VALUES, (forcedOs as Os) ?? detectOs(f.fileName)),
             pick(f.arch, ARCH_VALUES, (forcedArch as Arch) ?? detectArch(f.fileName)),
             f.key, f.contentType],
         );
+        artifactIds.push(row!.id);
       }
+      await queueStaticChecks(db, a.store_id, artifactIds);
       await db.query(
         "INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, $2, $3, 'release.create', $4, $5, md5($4 || now()::text))",
         [a.store_id, u.id, source, `${a.slug}@${version}`, { state, files: files.length, flow: flow?.name }],
       );
       return r!;
     });
+    runNetworkChecks(ctx);
     if (flow) {
       const name = (await ctx.db.one<{ title: string }>("SELECT title FROM listings WHERE app_id = $1 AND locale = 'en'", [a.id]))?.title ?? a.slug;
       notifyStage(ctx, a.store_id, { id: release.id, version, app_name: name, slug: a.slug, flow, stage: 0, created_by: u.id });

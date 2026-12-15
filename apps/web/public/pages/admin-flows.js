@@ -21,12 +21,16 @@ const STARTERS = [
       { key: "vendor", label: "Vendor", help: "Who makes it", kind: "text", required: true, options: [] },
       { key: "licence", label: "Licence", help: "", kind: "select", required: true, options: ["Free / open source", "Paid, licence held", "Trial"] },
       { key: "business_reason", label: "Why people need it", help: "", kind: "textarea", required: true, options: [] },
+      { key: "endpoints", label: "Internet addresses it contacts", help: "Every server it talks to, and why. Approvers compare this with Kofra's network check.", kind: "textarea", required: true, options: [] },
     ],
   },
   {
     name: "Mobile apps", description: "", appTypes: ["android", "ios"], appliesTo: "new-apps",
     stages: [{ name: "Review", approvers: { kind: "reviewers" }, required: 1 }],
-    fields: [{ key: "data_collected", label: "Data the app collects", help: "", kind: "textarea", required: true, options: [] }],
+    fields: [
+      { key: "data_collected", label: "Data the app collects", help: "", kind: "textarea", required: true, options: [] },
+      { key: "endpoints", label: "Internet addresses it contacts", help: "Every server it talks to, and why. Approvers compare this with Kofra's network check.", kind: "textarea", required: true, options: [] },
+    ],
   },
 ];
 

@@ -51,6 +51,21 @@ export const DEFAULT_THEME: ThemeTokens = {
 
 export const ReviewMode = z.enum(["auto", "new-apps", "every-release"]);
 
+/**
+ * One of the internet addresses apps may contact: a domain (which covers its subdomains), an IPv4 address or an
+ * IPv4 range. A pasted URL or "*.example.com" is reduced to its domain.
+ */
+export const AllowedHost = z.string().trim().toLowerCase()
+  .transform((s) => {
+    const bare = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/^\*\./, "");
+    return /^[\d.]+\/\d+$/.test(bare) ? bare : bare.replace(/[/?#].*$/, "").replace(/:\d+$/, "").replace(/\.$/, "");
+  })
+  .refine(
+    (s) => /^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s)
+      || /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\/(?:[0-9]|[12]\d|3[0-2]))?$/.test(s),
+    "Use a domain such as example.com, an IPv4 address or a range such as 10.0.0.0/8",
+  );
+
 export const StorePolicy = z.object({
   reviewMode: ReviewMode,
   whoCanPublish: z.enum(["anyone", "invited", "domain-allowlist"]),
@@ -61,6 +76,9 @@ export const StorePolicy = z.object({
   requireSignIn: z.boolean().default(true),
   /** Days to keep raw telemetry events. Issues and their counts stay. 0 keeps everything. */
   telemetryRetentionDays: z.number().int().min(0).max(3650).default(90),
+  /** Internet addresses apps may contact. The network check flags every other address it finds to approvers. */
+  allowedHosts: z.array(AllowedHost).max(500).default([])
+    .transform((list) => [...new Set(list)].sort()),
 });
 export type StorePolicy = z.infer<typeof StorePolicy>;
 
@@ -73,6 +91,7 @@ export const DEFAULT_POLICY: StorePolicy = {
   requireTwoFactorForPublishers: false,
   requireSignIn: true,
   telemetryRetentionDays: 90,
+  allowedHosts: [],
 };
 
 export const StoreSettings = z.object({
