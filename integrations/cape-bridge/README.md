@@ -23,7 +23,8 @@ on the Kofra server, and Kofra needs nothing extra.
 
 ## 1. Install CAPE
 
-Follow CAPE's own guide at [capev2.readthedocs.io](https://capev2.readthedocs.io): its installation chapter covers the
+**Step by step:** [CAPE-SETUP.md](CAPE-SETUP.md) walks through the whole install, from an empty Linux machine to a
+first test run. It follows CAPE's own guide at [capev2.readthedocs.io](https://capev2.readthedocs.io), whose installation chapter covers the
 host (KVM and CAPE's installer scripts) and the Windows guest (its agent, and the settings that keep analysis
 working). Choices that matter for Kofra:
 
