@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
+
+## 0.2.0
+
+### Before you upgrade
+
+- **Back up the data folder (or your PostgreSQL database) first.** This release adds ten database migrations
+  (`0004` to `0013`). They run on their own at start-up, but only go forward: going back to 0.1.0 needs the backup.
+- **Proxy trust changed.** Kofra now believes `X-Forwarded-For` and `X-Forwarded-Proto` only from proxies on the
+  same machine or a private network (`KOFRA_TRUST_PROXY=loopback,linklocal,uniquelocal`). If your reverse proxy reaches
+  Kofra from a public address, set `KOFRA_TRUST_PROXY` to that address. Otherwise sign-in limits and HTTPS detection see the proxy instead of visitors.
+- **Sign-in is required when LDAP / Active Directory or single sign-on is connected.** Browsing without an account is turned off for those stores.
+- Sign-in limits now also apply per account: about 50 failed attempts in 15 minutes lock that account for 15 minutes, whatever addresses they come from.
+
+### New
+
+- **Settings console** at first run and under Admin → Server for the server's main settings: address, database, email, sign-in and storage, with connection tests and a restart button.
+- **Serve the store under a path** such as `https://example.com/store` (`KOFRA_BASE_PATH`, or the path of `KOFRA_PUBLIC_URL`), as well as on its own subdomain.
+- **Kofra for VS Code**: browse, install and update the store's extensions from the sidebar, with extension pages (README, changelog, versions). Sign in with your store account (password or LDAP) or in the browser (single sign-on). There's no API token to copy.
+- **Single sign-on** with OpenID Connect.
+- **Teams and private apps**, and **access requests** for apps that need approval.
+- **Package repositories** served by the store: a pip index, APT and RPM repositories, and a VS Code extension gallery for VSCodium and other open-source builds.
+- **S3-compatible file storage** as an option.
+- **Password reset** by email, and changing your own password.
+- **Developer access requests**, **announcements**, **email** (SMTP) and in-store **update notices**.
+- Telemetry: release health per version, email alerts for new issues, a retention setting, and .NET and C++ SDKs.
+- Store logo upload, light and dark theme switch.
+- Moving from the built-in database to PostgreSQL happens on its own when `DATABASE_URL` is set.
+- Kofra Desktop for Windows, Linux and macOS is built with each release, and installs `.vsix` files.
+
+### Fixed
+
+- Switching pages no longer feels like a full reload.
+- Several security fixes: forwarded addresses can no longer be faked to get around sign-in limits, and saved
+  LDAP, OIDC and S3 secrets are no longer sent to a changed server address unless they are entered again.
+  Every response also has `X-Content-Type-Options: nosniff`, and the login page no longer redirects off-site through `next=/\…`.
+- Extension tiles in VS Code showed grey instead of their colours.
+
+## 0.1.0
+
+First release: the store, publishing from CI or the browser, the server as `.deb` and `.msi`, and directory (LDAP) sign-in.

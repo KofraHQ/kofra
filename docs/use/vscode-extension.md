@@ -39,7 +39,7 @@ extension can update it from the store like any other.
    ![The store's approval page, showing the code to compare](/images/vscode-signin-approve.png)
 
 Nobody has to create or paste a token. When you sign in, the store makes a **read-only** API token for you,
-named "VS Code on <your computer>". The extension keeps it in VS Code's secret storage and never saves your
+named "VS Code on *your computer*". The extension keeps it in VS Code's secret storage and never saves your
 password. The token can list and download what you can see, nothing more. It lasts 180 days, and when it
 expires the view asks you to sign in again. You can see it, and revoke it, in the store under
 **Account → API tokens**. **Sign out** in the view deletes it as well.

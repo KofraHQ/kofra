@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -34,7 +35,18 @@ jobs:
           node-version: 22
           cache: npm
       - id: v
-        run: echo "version=$(echo '${{ inputs.version || github.ref_name }}' | sed 's/^v//')" >> "$GITHUB_OUTPUT"
+        run: |
+          V=$(echo '${{ inputs.version || github.ref_name }}' | sed 's/^v//')
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          case "$V" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
+      - name: The tag matches the version in package.json
+        if: github.event_name == 'push'
+        run: |
+          # Prepared with scripts/release.mjs; see RELEASING.md.
+          PKG=$(node -p "require('./package.json').version")
+          if [ "$PKG" != "${{ steps.v.outputs.version }}" ]; then
+            echo "::error::Tag ${{ github.ref_name }} doesn't match package.json ($PKG). Run node scripts/release.mjs ${{ steps.v.outputs.version }} and commit first."; exit 1
+          fi
       - name: Install OpenLDAP for the directory sign-in tests
         run: |
           sudo apt-get update -q
@@ -272,9 +284,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: KOFRA_VERSION=${{ needs.build.outputs.version }}
+          # Release candidates don't move "latest".
           tags: |
             ghcr.io/${{ github.repository_owner }}/kofra:${{ needs.build.outputs.version }}
-            ghcr.io/${{ github.repository_owner }}/kofra:latest
+            ${{ needs.build.outputs.prerelease == 'false' && format('ghcr.io/{0}/kofra:latest', github.repository_owner) || '' }}
 
   release:
     name: GitHub release
@@ -284,6 +297,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           path: out
@@ -304,13 +321,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The notes are this version's section of CHANGELOG.md, followed by GitHub's list of changes.
+          V="${{ needs.build.outputs.version }}"
+          awk -v h="## ${V%%-*}" '$0 == h || index($0, h " ") == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          PRE=""; [ "${{ needs.build.outputs.prerelease }}" = "true" ] && PRE="--prerelease"
           gh release create "${{ github.ref_name }}" out/* --repo "${{ github.repository }}" \
-            --title "Kofra ${{ needs.build.outputs.version }}" --generate-notes
+            --title "Kofra $V" --notes-file notes.md --generate-notes $PRE
 
   publish-vscode:
     name: Publish the VS Code extension
     needs: [build, release]
-    if: github.event_name == 'push'
+    # Release candidates stay on GitHub: the marketplaces only take x.y.z, and the final release needs that number.
+    if: github.event_name == 'push' && needs.build.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -327,8 +349,7 @@ jobs:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          # Versions with a dash (1.2.0-rc.1) go out as pre-releases. The marketplaces want plain x.y.z, and the extension version was already cut to x.y.z when it was packaged.
-          FLAG=""; case "$VERSION" in *-*) FLAG="--pre-release";; esac
+          FLAG=""
           FILE=$(ls out/kofra-vscode-*.vsix)
           if [ -n "$VSCE_PAT" ]; then
             npx --yes @vscode/vsce publish $FLAG --packagePath "$FILE" --pat "$VSCE_PAT"
