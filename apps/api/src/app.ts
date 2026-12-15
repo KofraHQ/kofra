@@ -22,6 +22,7 @@ import { passwordRoutes } from "./password.js";
 import { accessRequestRoutes } from "./access-requests.js";
 import { storeRoutes } from "./store.js";
 import { repoRoutes } from "./repos.js";
+import { vscodeGalleryRoutes } from "./vscode-gallery.js";
 import { teamRoutes } from "./teams.js";
 import { startRetention, telemetryRoutes } from "./telemetry.js";
 
@@ -85,6 +86,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   teamRoutes(app, ctx);
   accessRequestRoutes(app, ctx);
   repoRoutes(app, ctx);
+  vscodeGalleryRoutes(app, ctx);
   catalogueRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);

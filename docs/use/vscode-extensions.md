@@ -50,3 +50,5 @@ On Windows PowerShell the path is `"$HOME\Downloads\your-file.vsix"`. If `code` 
 - The store also shows this guide inside the app at `/guides/vscode`, so people on an internal network can read it without reaching the docs site.
 
 *The screenshots use a sample extension and VS Code's dark theme.*
+
+Using VSCodium or another open-source build? You can also [use the store as the editor's extension gallery](/use/vscode-registry) and skip downloading files by hand.

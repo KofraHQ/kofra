@@ -14,22 +14,43 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 export const normalizeProject = (name: string) => name.toLowerCase().replace(/[-_.]+/g, "-");
 const PY_FILE = /\.(whl|tar\.gz|zip)$/i;
 
+/** Package managers can't sign in through a page, so ask for a token with a basic-auth challenge. */
+export async function requester(ctx: Ctx, req: FastifyRequest, reply: FastifyReply) {
+  const store = await ctx.store();
+  if (!store) throw new HttpError(503, "Store is not set up yet");
+  if (!req.user && mustSignIn(ctx, store)) {
+    reply.header("www-authenticate", 'Basic realm="Kofra", charset="UTF-8"');
+    throw new HttpError(401, "Sign in first", "Use an API token as the password, with any user name.");
+  }
+  return { user: req.user, store };
+}
+
+/** Package details are read from the file once and kept with it. A file that can't be read is remembered too, and left out. */
+export async function packageDetails<T>(ctx: Ctx, row: { id: string; file_name: string; storage_key: string; info: unknown; error: string | null }, kind: "deb" | "rpm" | "vsix", read: (s: import("node:stream").Readable) => Promise<T>): Promise<T | null> {
+  if (row.info) return row.info as T;
+  if (row.error) return null;
+  const remember = (info: unknown, error: string | null) =>
+    ctx.db.query("INSERT INTO package_meta (artifact_id, kind, info, error) VALUES ($1, $2, $3, $4) ON CONFLICT (artifact_id, kind) DO UPDATE SET info = EXCLUDED.info, error = EXCLUDED.error",
+      [row.id, kind, info === null ? null : JSON.stringify(info), error]);
+  try {
+    const { stream } = await ctx.storage.open(row.storage_key);
+    const info = await read(stream);
+    await remember(info, null);
+    return info;
+  } catch (err) {
+    ctx.log?.warn({ file: row.file_name, err: String((err as Error).message) }, `Can't list ${row.file_name} in the ${kind} repository`);
+    await remember(null, String((err as Error).message));
+    return null;
+  }
+}
+
 /**
  * Package-manager views of the store. Apps that carry Python wheels or source files are served as a pip index
  * (PEP 503), so `pip install --index-url https://<token>@store/pypi/simple/ some-app` works. Access follows the
  * store's rules exactly, and every file is fetched through the normal download route, so installs are counted per person.
  */
 export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
-  /** Package managers can't sign in through a page, so ask for a token with a basic-auth challenge. */
-  async function who(req: FastifyRequest, reply: FastifyReply) {
-    const store = await ctx.store();
-    if (!store) throw new HttpError(503, "Store is not set up yet");
-    if (!req.user && mustSignIn(ctx, store)) {
-      reply.header("www-authenticate", 'Basic realm="Kofra", charset="UTF-8"');
-      throw new HttpError(401, "Sign in first", "Use an API token as the password, with any user name.");
-    }
-    return { user: req.user, store };
-  }
+  const who = (req: FastifyRequest, reply: FastifyReply) => requester(ctx, req, reply);
 
   const page = (title: string, body: string) =>
     `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><meta name="pypi:repository-version" content="1.0"><title>${esc(title)}</title></head>\n<body>\n${body}\n</body></html>\n`;
@@ -77,24 +98,7 @@ export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
         WHERE a.store_id = $1 AND a.archived_at IS NULL AND ${accessSql(user, params)} ORDER BY a.slug, r.created_at, f.file_name`, params);
   }
 
-  /** Package details are read from the file once and kept with it. A file that can't be read is remembered too, and left out. */
-  async function details<T>(row: Row, kind: "deb" | "rpm", read: (s: import("node:stream").Readable) => Promise<T>): Promise<T | null> {
-    if (row.info) return row.info as T;
-    if (row.error) return null;
-    const remember = (info: unknown, error: string | null) =>
-      ctx.db.query("INSERT INTO package_meta (artifact_id, kind, info, error) VALUES ($1, $2, $3, $4) ON CONFLICT (artifact_id, kind) DO UPDATE SET info = EXCLUDED.info, error = EXCLUDED.error",
-        [row.id, kind, info === null ? null : JSON.stringify(info), error]);
-    try {
-      const { stream } = await ctx.storage.open(row.storage_key);
-      const info = await read(stream);
-      await remember(info, null);
-      return info;
-    } catch (err) {
-      ctx.log?.warn({ file: row.file_name, err: String((err as Error).message) }, `Can't list ${row.file_name} in the ${kind} repository`);
-      await remember(null, String((err as Error).message));
-      return null;
-    }
-  }
+  const details = <T,>(row: Row, kind: "deb" | "rpm", read: (s: import("node:stream").Readable) => Promise<T>) => packageDetails<T>(ctx, row, kind, read);
 
   /** The name in a pool address is for people reading logs; the id decides what is served. */
   const plain = (n: string) => n.replace(/[^A-Za-z0-9._+~-]/g, "_");

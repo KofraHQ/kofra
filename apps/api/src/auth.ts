@@ -41,6 +41,10 @@ export function installAuth(app: FastifyInstance, ctx: Ctx) {
     // Package managers (pip, apt) can only send a token as the password of HTTP basic auth, so accept that too.
     let raw: string | undefined;
     if (auth?.startsWith("Bearer ")) raw = auth.slice(7).trim();
+    // Editors can't send headers to an extension gallery, so its addresses may carry a read-only token: /vscode/t/kfr_…/…
+    let fromAddress = false;
+    if (!raw && req.url.startsWith("/vscode/t/")) { raw = /^\/vscode\/t\/(kfr_[A-Za-z0-9_-]+)\//.exec(req.url)?.[1]; fromAddress = !!raw; }
+    if (raw) { /* already found in the address */ }
     else if (auth?.startsWith("Basic ")) {
       const pass = Buffer.from(auth.slice(6).trim(), "base64").toString("utf8").split(":").slice(1).join(":");
       if (pass.startsWith("kfr_")) raw = pass;
@@ -53,6 +57,8 @@ export function installAuth(app: FastifyInstance, ctx: Ctx) {
         [sha256(raw)],
       );
       if (!row || row.status !== "active") throw new HttpError(401, "Invalid or expired API token");
+      // An address ends up in logs and history, so only a token that can do nothing but read may be put in one.
+      if (fromAddress && row.scopes.includes("publish")) throw new HttpError(401, "Use a read-only token in an address");
       await ctx.db.query("UPDATE api_tokens SET last_used_at = now() WHERE id = $1", [row.token_id]);
       req.user = { id: row.id, storeId: row.store_id, email: row.email, name: row.name, role: row.role, via: "token", scopes: row.scopes };
       return;
@@ -73,7 +79,7 @@ export function installAuth(app: FastifyInstance, ctx: Ctx) {
   // Cookie-authenticated writes must come from this site (CSRF protection on top of SameSite).
   app.addHook("preHandler", async (req) => {
     // A token that can only read must not change anything, whatever route it reaches.
-    if (req.user?.via === "token" && !req.user.scopes?.includes("publish") && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    if (req.user?.via === "token" && !req.user.scopes?.includes("publish") && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !/^\/vscode\/(t\/[^/]+\/)?gallery\/extensionquery/.test(req.url)) {
       throw new HttpError(403, "This token is read-only");
     }
     if (req.user?.via !== "session" || ["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
