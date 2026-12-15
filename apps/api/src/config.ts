@@ -29,10 +29,20 @@ export interface S3Settings {
 
 export interface LdapConfig {
   url: string;
+  /**
+   * search: look the person up (with the service account, or anonymously), then check the password by binding as them.
+   * direct: bind as the person straight away, using bindTemplate, then look them up on that connection. No service account.
+   */
+  mode: "search" | "direct";
+  /** direct mode: how to turn what was typed into a bind name, e.g. "{{username}}@corp.example.com", "CORP\\{{username}}" or a DN. */
+  bindTemplate?: string;
+  /** Domain for {{upn}} when someone types a bare name. */
+  defaultDomain?: string;
   bindDn?: string;
   bindPassword?: string;
+  /** Where to look for people. Empty: the directory's defaultNamingContext (read from its root DSE). */
   baseDn: string;
-  /** `{{username}}` is replaced with the escaped login name. */
+  /** `{{username}}` and `{{upn}}` are replaced with the escaped login name and user@domain. */
   userFilter: string;
   emailAttribute: string;
   nameAttribute: string;
@@ -41,6 +51,48 @@ export interface LdapConfig {
   /** Text on the sign-in page, e.g. "Company account". */
   label: string;
   tlsRejectUnauthorized: boolean;
+  /** Upgrade an ldap:// connection with StartTLS before anything is sent. */
+  startTls: boolean;
+  /** PEM file with the company CA, trusted for ldaps:// and StartTLS. */
+  caFile?: string;
+}
+
+/** The default user filters: search mode keeps what Kofra always used; direct mode suits Active Directory. */
+export const LDAP_SEARCH_FILTER = "(|(uid={{username}})(sAMAccountName={{username}})(mail={{username}}))";
+export const LDAP_DIRECT_FILTER = "(|(userPrincipalName={{upn}})(sAMAccountName={{username}})(mail={{upn}}))";
+
+/**
+ * Directory sign-in settings from any source of KOFRA_LDAP_* values (the environment, the settings files, or the
+ * settings console's form). Undefined when no server address is set.
+ */
+export function ldapFromSettings(get: (k: string) => string | undefined): LdapConfig | undefined {
+  const url = get("KOFRA_LDAP_URL");
+  if (!url) return undefined;
+  // As before: an unset switch takes its default; any other value is on only if it says so.
+  const on = (k: string, d: boolean) => (get(k) === undefined ? d : /^(1|true|yes|on)$/i.test(get(k)!));
+  const rawMode = (get("KOFRA_LDAP_MODE") || "search").trim().toLowerCase();
+  if (rawMode !== "search" && rawMode !== "direct") throw new Error(`KOFRA_LDAP_MODE must be "search" or "direct", not "${rawMode}".`);
+  const mode = rawMode as "search" | "direct";
+  const bindTemplate = get("KOFRA_LDAP_BIND_TEMPLATE") || undefined;
+  if (mode === "direct" && !bindTemplate) throw new Error("KOFRA_LDAP_BIND_TEMPLATE is needed when KOFRA_LDAP_MODE=direct, for example {{username}}@corp.example.com.");
+  return {
+    url,
+    mode,
+    bindTemplate,
+    defaultDomain: (get("KOFRA_LDAP_DEFAULT_DOMAIN") || "").trim().replace(/^@/, "").toLowerCase() || undefined,
+    bindDn: get("KOFRA_LDAP_BIND_DN") || undefined,
+    bindPassword: get("KOFRA_LDAP_BIND_PASSWORD") || undefined,
+    baseDn: (get("KOFRA_LDAP_BASE_DN") ?? "").trim(),
+    userFilter: get("KOFRA_LDAP_USER_FILTER") || (mode === "direct" ? LDAP_DIRECT_FILTER : LDAP_SEARCH_FILTER),
+    emailAttribute: get("KOFRA_LDAP_EMAIL_ATTRIBUTE") || "mail",
+    nameAttribute: get("KOFRA_LDAP_NAME_ATTRIBUTE") || "displayName",
+    adminGroup: get("KOFRA_LDAP_ADMIN_GROUP") || undefined,
+    publisherGroup: get("KOFRA_LDAP_PUBLISHER_GROUP") || undefined,
+    label: get("KOFRA_LDAP_LABEL") || "Company account",
+    tlsRejectUnauthorized: on("KOFRA_LDAP_TLS_VERIFY", true),
+    startTls: on("KOFRA_LDAP_STARTTLS", false),
+    caFile: get("KOFRA_LDAP_CA_FILE") || undefined,
+  };
 }
 
 export interface Config {
@@ -175,7 +227,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const dataDir = resolve(get("KOFRA_DATA_DIR") ?? "./.kofra-data");
   const bool = (k: string, d: boolean) => (get(k) === undefined ? d : /^(1|true|yes|on)$/i.test(get(k)!));
 
-  const ldapUrl = get("KOFRA_LDAP_URL");
   const oidcIssuer = get("KOFRA_OIDC_ISSUER");
   const s3Bucket = get("KOFRA_S3_BUCKET");
   const base = resolveBase(get("KOFRA_PUBLIC_URL") || undefined, get("KOFRA_BASE_PATH") === undefined ? undefined : get("KOFRA_BASE_PATH"));
@@ -224,20 +275,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           allowedDomains: (get("KOFRA_OIDC_ALLOWED_DOMAINS") ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean),
         }
       : undefined,
-    ldap: ldapUrl
-      ? {
-          url: ldapUrl,
-          bindDn: get("KOFRA_LDAP_BIND_DN") || undefined,
-          bindPassword: get("KOFRA_LDAP_BIND_PASSWORD") || undefined,
-          baseDn: get("KOFRA_LDAP_BASE_DN") ?? "",
-          userFilter: get("KOFRA_LDAP_USER_FILTER") ?? "(|(uid={{username}})(sAMAccountName={{username}})(mail={{username}}))",
-          emailAttribute: get("KOFRA_LDAP_EMAIL_ATTRIBUTE") ?? "mail",
-          nameAttribute: get("KOFRA_LDAP_NAME_ATTRIBUTE") ?? "displayName",
-          adminGroup: get("KOFRA_LDAP_ADMIN_GROUP") || undefined,
-          publisherGroup: get("KOFRA_LDAP_PUBLISHER_GROUP") || undefined,
-          label: get("KOFRA_LDAP_LABEL") ?? "Company account",
-          tlsRejectUnauthorized: bool("KOFRA_LDAP_TLS_VERIFY", true),
-        }
-      : undefined,
+    ldap: ldapFromSettings(get),
   };
 }

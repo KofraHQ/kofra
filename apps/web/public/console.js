@@ -8,6 +8,31 @@ import { esc, icon } from "/assets/ui.js";
 const SOURCE = { env: "Environment variable", console: "Saved here", file: "Settings file", default: "Default" };
 const SECTION_ICON = { server: "globe", database: "box", storage: "archive", oidc: "key-round", ldap: "users" };
 const TESTS = { database: "database", storage: "s3", oidc: "oidc", ldap: "ldap" };
+const AD_FILTER = "(|(userPrincipalName={{upn}})(sAMAccountName={{username}})(mail={{upn}}))";
+
+/** Above the directory settings: fills them in for Active Directory without a service account. */
+const LDAP_PRESET = `<div class="preset-row">
+  <button type="button" class="btn btn-secondary btn-sm" id="ad-preset">${icon("sparkles")}Active Directory preset</button>
+  <span class="help">Signs people in as themselves: no service account, and the search base is read from the directory.</span>
+  <div class="preset-form" id="ad-preset-form" hidden>
+    <label class="label" for="ad-domain">Your email domain</label>
+    <div class="preset-line">
+      <input class="input mono" id="ad-domain" type="text" spellcheck="false" autocomplete="off" placeholder="corp.example.com">
+      <button type="button" class="btn btn-primary btn-sm" id="ad-apply">Fill in</button>
+    </div>
+    <p class="help" id="ad-preset-note">People can then type jdoe, jdoe@<i>domain</i> or DOMAIN\\jdoe. Review the values, test, then save.</p>
+  </div>
+</div>`;
+
+/** Next to "Test directory": an optional real sign-in. These inputs aren't settings: never saved, sent only with the test. */
+const LDAP_TEST_SIGNIN = `<div class="grid-fields test-signin">
+  <div class="field"><label class="label" for="ldap-test-user">Test username</label>
+    <input class="input" id="ldap-test-user" type="text" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true" placeholder="jdoe">
+    <p class="help">Optional. With a password, the test signs this person in for real, without creating an account, and shows the email, name, groups and role they would get.</p></div>
+  <div class="field"><label class="label" for="ldap-test-pass">Test password</label>
+    <input class="input" id="ldap-test-pass" type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true">
+    <p class="help">Used for this test only. It isn't saved or logged.</p></div>
+</div>`;
 
 export async function renderConsole(root, { token } = {}) {
   const call = async (path, { method = "GET", body } = {}) => {
@@ -95,7 +120,9 @@ export async function renderConsole(root, { token } = {}) {
           <section class="card panel" id="sec-${g.id}">
             <div class="panel-head"><h2>${icon(SECTION_ICON[g.id] ?? "settings")}${esc(g.title)}</h2>${status(g.id)}</div>
             <p class="panel-blurb">${esc(g.blurb)}</p>
+            ${g.id === "ldap" ? LDAP_PRESET : ""}
             <div class="grid-fields">${snap.fields.filter((f) => f.group === g.id).map(fieldHTML).join("")}</div>
+            ${g.id === "ldap" ? LDAP_TEST_SIGNIN : ""}
             ${TESTS[g.id] ? `<div class="test-row"><button type="button" class="btn btn-secondary btn-sm" data-test="${TESTS[g.id]}">Test ${g.id === "oidc" ? "provider" : g.id === "ldap" ? "directory" : g.id === "storage" ? "bucket" : "connection"}</button><span class="test-result" id="test-${TESTS[g.id]}" role="status"></span></div>` : ""}
           </section>`).join("")}
           ${emailCard}
@@ -191,7 +218,34 @@ export async function renderConsole(root, { token } = {}) {
     });
     document.getElementById("discard").addEventListener("click", () => { cleared.clear(); reset.clear(); errors = {}; draw(); });
     form().addEventListener("submit", save);
+    document.getElementById("ad-preset")?.addEventListener("click", () => {
+      const box = document.getElementById("ad-preset-form");
+      box.hidden = !box.hidden;
+      if (!box.hidden) document.getElementById("ad-domain").focus();
+    });
+    document.getElementById("ad-apply")?.addEventListener("click", applyAdPreset);
+    document.getElementById("ad-domain")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyAdPreset(); } });
     for (const a of document.querySelectorAll("[data-nav]")) a.addEventListener("click", (e) => { e.preventDefault(); document.getElementById(a.getAttribute("href").slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  }
+
+  function applyAdPreset() {
+    const note = document.getElementById("ad-preset-note");
+    const domain = document.getElementById("ad-domain").value.trim().replace(/^@/, "").toLowerCase();
+    if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(domain)) { note.className = "help field-error"; note.textContent = "Enter a domain such as corp.example.com."; return; }
+    const want = { KOFRA_LDAP_MODE: "direct", KOFRA_LDAP_BIND_TEMPLATE: "{{upn}}", KOFRA_LDAP_USER_FILTER: AD_FILTER, KOFRA_LDAP_BASE_DN: "", KOFRA_LDAP_DEFAULT_DOMAIN: domain };
+    const skipped = [];
+    for (const [k, v] of Object.entries(want)) {
+      const el = form().elements[k];
+      if (!el || el.disabled) { skipped.push(k); continue; }
+      el.value = v;
+    }
+    const url = form().elements.KOFRA_LDAP_URL;
+    if (url && !url.disabled && !url.value.trim()) url.value = `ldap://dc.${domain}:389`;
+    note.className = "help";
+    note.textContent = skipped.length
+      ? `Filled in, except ${skipped.join(", ")}, which come from environment variables. Check the server address, test, then save.`
+      : `Filled in. Check the server address (a domain controller, or a Global Catalog on port 3268 or 3269), test with your own name and password, then save.`;
+    dirty();
   }
 
   async function runTest(btn) {
@@ -200,7 +254,13 @@ export async function renderConsole(root, { token } = {}) {
     out.className = "test-result";
     out.textContent = "Testing…";
     try {
-      const r = await call(`/api/v1/server-settings/test/${btn.dataset.test}`, { method: "POST", body: { values: changes().values } });
+      const body = { values: changes().values };
+      if (btn.dataset.test === "ldap") {
+        const user = document.getElementById("ldap-test-user").value.trim(), pass = document.getElementById("ldap-test-pass").value;
+        if (user || pass) Object.assign(body, { testUsername: user, testPassword: pass });
+        if (user || pass) out.textContent = "Signing in…";
+      }
+      const r = await call(`/api/v1/server-settings/test/${btn.dataset.test}`, { method: "POST", body });
       out.className = `test-result ${r.ok ? "ok" : "bad"}`;
       out.textContent = r.message;
     } catch (e) {

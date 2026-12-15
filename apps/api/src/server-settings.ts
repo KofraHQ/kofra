@@ -2,9 +2,9 @@ import { chmodSync, existsSync, mkdirSync, renameSync, writeFileSync } from "nod
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { Client as LdapClient } from "ldapts";
 import { z } from "zod";
-import { readLayers, resolveBase } from "./config.js";
+import { type LdapConfig, ldapFromSettings, readLayers, resolveBase } from "./config.js";
+import { ldapProbe } from "./ldap.js";
 import { type Ctx, HttpError, requireUser } from "./http.js";
 import { safeEqual } from "./passwords.js";
 import { S3Storage } from "./s3.js";
@@ -69,13 +69,19 @@ export const FIELDS: Field[] = [
   F("oidc", "KOFRA_OIDC_ADMIN_GROUP", "Admin group", "text", "Members of this group become admins. Optional.", {}),
   F("oidc", "KOFRA_OIDC_PUBLISHER_GROUP", "Publisher group", "text", "Members of this group can publish. Optional.", {}),
   F("oidc", "KOFRA_OIDC_ALLOWED_DOMAINS", "Allowed email domains", "text", "Comma separated, for example acme.com,acme.org. Empty allows any.", {}),
-  F("ldap", "KOFRA_LDAP_URL", "Server address", "text", "ldap://dc.example.com or ldaps://dc.example.com:636.", { placeholder: "ldaps://dc.example.com" }),
-  F("ldap", "KOFRA_LDAP_BIND_DN", "Service account", "text", "The account Kofra uses to look people up. Optional if the directory allows it.", {}),
+  F("ldap", "KOFRA_LDAP_URL", "Server address", "text", "ldap://dc.example.com (389), ldaps://dc.example.com:636, or an Active Directory Global Catalog on 3268 (ldap) or 3269 (ldaps), which can find people in every domain of the forest.", { placeholder: "ldaps://dc.example.com" }),
+  F("ldap", "KOFRA_LDAP_MODE", "How passwords are checked", "select", "search: a service account (or an anonymous search) finds the person, then their password is checked. direct: Kofra signs in as the person straight away, so no service account is needed; usual for Active Directory.", { options: ["search", "direct"], default: "search" }),
+  F("ldap", "KOFRA_LDAP_BIND_TEMPLATE", "Sign-in name format (direct)", "text", "How what people type becomes the name the directory checks. {{username}} is the bare name (jdoe, from jdoe, jdoe@corp.example.com or CORP\\jdoe); {{upn}} is jdoe@ plus the typed or default domain. Examples: {{upn}}, {{username}}@corp.example.com, CORP\\{{username}}, uid={{username}},ou=people,dc=example,dc=com. Needed in direct mode.", { placeholder: "{{username}}@corp.example.com" }),
+  F("ldap", "KOFRA_LDAP_DEFAULT_DOMAIN", "Default domain", "text", "Added when someone types just their name, to make {{upn}}. Usually the company's email domain.", { placeholder: "corp.example.com" }),
+  F("ldap", "KOFRA_LDAP_BIND_DN", "Service account (search)", "text", "The account Kofra uses to look people up in search mode. Optional if the directory allows anonymous searches; not used in direct mode.", {}),
   F("ldap", "KOFRA_LDAP_BIND_PASSWORD", "Service account password", "secret", "", {}),
-  F("ldap", "KOFRA_LDAP_BASE_DN", "Search base", "text", "Where to look for people, for example OU=Staff,DC=example,DC=com.", {}),
+  F("ldap", "KOFRA_LDAP_BASE_DN", "Search base", "text", "Where to look for people, for example OU=Staff,DC=example,DC=com. Leave empty to use the directory's own default (its defaultNamingContext).", {}),
+  F("ldap", "KOFRA_LDAP_USER_FILTER", "User filter", "text", "Finds the person's entry. {{username}} and {{upn}} are filled in. Leave empty for the default of the chosen mode.", { placeholder: "(|(userPrincipalName={{upn}})(sAMAccountName={{username}})(mail={{upn}}))" }),
   F("ldap", "KOFRA_LDAP_ADMIN_GROUP", "Admin group (DN)", "text", "Optional.", {}),
   F("ldap", "KOFRA_LDAP_PUBLISHER_GROUP", "Publisher group (DN)", "text", "Optional.", {}),
   F("ldap", "KOFRA_LDAP_LABEL", "Button label", "text", "", { default: "Company account" }),
+  F("ldap", "KOFRA_LDAP_STARTTLS", "Encrypt ldap:// with StartTLS", "bool", "Upgrades an ldap:// connection before any password is sent. Not used with ldaps://, which is encrypted already.", { default: "false" }),
+  F("ldap", "KOFRA_LDAP_CA_FILE", "Company CA certificate", "text", "Path to a PEM file on this server, for directories whose certificate comes from your own certificate authority.", { placeholder: "/etc/kofra/company-ca.pem" }),
   F("ldap", "KOFRA_LDAP_TLS_VERIFY", "Check the directory's certificate", "bool", "Turn off only for a test server with a self-signed certificate.", { default: "true" }),
 ];
 const BY_KEY = new Map(FIELDS.map((f) => [f.key, f]));
@@ -126,7 +132,18 @@ export function validate(values: Record<string, string>): Record<string, string>
   if (v("KOFRA_LOG_LEVEL") && !["debug", "info", "warn", "error"].includes(v("KOFRA_LOG_LEVEL"))) err.KOFRA_LOG_LEVEL = "Choose debug, info, warn or error.";
   if (v("KOFRA_HOST") && !/^[A-Za-z0-9.:\-\[\]]+$/.test(v("KOFRA_HOST"))) err.KOFRA_HOST = "Enter an address like 0.0.0.0 or 127.0.0.1.";
   if (v("DATABASE_URL") && !/^postgres(ql)?:\/\/\S+$/.test(v("DATABASE_URL"))) err.DATABASE_URL = "Use an address like postgres://user:password@host:5432/kofra, or leave it empty.";
-  if (v("KOFRA_LDAP_URL") && !/^ldaps?:\/\/\S+$/.test(v("KOFRA_LDAP_URL"))) err.KOFRA_LDAP_URL = "Use an address starting with ldap:// or ldaps://.";
+  if (v("KOFRA_LDAP_URL")) {
+    const m = /^ldaps?:\/\/(\[[^\]]+\]|[^\s/:]+)(?::(\d+))?\/?$/i.exec(v("KOFRA_LDAP_URL"));
+    if (!m) err.KOFRA_LDAP_URL = "Use an address like ldap://dc.example.com or ldaps://dc.example.com:636.";
+    else if (m[2] !== undefined && !(Number(m[2]) >= 1 && Number(m[2]) <= 65535)) err.KOFRA_LDAP_URL = "The port must be between 1 and 65535.";
+  }
+  const mode = v("KOFRA_LDAP_MODE") || "search";
+  if (!["search", "direct"].includes(mode)) err.KOFRA_LDAP_MODE = "Choose search or direct.";
+  if (v("KOFRA_LDAP_BIND_TEMPLATE") && !/\{\{(username|upn)\}\}/.test(v("KOFRA_LDAP_BIND_TEMPLATE"))) err.KOFRA_LDAP_BIND_TEMPLATE = "Include {{username}} or {{upn}}, for example {{username}}@corp.example.com.";
+  if (v("KOFRA_LDAP_USER_FILTER") && !/^\(.*\)$/.test(v("KOFRA_LDAP_USER_FILTER"))) err.KOFRA_LDAP_USER_FILTER = "A filter is wrapped in parentheses, for example (sAMAccountName={{username}}).";
+  if (v("KOFRA_LDAP_DEFAULT_DOMAIN") && !/^@?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i.test(v("KOFRA_LDAP_DEFAULT_DOMAIN"))) err.KOFRA_LDAP_DEFAULT_DOMAIN = "Enter a domain such as corp.example.com.";
+  if (/^(1|true|yes|on)$/i.test(v("KOFRA_LDAP_STARTTLS")) && /^ldaps:/i.test(v("KOFRA_LDAP_URL"))) err.KOFRA_LDAP_STARTTLS = "ldaps:// is encrypted already; turn this off, or use an ldap:// address.";
+  if (v("KOFRA_LDAP_CA_FILE") && !existsSync(v("KOFRA_LDAP_CA_FILE"))) err.KOFRA_LDAP_CA_FILE = "There's no file at that path on this server.";
   for (const k of KEYS) {
     if (BY_KEY.get(k)?.kind === "bool" && v(k) && !/^(1|true|yes|on|0|false|no|off)$/i.test(v(k))) err[k] = "Choose on or off.";
     if (/[\r\n\0]/.test(values[k] ?? "")) err[k] = "This can't contain line breaks.";
@@ -136,7 +153,7 @@ export function validate(values: Record<string, string>): Record<string, string>
   if (s3.some((k) => v(k))) for (const k of s3) if (!v(k) && !err[k]) err[k] = "Needed for S3 storage: set the bucket and both keys, or clear them all.";
   const oidc = ["KOFRA_OIDC_ISSUER", "KOFRA_OIDC_CLIENT_ID", "KOFRA_OIDC_CLIENT_SECRET"];
   if (oidc.some((k) => v(k))) for (const k of oidc) if (!v(k) && !err[k]) err[k] = "Needed for single sign-on: set the issuer, client ID and secret, or clear them all.";
-  if (v("KOFRA_LDAP_URL") && !v("KOFRA_LDAP_BASE_DN")) err.KOFRA_LDAP_BASE_DN = "Needed for directory sign-in.";
+  if (v("KOFRA_LDAP_URL") && mode === "direct" && !v("KOFRA_LDAP_BIND_TEMPLATE") && !err.KOFRA_LDAP_BIND_TEMPLATE) err.KOFRA_LDAP_BIND_TEMPLATE = "Needed in direct mode, for example {{username}}@corp.example.com.";
   if (!v("KOFRA_LDAP_URL") && (v("KOFRA_LDAP_BASE_DN") || v("KOFRA_LDAP_BIND_DN"))) err.KOFRA_LDAP_URL = "Enter the directory server's address, or clear the other directory settings.";
   return err;
 }
@@ -159,7 +176,8 @@ export interface Probes {
   database(url: string): Promise<string>;
   s3(cfg: ConstructorParameters<typeof S3Storage>[0], fetchImpl?: typeof fetch): Promise<string>;
   oidc(issuer: string, fetchImpl: typeof fetch): Promise<string>;
-  ldap(o: { url: string; bindDn?: string; bindPassword?: string; baseDn: string; tlsVerify: boolean }): Promise<string>;
+  /** With a test name and password, a real sign-in that creates no account. Never log or keep the password. */
+  ldap(cfg: LdapConfig, test?: { username?: string; password?: string }): Promise<string>;
 }
 
 const withTimeout = <T>(p: Promise<T>, ms: number, what: string) =>
@@ -212,21 +230,13 @@ export const realProbes: Probes = {
     if (doc.issuer && doc.issuer.replace(/\/+$/, "") !== base) throw new Error(`The provider says its issuer is ${doc.issuer}, which differs from what you entered.`);
     return "The provider answered and its configuration looks right. The client ID and secret are checked the first time someone signs in.";
   },
-  async ldap(o) {
-    const tls = o.url.startsWith("ldaps://") ? { tlsOptions: { rejectUnauthorized: o.tlsVerify } } : {};
-    const client = new LdapClient({ url: o.url, timeout: 8000, connectTimeout: 8000, ...tls });
+  async ldap(cfg, test) {
     try {
-      try {
-      if (o.bindDn) await client.bind(o.bindDn, o.bindPassword ?? "");
-      const { searchEntries } = await client.search(o.baseDn, { scope: "base", filter: "(objectClass=*)", attributes: ["dn"] });
-      return o.bindDn ? `Signed in as the service account and found the search base${searchEntries.length ? "" : " (it is empty)"}.` : "Connected and found the search base.";
-      } catch (err) {
-        if ((err as Error).name === "InvalidCredentialsError") throw new Error("The directory refused the service account's name or password.");
-        if ((err as Error).name === "NoSuchObjectError") throw new Error("Connected, but the search base doesn't exist. Check the Search base.");
-        throw friendlyNetworkError(err, "the directory");
-      }
-    } finally {
-      await client.unbind().catch(() => {});
+      return await ldapProbe(cfg, test);
+    } catch (err) {
+      const e = err as Error & { cause?: unknown };
+      if (e.name === "LdapConfigError" || (e.cause === undefined && !(e as { code?: unknown }).code)) throw e;
+      throw friendlyNetworkError(e.cause ?? e, "the directory");
     }
   },
 };
@@ -258,7 +268,12 @@ const PutBody = z.object({
   /** Save an empty value, to switch off something the settings file turns on. */
   clear: z.array(z.string()).default([]),
 });
-const TestBody = z.object({ values: z.record(z.string(), z.string().max(2048)).default({}) });
+const TestBody = z.object({
+  values: z.record(z.string(), z.string().max(2048)).default({}),
+  /** Directory test only: try a real sign-in. The password is used once and never saved or logged. */
+  testUsername: z.string().max(256).optional(),
+  testPassword: z.string().max(1024).optional(),
+});
 
 export function serverSettingsRoutes(app: FastifyInstance, ctx: Ctx, opts: ServerSettingsOptions) {
   const env = opts.env ?? process.env;
@@ -347,7 +362,8 @@ export function serverSettingsRoutes(app: FastifyInstance, ctx: Ctx, opts: Serve
 
   app.post<{ Params: { what: string } }>("/api/v1/server-settings/test/:what", async (req) => {
     await guard(req);
-    const { effective, retype } = merged({ values: TestBody.parse(req.body).values });
+    const body = TestBody.parse(req.body);
+    const { effective, retype } = merged({ values: body.values });
     const needs = (k: string) => (retype[k] ? { ok: false, message: `${BY_KEY.get(k)!.label}: ${RETYPE}` } : null);
     const v = (k: string) => (effective[k] ?? "").trim();
     const run = async (fn: () => Promise<string>) => {
@@ -381,12 +397,19 @@ export function serverSettingsRoutes(app: FastifyInstance, ctx: Ctx, opts: Serve
       }
       case "ldap": {
         const bad = validate(effective);
-        const first = ["KOFRA_LDAP_URL", "KOFRA_LDAP_BASE_DN"].map((k) => bad[k]).find(Boolean);
-        if (first) return { ok: false, message: first };
+        const firstBad = FIELDS.filter((f) => f.group === "ldap").map((f) => bad[f.key] && `${f.label}: ${bad[f.key]}`).find(Boolean);
+        if (firstBad) return { ok: false, message: firstBad };
         if (!v("KOFRA_LDAP_URL")) return { ok: false, message: "Enter the directory server's address first." };
-        const ldapRetype = needs("KOFRA_LDAP_BIND_PASSWORD");
-        if (ldapRetype) return ldapRetype;
-        return run(() => probes.ldap({ url: v("KOFRA_LDAP_URL"), bindDn: v("KOFRA_LDAP_BIND_DN") || undefined, bindPassword: v("KOFRA_LDAP_BIND_PASSWORD") || undefined, baseDn: v("KOFRA_LDAP_BASE_DN"), tlsVerify: v("KOFRA_LDAP_TLS_VERIFY") ? /^(1|true|yes|on)$/i.test(v("KOFRA_LDAP_TLS_VERIFY")) : true }));
+        if ((v("KOFRA_LDAP_MODE") || "search") === "search") {
+          const ldapRetype = needs("KOFRA_LDAP_BIND_PASSWORD");
+          if (ldapRetype) return ldapRetype;
+        }
+        if (!!body.testUsername !== !!body.testPassword) return { ok: false, message: "Enter both a test username and its password, or neither." };
+        let cfg: LdapConfig;
+        try { cfg = ldapFromSettings((k) => v(k) || undefined)!; } catch (e) { return { ok: false, message: (e as Error).message }; }
+        // In direct mode the service account isn't used; don't send its saved password anywhere.
+        if (cfg.mode === "direct") { cfg.bindDn = undefined; cfg.bindPassword = undefined; }
+        return run(() => probes.ldap(cfg, body.testUsername ? { username: body.testUsername, password: body.testPassword } : undefined));
       }
       default:
         throw new HttpError(404, "Nothing to test there");

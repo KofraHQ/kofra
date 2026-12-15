@@ -7,6 +7,7 @@ import { Client } from "ldapts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { escapeLdap, ldapAuthenticate, roleFromGroups } from "../src/auth.js";
 import type { LdapConfig } from "../src/config.js";
+import { clearLdapCache, ldapSignIn } from "../src/ldap.js";
 import { Agent, freshApp, setupStore } from "./helpers.js";
 
 /*
@@ -89,6 +90,8 @@ afterAll(() => proc?.kill());
 
 const cfg = (): LdapConfig => ({
   url,
+  mode: "search",
+  startTls: false,
   bindDn: `cn=kofra,${SUFFIX}`,
   bindPassword: "service-pass",
   baseDn: `ou=people,${SUFFIX}`,
@@ -138,5 +141,22 @@ describe.skipIf(!SLAPD)("LDAP against OpenLDAP", () => {
     expect((await new Agent(app).post("/api/v1/auth/login", { username: "jdoe", password: "nope-nope" })).statusCode).toBe(401);
     // A local account with the same email keeps using its local password.
     expect((await new Agent(app).post("/api/v1/auth/login", { username: "admin@example.com", password: "correct horse battery" })).statusCode).toBe(200);
+  });
+
+  it("signs in with a direct bind, finding the base from the root DSE", async () => {
+    clearLdapCache();
+    const direct: LdapConfig = {
+      ...cfg(), mode: "direct", bindDn: undefined, bindPassword: undefined, baseDn: "",
+      bindTemplate: `uid={{username}},ou=people,${SUFFIX}`, defaultDomain: "acme.test", userFilter: "(uid={{username}})",
+    };
+    for (const typed of ["jdoe", "jdoe@acme.test", "ACME\\jdoe"]) {
+      const r = await ldapSignIn(direct, typed, "jdoe-secret-pass");
+      expect(r.ok, typed).toBe(true);
+      if (r.ok) expect(r.identity).toMatchObject({ email: "john.doe@acme.test", name: "John Doe" });
+    }
+    expect((await ldapSignIn(direct, "jdoe", "wrong")).ok).toBe(false);
+    expect((await ldapSignIn(direct, "jdoe", "")).ok).toBe(false);
+    const boss = await ldapSignIn(direct, "boss", "boss-secret-pass");
+    expect(boss.ok && roleFromGroups(direct, boss.identity.groups, undefined)).toBe("admin");
   });
 });

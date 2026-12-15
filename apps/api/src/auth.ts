@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { Client } from "ldapts";
 import { z } from "zod";
 import type { LdapConfig } from "./config.js";
 import type { Db } from "./db.js";
 import { type Ctx, type CurrentUser, HttpError, type Role, requireUser } from "./http.js";
 import { hashPassword, newToken, verifyPassword } from "./passwords.js";
 import { resetAvailable } from "./password.js";
+import { domainFor, type LdapIdentity, ldapSignIn, parseLogin, roleFromGroups } from "./ldap.js";
 
 export const SESSION_COOKIE = "kofra_session";
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -98,74 +98,9 @@ export function installAuth(app: FastifyInstance, ctx: Ctx) {
   });
 }
 
-/* ---------------- LDAP / Active Directory ---------------- */
+/* ---------------- LDAP / Active Directory: see ldap.ts ---------------- */
 
-/** RFC 4515 escaping for values placed in a search filter. */
-export function escapeLdap(value: string): string {
-  return value.replace(/[\\*()\0]/g, (c) => "\\" + c.charCodeAt(0).toString(16).padStart(2, "0"));
-}
-
-export interface LdapIdentity {
-  dn: string;
-  email: string;
-  name: string | null;
-  groups: string[];
-}
-
-export async function ldapAuthenticate(cfg: LdapConfig, username: string, password: string): Promise<LdapIdentity | undefined> {
-  if (!password) return undefined; // an empty password would be an anonymous bind
-  const tls = cfg.url.startsWith("ldaps://") ? { tlsOptions: { rejectUnauthorized: cfg.tlsRejectUnauthorized } } : {};
-  const connect = () => new Client({ url: cfg.url, timeout: 8000, connectTimeout: 8000, ...tls });
-  const first = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | undefined;
-  const service = connect();
-  try {
-    if (cfg.bindDn) await service.bind(cfg.bindDn, cfg.bindPassword ?? "");
-    const filter = cfg.userFilter.replaceAll("{{username}}", escapeLdap(username));
-    const { searchEntries } = await service.search(cfg.baseDn, {
-      scope: "sub",
-      filter,
-      attributes: ["dn", "uid", cfg.emailAttribute, cfg.nameAttribute, "cn", "memberOf"],
-      sizeLimit: 2,
-    });
-    if (searchEntries.length !== 1) return undefined;
-    const entry = searchEntries[0]!;
-
-    // Verify the password by binding as the user on a separate connection.
-    const user = connect();
-    try {
-      await user.bind(entry.dn, password);
-    } catch {
-      return undefined;
-    } finally {
-      await user.unbind().catch(() => {});
-    }
-
-    // memberOf when the directory provides it (Active Directory, OpenLDAP with the overlay);
-    // otherwise look the user up in each configured group.
-    const groups = ([] as unknown[]).concat(entry.memberOf ?? []).map(String);
-    const lower = new Set(groups.map((g) => g.toLowerCase()));
-    for (const group of [cfg.adminGroup, cfg.publisherGroup]) {
-      if (!group || lower.has(group.toLowerCase())) continue;
-      const uid = first(entry.uid) ?? username;
-      const check = `(|(member=${escapeLdap(entry.dn)})(uniqueMember=${escapeLdap(entry.dn)})(memberUid=${escapeLdap(uid)}))`;
-      const found = await service.search(group, { scope: "base", filter: check, attributes: ["dn"] }).catch(() => ({ searchEntries: [] }));
-      if (found.searchEntries.length) groups.push(group);
-    }
-
-    const email = first(entry[cfg.emailAttribute]) ?? (username.includes("@") ? username : `${username}@ldap.local`);
-    return { dn: entry.dn, email: String(email).toLowerCase(), name: first(entry[cfg.nameAttribute]) ?? first(entry.cn) ?? null, groups };
-  } finally {
-    await service.unbind().catch(() => {});
-  }
-}
-
-export function roleFromGroups(cfg: LdapConfig, groups: string[], current: Role | undefined): Role {
-  const has = (g?: string) => !!g && groups.some((x) => x.toLowerCase() === g.toLowerCase());
-  if (!cfg.adminGroup && !cfg.publisherGroup) return current ?? "member";
-  if (has(cfg.adminGroup)) return "admin";
-  if (has(cfg.publisherGroup)) return "publisher";
-  return "member";
-}
+export { escapeLdap, ldapAuthenticate, roleFromGroups, type LdapIdentity } from "./ldap.js";
 
 /* ---------------- brute-force protection ---------------- */
 
@@ -195,7 +130,9 @@ function recordFailure(key: string, name: string) {
 export async function verifyLogin(ctx: Ctx, req: FastifyRequest, username: string, password: string): Promise<UserRow & { auth_source?: string }> {
   const store = await ctx.store();
   if (!store) throw new HttpError(503, "Store is not set up yet");
-  const name = username.toLowerCase();
+  // jdoe, jdoe@corp.example.com and CORP\jdoe are one person to the directory, so they share one count.
+  const ldap = ctx.config.ldap;
+  const name = ((ldap && parseLogin(username, domainFor(ldap))?.upn) || username).toLowerCase();
   const key = `${req.ip}|${name}`;
   throttle(key, name);
 
@@ -206,12 +143,21 @@ export async function verifyLogin(ctx: Ctx, req: FastifyRequest, username: strin
   let user: (UserRow & { auth_source?: string }) | undefined;
   if (local?.auth_source === "local" && local.password_hash && (await verifyPassword(password, local.password_hash))) {
     user = local;
-  } else if (ctx.config.ldap && (!local || local.auth_source === "ldap")) {
-    const id = await ldapAuthenticate(ctx.config.ldap, username, password).catch((err) => {
-      req.log.warn({ err: String(err) }, "LDAP sign-in failed");
-      return undefined;
-    });
-    if (id) user = await upsertLdapUser(ctx.db, store.id, ctx.config.ldap, id);
+  } else if (ctx.config.ldap) {
+    // Not a local password: try the directory. A local account with the same email is then merged into the
+    // directory account (see upsertLdapUser), as already happens when someone signs in with their bare name.
+    const r = await ldapSignIn(ctx.config.ldap, username, password);
+    if (r.ok) user = await upsertLdapUser(ctx.db, store.id, ctx.config.ldap, r.identity);
+    else {
+      // Wrong details are routine; anything else is worth an admin's attention. Never the password.
+      const log = r.reason === "credentials" || r.reason === "not-found" ? req.log.info.bind(req.log) : req.log.warn.bind(req.log);
+      log({ reason: r.reason, detail: r.message, ...(r.error ? { err: String(r.error) } : {}) }, "Directory sign-in failed");
+      if (r.userMessage) {
+        // Locked or expired: saying so helps the person and tells an attacker nothing they couldn't guess.
+        recordFailure(key, name);
+        throw new HttpError(401, r.userMessage);
+      }
+    }
   }
   if (!user || user.status !== "active") {
     recordFailure(key, name);

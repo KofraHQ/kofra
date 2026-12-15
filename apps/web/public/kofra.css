@@ -1126,6 +1126,13 @@ td .select-sm { min-width: 120px; }
 .test-row { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--kofra-color-border); }
 .test-result { font-size: var(--fs-sm); color: var(--kofra-color-muted); }
 .test-result.ok { color: var(--c-success); } .test-result.bad { color: var(--c-danger); }
+.preset-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin: 0 0 var(--s-5); }
+.preset-row .btn .icon { width: 15px; height: 15px; }
+.preset-form { flex-basis: 100%; display: grid; gap: 6px; padding: var(--s-4); border: 1px dashed var(--kofra-color-border); border-radius: var(--radius-md, 8px); }
+.preset-line { display: flex; gap: var(--s-2); }
+.preset-line .input { max-width: 320px; }
+.test-signin { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--kofra-color-border); }
+.test-signin + .test-row { border-top: 0; padding-top: 0; margin-top: var(--s-4); }
 .callout { display: flex; gap: var(--s-3); padding: var(--s-4) var(--s-5); border-radius: var(--radius-md, 8px); border: 1px solid; }
 .callout .icon { width: 18px; height: 18px; flex: none; margin-top: 2px; }
 .callout p { margin: var(--s-1) 0 var(--s-3); }

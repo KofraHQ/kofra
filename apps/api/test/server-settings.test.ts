@@ -2,8 +2,8 @@ import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadConfig, parseEnvFile } from "../src/config.js";
-import type { Probes } from "../src/server-settings.js";
+import { type LdapConfig, loadConfig, parseEnvFile } from "../src/config.js";
+import { type Probes, validate } from "../src/server-settings.js";
 import { Agent, freshApp, setupStore, TOKEN, userAgent } from "./helpers.js";
 
 const probes = (over: Partial<Probes> = {}): Probes => ({
@@ -101,11 +101,11 @@ describe("settings console: saving", () => {
     const { app, ctx } = await freshApp();
     const t = { "x-setup-token": TOKEN };
     const res = await new Agent(app).req("PUT", URL_, { values: {
-      KOFRA_PUBLIC_URL: "apps.example.com", KOFRA_PORT: "70000", KOFRA_SESSION_DAYS: "0", KOFRA_LOG_LEVEL: "loud", DATABASE_URL: "mysql://x", KOFRA_LDAP_URL: "http://dc",
+      KOFRA_PUBLIC_URL: "apps.example.com", KOFRA_PORT: "70000", KOFRA_SESSION_DAYS: "0", KOFRA_LOG_LEVEL: "loud", DATABASE_URL: "mysql://x", KOFRA_LDAP_URL: "http://dc", KOFRA_LDAP_MODE: "direct",
     } }, t);
     expect(res.statusCode).toBe(422);
     const f = res.json().detail.fields;
-    expect(Object.keys(f).sort()).toEqual(["DATABASE_URL", "KOFRA_LDAP_BASE_DN", "KOFRA_LDAP_URL", "KOFRA_LOG_LEVEL", "KOFRA_PORT", "KOFRA_PUBLIC_URL", "KOFRA_SESSION_DAYS"]);
+    expect(Object.keys(f).sort()).toEqual(["DATABASE_URL", "KOFRA_LDAP_BIND_TEMPLATE", "KOFRA_LDAP_URL", "KOFRA_LOG_LEVEL", "KOFRA_PORT", "KOFRA_PUBLIC_URL", "KOFRA_SESSION_DAYS"]);
     expect(existsSync(join(ctx.config.dataDir, "console.env"))).toBe(false);
   });
 
@@ -209,6 +209,36 @@ describe("settings console: connection tests", () => {
     expect((await new Agent(app).req("PUT", URL_, { values: { ...base, KOFRA_LDAP_URL: "ldaps://dc2.corp" } }, t)).statusCode).toBe(200);
   });
 
+  it("the directory test takes a test sign-in, never saves it, and keeps the service password out of direct mode", async () => {
+    const seen: Array<{ cfg: LdapConfig; test?: { username?: string; password?: string } }> = [];
+    const { app } = await freshApp({}, { settingsProbes: probes({ ldap: async (cfg, test) => { seen.push({ cfg, test }); return "ok"; } }) });
+    const t = { "x-setup-token": TOKEN };
+    const values = { KOFRA_LDAP_URL: "ldap://dc.corp.example.com:3268", KOFRA_LDAP_MODE: "direct", KOFRA_LDAP_BIND_TEMPLATE: "{{username}}@corp.example.com", KOFRA_LDAP_BIND_DN: "CN=svc", KOFRA_LDAP_BIND_PASSWORD: "bind-secret" };
+    expect((await new Agent(app).req("PUT", URL_, { values }, t)).statusCode).toBe(200);
+    const res = await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { ...values, KOFRA_LDAP_BIND_PASSWORD: "" }, testUsername: "jdoe", testPassword: "test-pass-123" }, t);
+    expect(res.json()).toEqual({ ok: true, message: "ok" });
+    expect(seen[0]!.test).toEqual({ username: "jdoe", password: "test-pass-123" });
+    expect(seen[0]!.cfg).toMatchObject({ mode: "direct", bindTemplate: "{{username}}@corp.example.com", baseDn: "" });
+    expect(seen[0]!.cfg.bindPassword).toBeUndefined();
+    const snap = (await new Agent(app).req("GET", URL_, undefined, t)).json();
+    expect(JSON.stringify(snap)).not.toContain("test-pass-123");
+    // Half a test sign-in is refused without contacting the directory.
+    const half = await new Agent(app).req("POST", `${URL_}/test/ldap`, { values, testUsername: "jdoe" }, t);
+    expect(half.json().ok).toBe(false);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("checks the directory settings that only work together", () => {
+    expect(validate({ KOFRA_LDAP_URL: "ldap://dc", KOFRA_LDAP_MODE: "direct" }).KOFRA_LDAP_BIND_TEMPLATE).toMatch(/Needed/);
+    expect(validate({ KOFRA_LDAP_URL: "ldap://dc", KOFRA_LDAP_MODE: "direct", KOFRA_LDAP_BIND_TEMPLATE: "jdoe@corp" }).KOFRA_LDAP_BIND_TEMPLATE).toMatch(/Include/);
+    expect(validate({ KOFRA_LDAP_URL: "ldap://dc", KOFRA_LDAP_MODE: "sideways" }).KOFRA_LDAP_MODE).toBeTruthy();
+    expect(validate({ KOFRA_LDAP_URL: "ldaps://dc:3269", KOFRA_LDAP_STARTTLS: "true" }).KOFRA_LDAP_STARTTLS).toBeTruthy();
+    expect(validate({ KOFRA_LDAP_URL: "ldap://dc:70000" }).KOFRA_LDAP_URL).toBeTruthy();
+    expect(validate({ KOFRA_LDAP_URL: "ldap://dc", KOFRA_LDAP_CA_FILE: "/no/such/ca.pem" }).KOFRA_LDAP_CA_FILE).toBeTruthy();
+    // No base DN is fine now: it is read from the directory.
+    expect(validate({ KOFRA_LDAP_URL: "ldap://dc.corp.example.com:3268", KOFRA_LDAP_MODE: "direct", KOFRA_LDAP_BIND_TEMPLATE: "{{upn}}", KOFRA_LDAP_DEFAULT_DOMAIN: "corp.example.com" })).toEqual({});
+  });
+
   it("reports a failure in plain words instead of an error page", async () => {
     const { app } = await freshApp({}, { settingsProbes: probes({ oidc: async () => { throw new Error("The provider answered 404."); }, ldap: async () => { throw new Error("connect ECONNREFUSED"); } }) });
     const t = { "x-setup-token": TOKEN };
@@ -216,7 +246,8 @@ describe("settings console: connection tests", () => {
     const ldap = await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { KOFRA_LDAP_URL: "ldap://dc", KOFRA_LDAP_BASE_DN: "DC=x" } }, t);
     expect(ldap.statusCode).toBe(200);
     expect(ldap.json()).toEqual({ ok: false, message: "connect ECONNREFUSED" });
-    expect((await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { KOFRA_LDAP_URL: "ldap://dc" } }, t)).json().ok).toBe(false);
+    const noTemplate = (await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { KOFRA_LDAP_URL: "ldap://dc", KOFRA_LDAP_MODE: "direct" } }, t)).json();
+    expect(noTemplate).toMatchObject({ ok: false, message: expect.stringMatching(/Needed in direct mode/) });
     expect((await new Agent(app).req("POST", `${URL_}/test/nothing`, { values: {} }, t)).statusCode).toBe(404);
   });
 

@@ -2,6 +2,31 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+New features, so the next release is 0.3.0.
+
+### Added
+
+- Directory sign-in without a service account (`KOFRA_LDAP_MODE=direct`): Kofra binds as the person, using
+  `KOFRA_LDAP_BIND_TEMPLATE` (such as `{{username}}@corp.example.com`, `CORP\{{username}}` or a DN), then reads
+  their entry on that connection. No directory password is stored. People can type `jdoe`, `jdoe@corp.example.com`
+  or `CORP\jdoe`. `KOFRA_LDAP_DEFAULT_DOMAIN` fills in the domain for `{{upn}}`.
+- An **Active Directory preset** in Admin → Server → Directory sign-in, and a **Test username** and **Test
+  password** there: the test signs the person in for real without creating an account, and shows the email, name,
+  groups and role they would get. The test password is never saved or logged.
+- `KOFRA_LDAP_STARTTLS` to encrypt `ldap://` connections, and `KOFRA_LDAP_CA_FILE` to trust a company CA.
+- Nested Active Directory groups count for the admin and publisher groups.
+
+### Changed
+
+- `KOFRA_LDAP_BASE_DN` may be empty: Kofra reads the directory's `defaultNamingContext`. A search base on another
+  domain (a referral) is explained, with the naming contexts the server does hold.
+- Active Directory's reasons for a refused sign-in (wrong password, locked, expired, disabled…) are logged. People
+  whose account is locked or whose password has expired are told so; everyone else still sees "Wrong username or
+  password". Search mode works as before.
+- `jdoe`, `jdoe@domain` and `DOMAIN\jdoe` share one count of failed sign-ins.
+
 ## 0.2.1
 
 The first published release with everything in 0.2.0 below. The 0.2.0 tag only produced the Docker image: its Kofra Desktop
