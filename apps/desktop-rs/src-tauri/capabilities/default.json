@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the store window may do. Everything else goes through Kofra's own commands.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}
