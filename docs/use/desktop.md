@@ -91,3 +91,12 @@ on macOS, `~/.config/Kofra` on Linux):
   in `%APPDATA%\Kofra`.
 - **Linux:** install the `.deb` with your configuration management and pre-seed
   `~/.config/Kofra/settings.json` in the same way.
+
+## The native version (preview)
+
+A native Kofra Desktop written in Rust is in
+[`apps/desktop-rs`](https://github.com/vineetjk/kofra/tree/main/apps/desktop-rs). It has its own
+store layout (a featured spotlight, shelves, categories, app pages with screenshots and reviews,
+and a Library with updates), uses the system's webview instead of bundling Chromium, and reads the
+same `settings.json` above the first time it runs. Its installers are built by the
+`kofra-desktop-rs` workflow; see its README for building it yourself.
