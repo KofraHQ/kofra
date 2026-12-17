@@ -1,3 +1,4 @@
+import { reviewScanHTML, showScanReport } from "/assets/pages/scan-ui.js";
 import { OS, api, bytes, emptyState, esc, icon, platformLabel, timeAgo, toast, typeOf } from "/assets/ui.js";
 
 /*
@@ -33,6 +34,8 @@ export async function render(view, ctx) {
   let pending = null;
 
   view.querySelector("#queue").addEventListener("click", async (e) => {
+    const report = e.target.closest("[data-scan-report]")?.dataset.scanReport;
+    if (report) return showScanReport(view, report);
     const allow = e.target.closest("[data-allow]");
     if (allow) {
       const host = allow.dataset.allow;
@@ -173,6 +176,7 @@ function card(r, admin = false) {
     <div class="approval-flow-name">${icon("route", "icon-sm")}<span>${esc(r.flow.name)}</span>
       ${step ? `<span class="text-muted">· step ${r.stage + 1} of ${r.flow.stages.length}${step.required > 1 ? ` · ${r.approvedHere} of ${step.required} approvals` : ""}</span>` : ""}</div>
     ${stepsHTML(r.flow, r.stage, "in_review")}
+    ${reviewScanHTML(r)}
     ${detailsHTML(r.details)}
     ${r.notes ? `<p class="review-notes">${esc(r.notes)}</p>` : ""}
     <ul class="files">${(r.files ?? []).map((f) => `<li><a href="/download/${f.id}" download>${icon((OS[f.os] ?? OS.any).icon, "icon-sm")}<span class="file-name">${esc(f.fileName)}</span></a>

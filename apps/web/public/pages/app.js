@@ -196,7 +196,7 @@ function bars(daily) {
 
 function versions(app) {
   if (!app.releases.length) return `<p class="text-muted">No releases yet.</p>`;
-  const STATE = { in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
+  const STATE = { scanning: ["badge-info", "Scanning"], scan_failed: ["badge-danger", "Needs fixes"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
   return `<ol class="versions">${app.releases.map((r, i) => `
     <li>
       <details ${i === 0 ? "open" : ""}>

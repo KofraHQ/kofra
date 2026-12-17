@@ -293,6 +293,8 @@ export async function approvalQueue(ctx: Ctx, user: CurrentUser) {
   );
   const seeAll = can(user, "releases.review");
   const network = await networkFor(ctx, rows.flatMap((r) => ((r.files ?? []) as Array<{ id: string }>).map((f) => f.id)));
+  const { scanSummaries } = await import("./scan.js");
+  const scans = await scanSummaries(ctx, rows.map((r) => r.id));
   const items = [];
   for (const r of rows) {
     const stage = r.flow.stages[r.stage];
@@ -311,6 +313,7 @@ export async function approvalQueue(ctx: Ctx, user: CurrentUser) {
       canDecide: access.ok,
       asAdmin: access.asAdmin,
       ownRelease: r.created_by === user.id,
+      scan: scans.get(r.id) ?? null,
     });
   }
   return items;

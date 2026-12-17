@@ -5,6 +5,8 @@ import { type Arch, type Os, detectArch, detectClient, detectOs, pickArtifact } 
 import { type FlowSnapshot, STORE_REVIEW, checkDetails, flowForRelease, isApprover, notifyStage, stageAccess } from "./approvals.js";
 import { type Ctx, type CurrentUser, HttpError, can, requirePermission, requirePublisherOr, requireScope, requireUser } from "./http.js";
 import { queueStaticChecks, runNetworkChecks } from "./netcheck.js";
+import { queueScan, runScans, scanSummaries, scanningOn } from "./scan.js";
+import { fetchSource, saveSnapshot, sourceRequestOf, sourceSettingsOf } from "./source.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
 import { mustSignIn, policyOf, publicStore } from "./store.js";
 import { accessSql, canSeeApp, hasAccess, visibleSql } from "./teams.js";
@@ -291,7 +293,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       [a.id],
     );
     const owner = a.owner_id ? await ctx.db.one<{ name: string | null; email: string }>("SELECT name, email FROM users WHERE id = $1", [a.owner_id]) : undefined;
-    const states = manage ? ["published", "in_review", "rejected", "deprecated", "yanked"] : ["published", "deprecated"];
+    const states = manage ? ["published", "scanning", "scan_failed", "in_review", "rejected", "deprecated", "yanked"] : ["published", "deprecated"];
     const releases = await ctx.db.query<{ id: string; files: ListRow["files"]; state: string }>(
       `SELECT r.id, r.version, r.channel, r.state, r.notes, r.source, r.review_note AS "reviewNote", r.approval_flow IS NOT NULL AS approved,
               r.published_at AS "publishedAt", r.created_at AS "createdAt",
@@ -302,6 +304,10 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
         ORDER BY coalesce(r.published_at, r.created_at) DESC`,
       [a.id, states],
     );
+    if (manage) {
+      const scans = await scanSummaries(ctx, releases.map((r) => r.id));
+      for (const r of releases) (r as Record<string, unknown>).scan = scans.get(r.id) ?? null;
+    }
     const latest = releases.find((r) => r.state === "published");
     const client = clientOf(req);
     const match = latest ? pickArtifact(latest.files, client) : undefined;
@@ -489,10 +495,20 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     const policy = policyOf(store);
     const fields: Record<string, string> = {};
     const files: Array<StoredFile & { fileName: string; contentType: string; os?: string; arch?: string }> = [];
+    let sourceArchive: (StoredFile & { fileName: string }) | undefined;
 
     for await (const part of req.parts()) {
       if (part.type === "field") {
         fields[part.fieldname] = String(part.value).slice(0, 10_000);
+        continue;
+      }
+      // The source code as a zip travels with the installers but isn't one of them.
+      if (part.fieldname === "sourceArchive") {
+        if (sourceArchive) throw new HttpError(422, "Send one source code zip");
+        try { sourceArchive = { ...(await ctx.storage.put(part.file, policy.maxUploadBytes)), fileName: safeName(part.filename) }; } catch (err) {
+          if (err instanceof FileTooLargeError) throw new HttpError(413, `Source code can be at most ${Math.round(policy.maxUploadBytes / 1024 ** 2)} MB`);
+          throw err;
+        }
         continue;
       }
       if (!fields.version) throw new HttpError(422, "Send the version field before the files");
@@ -513,12 +529,22 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     const channel = /^[a-z][a-z0-9-]{0,20}$/.test(fields.channel ?? "") ? fields.channel! : "stable";
     const forcedOs = (OS_VALUES as readonly string[]).includes(fields.os ?? "") ? fields.os : undefined;
     const forcedArch = (ARCH_VALUES as readonly string[]).includes(fields.arch ?? "") ? fields.arch : undefined;
-    const source = u.via === "token" ? (["ci", "cli", "mcp"].includes(fields.source ?? "") ? fields.source! : "ci") : "web";
+    const via = u.via === "token" ? (["ci", "cli", "mcp"].includes(fields.source ?? "") ? fields.source! : "ci") : "web";
 
     const hasPublished = !!(await ctx.db.one("SELECT 1 FROM releases WHERE app_id = $1 AND state = 'published'", [a.id]));
     const flow = await flowForRelease(ctx.db, store, a.type, u, hasPublished);
     const details = flow ? checkDetails(flow, Object.fromEntries(Object.entries(fields).filter(([k]) => k.startsWith("detail:")).map(([k, v]) => [k.slice(7), v]))) : null;
-    const state = flow ? "in_review" : "published";
+
+    // Source code: required when the store asks for it, scanned before review when scanning is on.
+    const sourceSettings = sourceSettingsOf(store.settings);
+    const sourceReq = sourceRequestOf(fields, sourceArchive);
+    if (!sourceReq && sourceSettings.requireSource) throw new HttpError(422, "This store needs the source code with every release: pick it from GitLab or SVN, or attach a zip", { source: true });
+    const scanner = sourceReq ? await scanningOn(ctx) : undefined;
+    if (await ctx.db.one("SELECT 1 FROM releases WHERE app_id = $1 AND version = $2", [a.id, version])) {
+      throw new HttpError(409, `Version ${version} already exists. Published versions can't be replaced; use a new version number.`);
+    }
+    const source = sourceReq ? await fetchSource(ctx, u, sourceReq) : undefined;
+    const state = scanner ? "scanning" : flow ? "in_review" : "published";
 
     const release = await ctx.db.tx(async (db) => {
       if (await db.one("SELECT 1 FROM releases WHERE app_id = $1 AND version = $2", [a.id, version])) {
@@ -527,7 +553,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       const r = await db.one<{ id: string }>(
         `INSERT INTO releases (store_id, app_id, version, channel, state, notes, source, created_by, published_at, approval_flow, approval_stage, details)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5 = 'published' THEN now() END, $9, $10, $11) RETURNING id`,
-        [a.store_id, a.id, version, channel, state, fields.notes?.trim() || null, source, u.id,
+        [a.store_id, a.id, version, channel, state, fields.notes?.trim() || null, via, u.id,
           flow ? JSON.stringify(flow) : null, flow ? 0 : null, details ? JSON.stringify(details) : null],
       );
       const artifactIds: string[] = [];
@@ -545,19 +571,25 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
         artifactIds.push(row!.id);
       }
       await queueStaticChecks(db, a.store_id, artifactIds);
+      if (source) {
+        const snapshot = await saveSnapshot(db, a.store_id, r!.id, u.id, source);
+        if (scanner) await queueScan(db, a.store_id, r!.id, snapshot, scanner.provider);
+      }
       await db.query(
         "INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, $2, $3, 'release.create', $4, $5, md5($4 || now()::text))",
-        [a.store_id, u.id, source, `${a.slug}@${version}`, { state, files: files.length, flow: flow?.name }],
+        [a.store_id, u.id, via, `${a.slug}@${version}`, { state, files: files.length, flow: flow?.name, source: source ? { kind: source.kind, revision: source.revision } : undefined }],
       );
       return r!;
     });
     runNetworkChecks(ctx);
-    if (flow) {
+    if (scanner) runScans(ctx);
+    if (flow && !scanner) {
       const name = (await ctx.db.one<{ title: string }>("SELECT title FROM listings WHERE app_id = $1 AND locale = 'en'", [a.id]))?.title ?? a.slug;
       notifyStage(ctx, a.store_id, { id: release.id, version, app_name: name, slug: a.slug, flow, stage: 0, created_by: u.id });
     }
     return reply.code(201).send({
       id: release.id, version, state, url: `/apps/${a.slug}`,
+      ...(source ? { source: { kind: source.kind, repo: source.repo, ref: source.ref, revision: source.revision } } : {}),
       ...(flow ? { approval: { flow: flow.name, stages: flow.stages.map((s) => s.name) } } : {}),
     });
   });
