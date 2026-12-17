@@ -1,0 +1,56 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Kofra Desktop",
+  "mainBinaryName": "kofra-desktop",
+  "version": "0.5.0",
+  "identifier": "dev.kofra.desktop",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Kofra",
+        "width": 1320,
+        "height": 860,
+        "minWidth": 720,
+        "minHeight": 560,
+        "center": true,
+        "visible": false,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage", "msi", "nsis", "dmg", "app"],
+    "publisher": "Kofra",
+    "homepage": "https://github.com/vineetjk/kofra",
+    "category": "Utility",
+    "shortDescription": "Install and update apps from your Kofra store",
+    "longDescription": "Kofra Desktop is your organisation's Kofra app store as a desktop app. Browse, install and update apps in one click, with checksums verified before anything runs.",
+    "copyright": "Copyright (c) Vineet Karni. MIT licence.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "depends": ["pkexec | policykit-1"]
+      }
+    },
+    "windows": {
+      "wix": {
+        "upgradeCode": "6f1f4a76-8a0c-4f8e-9f55-1c2c6e7d9a31"
+      }
+    }
+  }
+}

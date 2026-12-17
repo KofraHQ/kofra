@@ -13,3 +13,5 @@ apps/vscode/*.vsix
 docs/.vitepress/dist/
 docs/.vitepress/cache/
 __pycache__/
+apps/desktop-rs/src-tauri/target/
+apps/desktop-rs/src-tauri/gen/

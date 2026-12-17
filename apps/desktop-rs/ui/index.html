@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kofra</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <div id="app" class="app" hidden>
+    <header class="titlebar">
+      <div class="titlebar-start">
+        <button class="icon-btn back" id="back" title="Back (Alt+Left)" aria-label="Back" disabled><svg class="icon"><use href="icons.svg#i-arrow-left"/></svg></button>
+        <a class="brand" href="#/" aria-label="Home">
+          <span class="brand-mark"><svg class="kofra-mark" viewBox="0 0 120 120" aria-hidden="true"><rect x="22" y="20" width="76" height="14" rx="5" fill="#F59E0B"/><rect x="26" y="38" width="68" height="22" rx="6" fill="currentColor"/><rect x="26" y="64" width="68" height="22" rx="6" fill="currentColor"/><path d="M14 102q11.5-8 23 0t23 0t23 0t23 0" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg></span>
+          <span class="brand-name" id="store-name">Kofra</span>
+        </a>
+      </div>
+      <div class="search" id="search">
+        <svg class="icon"><use href="icons.svg#i-search"/></svg>
+        <input id="search-input" type="search" placeholder="Search apps, extensions and tools" autocomplete="off" spellcheck="false" aria-label="Search">
+        <kbd>Ctrl K</kbd>
+        <div class="suggest" id="suggest" hidden></div>
+      </div>
+      <div class="titlebar-end" id="account"></div>
+    </header>
+
+    <nav class="rail" aria-label="Main">
+      <a class="rail-item" href="#/" data-nav="home"><span class="rail-icon"><svg class="icon"><use href="icons.svg#i-house"/></svg></span><span>Home</span></a>
+      <a class="rail-item" href="#/apps" data-nav="apps"><span class="rail-icon"><svg class="icon"><use href="icons.svg#i-layout-grid"/></svg></span><span>Apps</span></a>
+      <a class="rail-item" href="#/categories" data-nav="categories"><span class="rail-icon"><svg class="icon"><use href="icons.svg#i-layers"/></svg></span><span>Categories</span></a>
+      <span class="rail-spacer"></span>
+      <a class="rail-item" href="#/library" data-nav="library"><span class="rail-icon"><svg class="icon"><use href="icons.svg#i-library"/></svg><b class="badge" id="updates-badge" hidden></b></span><span>Library</span></a>
+      <a class="rail-item" href="#/settings" data-nav="settings"><span class="rail-icon"><svg class="icon"><use href="icons.svg#i-settings"/></svg></span><span>Settings</span></a>
+    </nav>
+
+    <main class="layer" id="layer">
+      <div class="notice" id="notice" hidden></div>
+      <div class="page" id="page"></div>
+    </main>
+  </div>
+
+  <div id="connect" class="connect" hidden></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+</body>
+</html>
