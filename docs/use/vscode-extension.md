@@ -69,7 +69,7 @@ approving gives *their* copy of VS Code read access to the store as you.
 
 ## Install and update
 
-The sidebar shows one card per extension: its icon (or a coloured tile with initials when it has none), name, version, publisher, rating, install count, a two-line description, and a button that reads **Install**, **Update**, **✓ Installed**, or "Needs VS Code ≥ x" when your editor is too old. Type in the search box to filter by name, description or keyword.
+The sidebar shows one card per extension: its icon (or a coloured tile with initials when it has none), name, version, publisher, rating, install count, a two-line description, and a button that reads **Install** or **Update**, an **Installed** check mark, or a "Needs …" label with the VS Code version it needs when your editor is too old. When updates are waiting, a card above the list offers **Update all**. Type in the search box to filter by name, description or keyword.
 
 ![The Kofra sidebar in VS Code's dark theme, listing five extensions](/images/vscode-ext-list-dark.png)
 
