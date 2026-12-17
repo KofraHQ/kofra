@@ -1,6 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Kofra",
+  "productName": "Kofra Desktop",
+  "mainBinaryName": "kofra-desktop",
   "version": "0.5.0",
   "identifier": "dev.kofra.desktop",
   "build": {
