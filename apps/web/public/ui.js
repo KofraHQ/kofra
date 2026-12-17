@@ -301,7 +301,7 @@ export function appRowHTML(a, now = Date.now()) {
   return `<tr data-href="/apps/${esc(a.slug)}">
     <td><a class="cell-app" href="/apps/${esc(a.slug)}" data-link>${appTile(a, "sm")}<div style="min-width:0"><b>${esc(a.name)}</b><span>${esc(a.summary)}</span></div></a></td>
     <td class="col-type"><span class="badge">${icon(t.icon)}${esc(t.label)}</span></td>
-    <td class="col-version"><span class="version"><span class="mono">${esc(a.version ?? "–")}</span>${a.channel && a.channel !== "stable" ? `<span class="badge">${esc(a.channel)}</span>` : ""}</span></td>
+    <td class="col-version"><span class="version"><span class="ver">${esc(a.version ?? "–")}</span>${a.channel && a.channel !== "stable" ? `<span class="badge">${esc(a.channel)}</span>` : ""}</span></td>
     <td class="col-platforms"><span class="platforms">${platforms}</span></td>
     <td class="col-rating">${a.ratingCount ? `<span class="rating-inline">${icon("star", "icon-sm")}${(+a.rating).toFixed(1)}</span>` : `<span class="text-muted">–</span>`}</td>
     <td class="col-updated text-muted">${esc(timeAgo(a.updatedAt, now))}</td>

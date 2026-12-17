@@ -13,7 +13,7 @@ export async function render(view, ctx) {
         <div class="field"><label class="label" for="name">Store name</label><input class="input" id="name" name="name" maxlength="80" value="${esc(s.name)}"></div>
         <div class="field"><label class="label" for="tagline">Description</label><input class="input" id="tagline" name="tagline" maxlength="160" value="${esc(s.tagline ?? "")}"></div>
         <div class="field"><label class="label" for="support">Support email</label><input class="input" id="support" name="supportEmail" type="email" value="${esc(s.supportEmail ?? "")}"></div>
-        <div class="field"><label class="check"><input type="checkbox" name="poweredByFooter" ${s.poweredByFooter === false ? "" : "checked"}><span>Show "Built with love by Kofra" in the footer</span></label></div>
+        <label class="switch-row"><input type="checkbox" name="poweredByFooter" ${s.poweredByFooter === false ? "" : "checked"}><span><b>Show "Built with love by Kofra"</b><small>A small credit at the end of each page.</small></span></label>
       </section>
       <section class="card panel"><div class="panel-head"><h2>File storage</h2></div>
         <p>${s.storage?.kind === "s3" ? `Release files are kept in the S3 bucket <b>${esc(s.storage.bucket)}</b>${s.storage.endpoint ? ` at ${esc(s.storage.endpoint)}` : ""}.` : "Release files are kept on this server's disk."}</p>

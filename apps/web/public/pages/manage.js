@@ -389,7 +389,7 @@ function releaseList(app, isAdmin) {
   const STATE = { published: ["badge-success", "Live"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
   return `<div class="table-wrap"><table class="compact"><thead><tr><th>Version</th><th>Status</th><th>Files</th><th>Date</th><th></th></tr></thead><tbody>
     ${app.releases.map((r) => `<tr>
-      <td><span class="mono">${esc(r.version)}</span>${r.channel !== "stable" ? ` <span class="badge">${esc(r.channel)}</span>` : ""}</td>
+      <td><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? ` <span class="badge">${esc(r.channel)}</span>` : ""}</td>
       <td><span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>${r.reviewNote && r.state === "rejected" ? `<div class="help">${esc(r.reviewNote)}</div>` : ""}</td>
       <td><span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span class="text-muted">${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span></td>
       <td class="text-muted nowrap">${esc(date(r.publishedAt ?? r.createdAt))}</td>

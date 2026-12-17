@@ -21,7 +21,7 @@ export async function render(view, ctx) {
         const u = updateFor.get(r.slug);
         return `<tr data-href="/apps/${esc(r.slug)}">
           <td><a class="cell-app" href="/apps/${esc(r.slug)}" data-link>${appTile(a, "sm")}<div><b>${esc(r.name)}</b><span>${esc(r.fileName)}</span></div></a></td>
-          <td class="mono">${esc(r.version)}</td>
+          <td class="ver">${esc(r.version)}</td>
           <td>${u ? `<span class="badge badge-dot badge-info">${esc(u.to)} available</span>` : `<span class="badge badge-dot badge-success">Up to date</span>`}</td>
           <td class="col-updated text-muted">${esc(date(r.installedAt))}</td>
           <td class="right"><div class="row-actions">

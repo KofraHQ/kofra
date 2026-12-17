@@ -67,7 +67,7 @@ export async function render(view, ctx, [slug]) {
         <div><dt>Rating</dt><dd>${app.rating.count ? `${app.rating.average.toFixed(1)} ${icon("star", "icon-sm star-solid")}` : "–"}</dd><span>${app.rating.count ? `${compact(app.rating.count)} ratings` : "No ratings yet"}</span></div>
         <div><dt>Installs</dt><dd>${compact(app.downloads.total)}</dd><span>${compact(app.downloads.last30Days)} in 30 days</span></div>
         <div><dt>Likes</dt><dd id="like-count">${compact(app.likes.count)}</dd><span>people</span></div>
-        <div><dt>Version</dt><dd class="mono">${esc(latest?.version ?? "–")}</dd><span>${latest ? esc(timeAgo(latest.publishedAt)) : "Not released"}</span></div>
+        <div><dt>Version</dt><dd class="ver">${esc(latest?.version ?? "–")}</dd><span>${latest ? esc(timeAgo(latest.publishedAt)) : "Not released"}</span></div>
         <div><dt>Type</dt><dd>${icon(t.icon)}<span>${esc(t.label)}</span></dd><span>${latest ? esc([...new Set(latest.files.map((f) => osLabel(f.os)))].join(", ")) : ""}</span></div>
       </dl>
 
@@ -189,7 +189,7 @@ function versions(app) {
   return `<ol class="versions">${app.releases.map((r, i) => `
     <li>
       <details ${i === 0 ? "open" : ""}>
-        <summary><span class="mono">${esc(r.version)}</span>
+        <summary><span class="ver">${esc(r.version)}</span>
           ${r.channel !== "stable" ? `<span class="badge badge-info">${esc(r.channel)}</span>` : ""}
           ${STATE[r.state] ? `<span class="badge ${STATE[r.state][0]}">${STATE[r.state][1]}</span>` : ""}
           <span class="text-muted">${esc(date(r.publishedAt ?? r.createdAt))}</span></summary>
