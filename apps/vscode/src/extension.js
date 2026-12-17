@@ -36,7 +36,7 @@ function activate(context) {
 
   const webviewHtml = (webview, { script, title, bodyClass }) => {
     const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, "media", f)).toString();
-    return page({ cspSource: webview.cspSource, cssUri: media("ui.css"), scriptUri: media(script), title, bodyClass });
+    return page({ cspSource: webview.cspSource, cssUri: media("ui.css"), scriptUri: [media("common.js"), media(script)], title, bodyClass });
   };
   const webviewOptions = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, "media")] };
 
