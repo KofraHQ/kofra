@@ -30,7 +30,7 @@ export async function mountAppearance(root, store) {
       <div class="preset-grid" role="radiogroup" aria-label="Theme presets">${presets.map((p) => `
         <button type="button" class="preset" role="radio" aria-checked="false" data-preset="${esc(p.id)}">
           <span class="preset-swatch" style="background:${p.gradient ? css(p.gradient) : p.colors.primary}">${p.mode === "dark" ? `<span class="preset-dark">${icon("moon", "icon-sm")}</span>` : ""}</span>
-          <span class="preset-name">${esc(p.name)}</span><span class="preset-kind">${p.kind === "gradient" ? "Gradient" : "Solid"}${p.mode === "dark" ? " · dark" : ""}</span>
+          <span class="preset-name">${esc(p.name)}</span><span class="preset-kind">${esc(p.note ?? (p.kind === "gradient" ? "Gradient" : "Solid"))}</span>
         </button>`).join("")}</div></div>
 
     <div class="appearance-grid">
@@ -80,6 +80,8 @@ export async function mountAppearance(root, store) {
                 <span class="badge badge-brand">New</span><button type="button" class="btn btn-primary btn-sm" tabindex="-1">${icon("download")}<span>Install</span></button></div>
               <div class="tp-row"><span class="tp-tile">${icon("code-xml", "icon-sm")}</span><span class="tp-grow"><b>Lint Rules</b><small>Shared settings for the editor</small></span>
                 <a class="text-link" href="#" tabindex="-1">Details</a><button type="button" class="btn btn-secondary btn-sm" tabindex="-1">Open</button></div>
+              <div class="tp-row"><span class="tp-tile">${icon("cpu", "icon-sm")}</span><span class="tp-grow"><b>Gateway Firmware</b><small>Version 3.1.7 for the field gateways</small></span>
+                <span class="badge">Firmware</span><button type="button" class="btn btn-secondary btn-sm" tabindex="-1">${icon("download")}<span>Download</span></button></div>
             </div>
           </div>
         </div>

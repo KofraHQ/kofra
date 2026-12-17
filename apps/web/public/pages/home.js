@@ -1,4 +1,4 @@
-import { OS, api, banner, desktop, esc, icon, platformLabel, shelf, typeOf } from "/assets/ui.js";
+import { OS, api, banner, customBanner, desktop, esc, icon, platformLabel, shelf, typeOf } from "/assets/ui.js";
 
 const DEVICE_KEY = "kofra.device";
 const DAY = 86_400_000;
@@ -8,7 +8,10 @@ export async function render(view, ctx) {
   ctx.setCrumbs([["Discover"]]);
   let override = null;
   try { override = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? "null"); } catch { /* storage unavailable */ }
-  const data = await api(`/api/v1/apps${override ? `?os=${override.os}&arch=${override.arch}` : ""}`);
+  const [data, home] = await Promise.all([
+    api(`/api/v1/apps${override ? `?os=${override.os}&arch=${override.arch}` : ""}`),
+    api("/api/v1/home").catch(() => ({ featured: true, newApps: true, banners: [] })),
+  ]);
   const apps = data.items;
   const client = data.client;
   const time = (v) => (v ? Date.parse(v) : 0);
@@ -26,10 +29,18 @@ export async function render(view, ctx) {
     return;
   }
 
-  // Featured: promoted apps first, otherwise the most installed this month.
+  // The carousel: the admins' own banners first, then banners Kofra designs from the apps
+  // themselves: featured (promoted, or else the most installed this month) and just launched.
   const promoted = apps.filter((a) => a.promotedAt).sort((a, b) => time(b.promotedAt) - time(a.promotedAt));
-  const featured = (promoted.length ? promoted : [...apps].sort((a, b) => b.downloads30d - a.downloads30d)).slice(0, 5);
   const isNew = (a) => Date.now() - time(a.firstPublishedAt) < 30 * DAY;
+  const picks = !home.featured ? [] : promoted.length ? promoted.slice(0, 5)
+    : [...apps].filter((a) => a.downloads30d).sort((a, b) => b.downloads30d - a.downloads30d).slice(0, 3);
+  const launched = home.newApps ? apps.filter((a) => isNew(a) && !picks.includes(a)).sort((a, b) => time(b.firstPublishedAt) - time(a.firstPublishedAt)).slice(0, 3) : [];
+  const slides = [
+    ...home.banners.map((b) => ({ label: b.title, html: (i) => customBanner(b, i) })),
+    ...picks.map((a) => ({ label: a.name, html: (i) => banner(a, i, a.promotedAt ? "featured" : "popular") })),
+    ...launched.map((a) => ({ label: a.name, html: (i) => banner(a, i, "new") })),
+  ].slice(0, 15);
   const newest = [...apps].sort((a, b) => time(b.firstPublishedAt) - time(a.firstPublishedAt)).filter((a, i) => isNew(a) || i < 6).slice(0, 12);
   const popular = [...apps].filter((a) => a.downloads30d).sort((a, b) => b.downloads30d - a.downloads30d).slice(0, 12);
   const topRated = [...apps].filter((a) => a.ratingCount).sort((a, b) => b.rating - a.rating || b.ratingCount - a.ratingCount).slice(0, 12);
@@ -47,10 +58,10 @@ export async function render(view, ctx) {
         ${icon((OS[client.os] ?? OS.any).icon, "icon-sm")}<span>${client.os === "any" ? "Device not recognised" : esc(platformLabel(client))}</span></a>
     </div>
 
-    <section class="carousel" aria-roledescription="carousel" aria-label="Featured apps">
-      <div class="carousel-track" id="carousel">${featured.map(banner).join("")}</div>
-      ${featured.length > 1 ? `<div class="carousel-dots" role="tablist">${featured.map((a, i) => `<button type="button" role="tab" aria-label="Show ${esc(a.name)}" data-dot="${i}" ${i === 0 ? 'aria-selected="true"' : ""}></button>`).join("")}</div>` : ""}
-    </section>
+    ${slides.length ? `<section class="carousel" aria-roledescription="carousel" aria-label="Featured">
+      <div class="carousel-track" id="carousel">${slides.map((s, i) => s.html(i)).join("")}</div>
+      ${slides.length > 1 ? `<div class="carousel-dots" role="tablist">${slides.map((s, i) => `<button type="button" role="tab" aria-label="Show ${esc(s.label)}" data-dot="${i}" ${i === 0 ? 'aria-selected="true"' : ""}></button>`).join("")}</div>` : ""}
+    </section>` : ""}
 
     <nav class="chips" aria-label="Browse by type">
       <a class="chip" href="/browse" data-link>${icon("layout-grid", "icon-sm")}All apps <span>${apps.length}</span></a>
@@ -71,30 +82,34 @@ export async function render(view, ctx) {
 
     <div class="home-foot"><a class="btn btn-secondary" href="/browse" data-link>${icon("layout-grid")}<span>Browse all ${apps.length} apps</span></a></div>`;
 
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   /* ---------- carousel ---------- */
   const track = view.querySelector("#carousel");
-  const dots = [...view.querySelectorAll("[data-dot]")];
-  let current = 0;
-  const go = (i, smooth = true) => {
-    current = (i + featured.length) % featured.length;
-    track.scrollTo({ left: track.children[current].offsetLeft - track.offsetLeft, behavior: smooth ? "smooth" : "auto" });
-  };
-  track.addEventListener("scroll", () => {
-    const i = Math.round(track.scrollLeft / track.clientWidth);
-    if (i !== current && track.children[i]) current = i;
-    dots.forEach((d, k) => d.setAttribute("aria-selected", String(k === current)));
-  }, { passive: true });
-  dots.forEach((d) => d.addEventListener("click", () => go(+d.dataset.dot)));
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let paused = false;
-  track.addEventListener("pointerenter", () => (paused = true));
-  track.addEventListener("pointerleave", () => (paused = false));
-  track.addEventListener("focusin", () => (paused = true));
-  if (featured.length > 1 && !reduce) {
-    const timer = setInterval(() => {
-      if (!view.isConnected) return clearInterval(timer);
-      if (!paused && document.visibilityState === "visible") go(current + 1);
-    }, 6000);
+  if (track) {
+    const featured = slides;
+    const dots = [...view.querySelectorAll("[data-dot]")];
+    let current = 0;
+    const go = (i, smooth = true) => {
+      current = (i + featured.length) % featured.length;
+      track.scrollTo({ left: track.children[current].offsetLeft - track.offsetLeft, behavior: smooth ? "smooth" : "auto" });
+    };
+    track.addEventListener("scroll", () => {
+      const i = Math.round(track.scrollLeft / track.clientWidth);
+      if (i !== current && track.children[i]) current = i;
+      dots.forEach((d, k) => d.setAttribute("aria-selected", String(k === current)));
+    }, { passive: true });
+    dots.forEach((d) => d.addEventListener("click", () => go(+d.dataset.dot)));
+    let paused = false;
+    track.addEventListener("pointerenter", () => (paused = true));
+    track.addEventListener("pointerleave", () => (paused = false));
+    track.addEventListener("focusin", () => (paused = true));
+    if (featured.length > 1 && !reduce) {
+      const timer = setInterval(() => {
+        if (!view.isConnected) return clearInterval(timer);
+        if (!paused && document.visibilityState === "visible") go(current + 1);
+      }, 6000);
+    }
   }
 
   /* ---------- shelves ---------- */

@@ -53,7 +53,10 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "Kofra"
+      "shortcutName": "Kofra",
+      "installerHeader": "installer-header.bmp",
+      "installerSidebar": "installer-sidebar.bmp",
+      "uninstallerSidebar": "installer-sidebar.bmp"
     },
     "linux": {
       "target": [

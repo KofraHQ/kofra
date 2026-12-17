@@ -14,7 +14,7 @@ export async function render(view, ctx) {
       <tbody>${items.map((a) => `<tr data-href="/manage/${esc(a.slug)}">
         <td><a class="cell-app" href="/manage/${esc(a.slug)}" data-link>${appTile(a, "sm")}<div style="min-width:0"><b>${esc(a.name)}</b><span>${esc(a.summary)}</span></div></a></td>
         <td class="col-type"><span class="badge">${icon(typeOf(a.type).icon)}${esc(typeOf(a.type).label)}</span></td>
-        <td>${a.version ? `<span class="mono">${esc(a.version)}</span>` : `<span class="text-muted">None</span>`}</td>
+        <td>${a.version ? `<span class="ver">${esc(a.version)}</span>` : `<span class="text-muted">None</span>`}</td>
         <td>${a.pendingReleases ? `<span class="badge badge-dot badge-warning">${a.pendingReleases} in review</span>` : a.version ? `<span class="badge badge-dot badge-success">Live</span>` : `<span class="badge badge-dot">Draft</span>`}</td>
         <td class="col-updated text-muted">${esc(timeAgo(a.updatedAt))}</td>
         <td class="right col-downloads num text-muted">${compact(a.downloads)}</td>

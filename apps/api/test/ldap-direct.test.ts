@@ -330,4 +330,29 @@ describe("directory sign-in in the store", () => {
     expect(locked.json().title).toMatch(/Your account is locked/);
     expect((await new Agent(app).post("/api/v1/auth/login", { username: "jdoe", password: "" })).statusCode).toBeGreaterThanOrEqual(400);
   });
+
+  it("uses the directory account ID as the username, fixed, and asks only for name and team", async () => {
+    const { deps } = fakeDirectory();
+    useLdapConnectForTests(deps.connect);
+    const { app } = await freshApp({ ldap: direct() });
+    const admin = await setupStore(app);
+    // A store account that happens to have the name already gives it up to the directory account.
+    const other = await admin.post("/api/v1/users", { email: "jdoe@elsewhere.example", role: "member", password: "local-pass-12345" });
+    expect(other.statusCode).toBe(201);
+    const local = new Agent(app);
+    await local.post("/api/v1/auth/login", { username: "jdoe@elsewhere.example", password: "local-pass-12345" });
+    expect((await local.get("/api/v1/auth/session")).json().user.username).toBe("jdoe");
+
+    const jdoe = new Agent(app);
+    expect((await jdoe.post("/api/v1/auth/login", { username: "CORP\\jdoe", password: "jdoe-pass-1" })).statusCode).toBe(200);
+    expect((await jdoe.get("/api/v1/auth/session")).json().user).toMatchObject({ username: "jdoe", email: "john.doe@corp.example.com", name: "John Doe", profileComplete: false });
+    expect((await local.get("/api/v1/auth/session")).json().user.username).toBe("jdoe2");
+
+    // Only the name and team are saved; a username or email sent along is ignored.
+    const saved = await jdoe.put("/api/v1/me/profile", { name: "Johnny Doe", team: "Firmware", username: "johnny", email: "x@y.z" });
+    expect(saved.json()).toMatchObject({ name: "Johnny Doe", username: "jdoe", team: "Firmware" });
+    // Signing in again keeps the name they chose rather than the directory's.
+    await new Agent(app).post("/api/v1/auth/login", { username: "jdoe", password: "jdoe-pass-1" });
+    expect((await jdoe.get("/api/v1/me/profile")).json()).toMatchObject({ name: "Johnny Doe", username: "jdoe", email: "john.doe@corp.example.com", completed: true });
+  });
 });

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { createLocalJWKSet, jwtVerify } from "jose";
 import type { OidcConfig } from "./config.js";
+import { setAccountUsername } from "./profile.js";
 import { type Ctx, HttpError, type Role } from "./http.js";
 import { createSession } from "./auth.js";
 
@@ -107,6 +108,9 @@ export function oidcRoutes(app: FastifyInstance, ctx: Ctx) {
       const raw = claims[cfg.groupsClaim];
       const groups = (Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : []).map(String);
       const user = await upsertOidcUser(ctx, store.id, cfg, { subject: String(claims.sub), email, name: typeof claims.name === "string" ? claims.name : undefined, groups });
+      // The username is the company account name: the part before the @ of what the provider signs them in as.
+      const account = typeof claims.preferred_username === "string" && claims.preferred_username.trim() ? claims.preferred_username : email;
+      await setAccountUsername(ctx.db, store.id, user.id, account);
       if (user.status !== "active") return fail(reply, "disabled");
       reply.clearCookie(COOKIE, { path: `${ctx.config.basePath}/api/v1/auth/oidc` });
       await createSession(ctx, reply, req, user);

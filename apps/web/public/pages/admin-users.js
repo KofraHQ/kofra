@@ -16,7 +16,7 @@ export async function render(view, ctx) {
     <div class="page-head"><div><h1>People</h1>
       <p>${settings.ldapEnabled ? "Directory (LDAP) accounts are added automatically the first time they sign in. Their role follows your group mapping." : "Add local accounts here, or connect your directory (LDAP / Active Directory) so people sign in with their company account."}</p></div>
       <button class="btn btn-primary" type="button" data-action="add">${icon("plus")}<span>Add person</span></button></div>
-    <div class="card"><div class="toolbar"><label class="input-icon"><span class="sr-only">Filter</span>${icon("search", "icon-sm")}<input class="input" id="filter" type="search" placeholder="Filter by name or email"></label>
+    <div class="card"><div class="toolbar"><label class="input-icon"><span class="sr-only">Filter</span>${icon("search", "icon-sm")}<input class="input" id="filter" type="search" placeholder="Filter by name, username, email or team"></label>
       <span class="meta">${items.length} people</span></div>
       <div class="table-wrap"><table><thead><tr><th>Person</th><th>Access</th><th>Roles</th><th class="col-signin">Sign-in</th><th class="col-updated">Last active</th><th>Status</th><th></th></tr></thead>
       <tbody id="rows">${items.map((u) => row(u, ctx.user.id, isAdmin, !!roles)).join("")}</tbody></table></div></div>
@@ -113,7 +113,7 @@ function row(u, me, isAdmin, rolesEditable) {
   // Only admins change admins.
   const locked = self || (!isAdmin && u.role === "admin");
   return `<tr>
-    <td><div class="person"><span class="avatar">${esc(initials(u.name || u.email))}</span><div class="person-text"><span class="name-line"><b>${esc(u.name || u.email.split("@")[0])}</b>${self ? `<span class="badge">You</span>` : ""}</span><span class="email">${esc(u.email)}</span></div></div></td>
+    <td><div class="person"><span class="avatar">${esc(initials(u.name || u.email))}</span><div class="person-text"><span class="name-line"><b>${esc(u.name || u.email.split("@")[0])}</b>${self ? `<span class="badge">You</span>` : ""}</span><span class="email">${u.username ? `@${esc(u.username)} · ` : ""}${esc(u.email)}${u.team ? ` · ${esc(u.team)}` : ""}</span></div></div></td>
     <td><select class="select select-sm" data-role="${u.id}" ${locked ? "disabled" : ""} aria-label="Access for ${esc(u.email)}">${Object.entries(ROLES).filter(([k]) => isAdmin || k !== "admin" || u.role === "admin").map(([k, v]) => `<option value="${k}" ${k === u.role ? "selected" : ""}>${v}</option>`).join("")}</select></td>
     <td><div class="chip-row">${(u.roles ?? []).map((r) => `<span class="badge badge-brand">${esc(r.name)}</span>`).join("")}${rolesEditable ? `<button class="btn btn-ghost btn-sm" type="button" data-roles="${u.id}" aria-label="Roles for ${esc(u.email)}">${icon(u.roles?.length ? "pencil" : "plus", "icon-sm")}<span>${u.roles?.length ? "" : "Add"}</span></button>` : ""}${!rolesEditable && !u.roles?.length ? `<span class="text-muted">—</span>` : ""}</div></td>
     <td class="col-signin"><span class="badge">${u.authSource === "ldap" ? `${icon("users")}Directory` : `${icon("key-round")}Password`}</span></td>

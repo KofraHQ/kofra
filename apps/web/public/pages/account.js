@@ -1,4 +1,5 @@
 import { api, date, esc, icon, initials, timeAgo, toast, url } from "/assets/ui.js";
+import { bindProfileForm, profileFields } from "/assets/pages/profile-form.js";
 
 const ROLE_TEXT = {
   admin: "You can manage the store, people and every app.",
@@ -13,16 +14,22 @@ export async function render(view, ctx) {
   const canTokens = true;
   const publisher = u.role !== "member";
   const tokens = (await api("/api/v1/tokens")).items;
-  const email = await api("/api/v1/me/email");
+  const [email, profile] = await Promise.all([api("/api/v1/me/email"), api("/api/v1/me/profile")]);
   view.innerHTML = `
     <div class="narrow">
       <div class="page-head"><div><h1>Account</h1></div></div>
       <section class="card panel">
         <div class="profile"><span class="avatar avatar-lg">${esc(initials(u.name || u.email))}</span>
-          <div><b>${esc(u.name || u.email)}</b><span>${esc(u.email)}</span><span class="badge">${esc(u.role[0].toUpperCase() + u.role.slice(1))}</span></div>
+          <div><b data-profile-name>${esc(u.name || u.email)}</b><span class="profile-meta" data-profile-meta>${profileMeta(profile)}</span><span class="badge">${esc(u.role[0].toUpperCase() + u.role.slice(1))}</span></div>
           <button class="btn btn-secondary" type="button" data-action="logout">${icon("log-out")}<span>Sign out</span></button></div>
         <p class="help" style="margin-top:var(--s-4)">${ROLE_TEXT[u.role]} ${u.authSource === "ldap" ? "You sign in with your company directory account." : u.authSource === "oidc" ? "You sign in with your company's single sign-on." : ""}</p>
       </section>
+      <form class="card panel" id="profile-form" style="margin-top:var(--s-6)" novalidate>
+        <div class="panel-head"><h2>Your details</h2><p>Admins and publishers see these when you request access or apply to publish.</p></div>
+        ${profileFields(profile, { idPrefix: "acct", withIdentity: true })}
+        <div id="profile-msg" role="alert"></div>
+        <div class="form-actions"><button class="btn btn-secondary" type="submit">Save details</button></div>
+      </form>
       ${u.role === "member" ? `<section class="card panel" style="margin-top:var(--s-6)">
         <div class="panel-head"><h2>Developer access</h2><p>Want to publish apps here? Apply, and an admin will review it.</p></div>
         <a class="btn btn-secondary" href="/developer-access" data-link>${icon("user-check")}<span>Apply for developer access</span></a>
@@ -52,6 +59,13 @@ export async function render(view, ctx) {
         <ul class="token-list" id="tokens">${tokens.map(tokenRow).join("") || `<li class="token-empty">No tokens yet.</li>`}</ul>
       </section>` : ""}
     </div>`;
+
+  bindProfileForm(view.querySelector("#profile-form"), view.querySelector("#profile-msg"), async (saved) => {
+    Object.assign(u, { name: saved.name, username: saved.username, team: saved.team });
+    view.querySelector("[data-profile-name]").textContent = saved.name;
+    view.querySelector("[data-profile-meta]").innerHTML = profileMeta({ ...profile, ...saved });
+    toast("Details saved");
+  });
 
   view.querySelector("#pw-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -100,3 +114,5 @@ export async function render(view, ctx) {
 
 const tokenRow = (t) => `<li>${icon("key-round")}<div><b>${esc(t.name)}</b><span class="text-muted"><code>${esc(t.prefix)}…</code> · expires ${esc(date(t.expiresAt))} · ${t.lastUsedAt ? `used ${esc(timeAgo(t.lastUsedAt))}` : "never used"}</span></div>
   <button class="btn btn-ghost btn-sm" type="button" data-revoke="${t.id}">Revoke</button></li>`;
+
+const profileMeta = (p) => [p.username ? `@${esc(p.username)}` : "", esc(p.email), p.team ? esc(p.team) : ""].filter(Boolean).map((x) => `<span>${x}</span>`).join("");

@@ -41,8 +41,10 @@ Starting points are offered when there are no roles yet: *IT approvers*, *Releas
 
 ## Developer access
 
-Everyone starts as a **member**. Someone who wants to publish opens **Become a publisher**, writes
-a few sentences about what they want to publish, and applies. Admins see it under **Admin →
+Everyone starts as a **member**. Someone who wants to publish opens **Become a publisher**, answers
+the application questions (by default: the app's name, what it does and who it's for, the team
+that owns it, where it runs, a link to the source code and a support contact), and applies. Admins
+choose the questions under [Settings → Developer application](./settings#developer-application). Admins see it under **Admin →
 Developer requests** (with a count in the sidebar) and either **Approve** it, which makes the
 person a publisher straight away, or **Send back** with a note explaining why. Applicants see the
 outcome on the same page, and by email if [email](/configure/email) is set up. People can withdraw
@@ -50,6 +52,26 @@ an open application, and apply again after one is sent back.
 
 With LDAP group settings, an approved publisher keeps publisher access even when they aren't in
 your directory's publisher group.
+
+## Profiles
+
+Usernames and emails come from the account and can't be changed in the store:
+
+| How someone signs in | Username | Email |
+| --- | --- | --- |
+| Directory (Active Directory or LDAP) | Their directory account ID (`sAMAccountName`, or `uid` on other directories), set again at every sign-in | From the directory |
+| Single sign-on | The part before the @ of the name the provider signs them in with (`preferred_username`, or the email) | From the provider |
+| Store account (email and password) | The part before the @ of their email, with a number added if someone already has it | The address they sign in with |
+
+A directory or single sign-on account always gets its company name: if a store account already
+had that username, the store account moves to a numbered one.
+
+The first time someone signs in, Kofra asks only for their full name and their team. People can
+change those two later on **Account**, where the username and email are shown locked. Admins see
+the username, email and team on **People**, on developer requests and on access requests.
+
+The team on a profile describes where someone works. It doesn't give access to anything; access
+to team-only apps still comes from [Teams](./teams).
 
 ## Adding people
 

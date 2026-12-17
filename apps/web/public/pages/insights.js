@@ -146,7 +146,7 @@ try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(
     const pct = (v) => (v == null ? "–" : `${(v * 100).toFixed(v > 0.99 ? 2 : 1)}%`);
     $("health-body").innerHTML = items.length
       ? `<table class="compact"><thead><tr><th>Version</th><th>Adoption</th><th class="right">Sessions</th><th class="right">Crash-free sessions</th><th class="right">Crash-free users</th><th class="right">New issues</th><th>First seen</th></tr></thead>
-        <tbody>${items.map((v) => `<tr><td class="mono">${esc(v.version)}</td>
+        <tbody>${items.map((v) => `<tr><td class="ver">${esc(v.version)}</td>
           <td><div class="meter meter-inline"><span style="width:${Math.round(v.adoption * 100)}%"></span></div> <span class="num text-muted">${Math.round(v.adoption * 100)}% · ${compact(v.users)}</span></td>
           <td class="right num">${compact(v.sessions)}</td>
           <td class="right num ${crashTone(v.crashFreeSessions)}">${pct(v.crashFreeSessions)}</td>
@@ -191,7 +191,7 @@ try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(
             <span>By version: ${d.byVersion.map((v) => `${esc(v.version)} (${v.count})`).join(", ")}</span></div>
           ${d.stack ? `<pre class="code stack">${esc(d.stack)}</pre>` : ""}
           <table class="compact"><thead><tr><th>When</th><th>Version</th><th>Platform</th><th>Message</th></tr></thead><tbody>
-            ${d.recent.map((r) => `<tr><td class="text-muted">${esc(timeAgo(r.at))}</td><td class="mono">${esc(r.version ?? "")}</td><td>${esc([r.os, r.arch].filter(Boolean).join(" · "))}</td><td class="msg">${esc(r.message ?? "")}</td></tr>`).join("")}</tbody></table>
+            ${d.recent.map((r) => `<tr><td class="text-muted">${esc(timeAgo(r.at))}</td><td class="ver">${esc(r.version ?? "")}</td><td>${esc([r.os, r.arch].filter(Boolean).join(" · "))}</td><td class="msg">${esc(r.message ?? "")}</td></tr>`).join("")}</tbody></table>
           <div class="form-actions">${["open", "resolved", "ignored"].filter((s) => s !== d.status).map((s) => `<button class="btn ${s === "resolved" ? "btn-primary" : "btn-secondary"} btn-sm" type="button" data-status="${s}">${{ open: "Reopen", resolved: "Mark resolved", ignored: "Ignore" }[s]}</button>`).join("")}</div>`;
       }
     }

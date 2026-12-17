@@ -22,6 +22,8 @@ export interface LdapIdentity {
   email: string;
   name: string | null;
   groups: string[];
+  /** The directory's own account name (sAMAccountName in Active Directory, uid elsewhere). */
+  accountId?: string;
 }
 
 /** Why a sign-in didn't work. `message` is for logs and the settings test; `userMessage`, when set, may be shown to the person. */
@@ -253,7 +255,7 @@ async function searchThenBind(cfg: LdapConfig, username: string, password: strin
     // {{username}} is what was typed, exactly as before; {{upn}} is new.
     const filter = filterFor(cfg.userFilter, { username, upn: login?.upn ?? username });
     const { searchEntries } = await search(cfg, service, base, {
-      scope: "sub", filter, sizeLimit: 2, attributes: ["dn", "uid", cfg.emailAttribute, cfg.nameAttribute, "cn", "memberOf", "userPrincipalName"],
+      scope: "sub", filter, sizeLimit: 2, attributes: ["dn", "uid", "sAMAccountName", cfg.emailAttribute, cfg.nameAttribute, "cn", "memberOf", "userPrincipalName"],
     });
     if (searchEntries.length !== 1) return { ok: false, reason: "not-found", message: searchEntries.length ? "More than one person matches; the user filter needs to be narrower." : "Nobody in the directory matches that name." };
     const entry = searchEntries[0]!;
@@ -271,7 +273,8 @@ async function searchThenBind(cfg: LdapConfig, username: string, password: strin
 
     const groups = await groupsOf(cfg, service, entry, first(entry.uid) ?? username);
     const email = first(entry[cfg.emailAttribute]) ?? (username.includes("@") ? username : `${username}@ldap.local`);
-    return { ok: true, identity: { dn: entry.dn, email: String(email).toLowerCase(), name: first(entry[cfg.nameAttribute]) ?? first(entry.cn) ?? null, groups } };
+    const accountId = first(entry.sAMAccountName) ?? first(entry.uid) ?? login?.name ?? username;
+    return { ok: true, identity: { dn: entry.dn, email: String(email).toLowerCase(), name: first(entry[cfg.nameAttribute]) ?? first(entry.cn) ?? null, groups, accountId } };
   } catch (err) {
     return failure(err);
   } finally {
@@ -307,7 +310,8 @@ async function direct(cfg: LdapConfig, username: string, password: string, deps:
     const looksLikeEmail = (v?: string) => !!v && /^[^\s@=,]+@[^\s@=,]+\.[^\s@=,]+$/.test(v);
     const email = [first(entry[cfg.emailAttribute]), first(entry.mail), first(entry.userPrincipalName), login.upn, bindName].find(looksLikeEmail);
     if (!email) return { ok: false, reason: "config", message: "Signed in, but the directory has no email address for this person (no mail or userPrincipalName). Set a default domain." };
-    return { ok: true, identity: { dn: entry.dn, email: email.toLowerCase(), name: first(entry[cfg.nameAttribute]) ?? first(entry.displayName) ?? first(entry.cn) ?? null, groups } };
+    const accountId = first(entry.sAMAccountName) ?? first(entry.uid) ?? login.name;
+    return { ok: true, identity: { dn: entry.dn, email: email.toLowerCase(), name: first(entry[cfg.nameAttribute]) ?? first(entry.displayName) ?? first(entry.cn) ?? null, groups, accountId } };
   } catch (err) {
     return failure(err);
   } finally {
