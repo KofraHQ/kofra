@@ -71,7 +71,7 @@ export async function mountAppearance(root, store) {
         <div class="preview-frame theme-preview" id="theme-preview">
           <div class="tp-side">
             <div class="tp-brand"><span class="store-logo">${crateMark}</span><b>${esc(store.name)}</b></div>
-            <div class="tp-nav"><span aria-current="page">${icon("compass", "icon-sm")}Discover</span><span>${icon("layout-grid", "icon-sm")}All apps</span><span>${icon("clipboard-check", "icon-sm")}Approvals <i>2</i></span></div>
+            <div class="tp-nav"><span aria-current="page">${icon("house", "icon-sm")}Home</span><span>${icon("trophy", "icon-sm")}Top charts</span><span>${icon("layout-grid", "icon-sm")}All apps</span></div>
           </div>
           <div class="tp-main">
             <div class="tp-banner"><b>Welcome to ${esc(store.name)}</b><span>Every approved app, one click away.</span></div>

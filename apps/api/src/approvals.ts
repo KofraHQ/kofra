@@ -178,7 +178,7 @@ export function notifyStage(ctx: Ctx, storeId: string, r: Pending) {
     const body = mailer.compose({
       heading: `${r.app_name} ${r.version} is waiting for your approval`,
       paragraphs: [`${r.flow.name}${step}. Check the files and the details the publisher gave, then approve it or send it back.`],
-      button: { label: "Open the review queue", path: "/admin/review" },
+      button: { label: "Open the review queue", path: "/console/review" },
     });
     await mailer.sendAll(to.map((email) => ({ to: email, subject: `Approval needed: ${r.app_name} ${r.version}`, ...body })));
   })());

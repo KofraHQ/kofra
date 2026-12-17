@@ -58,7 +58,7 @@ export function accessRequestRoutes(app: FastifyInstance, ctx: Ctx) {
         const deciders = await ctx.db.query<{ email: string }>(
           "SELECT email FROM users WHERE store_id = $1 AND status = 'active' AND (role = 'admin' OR id = $2) AND id <> $3", [u.storeId, a.owner_id, u.id]);
         const who = u.name ? `${u.name} (${u.email})` : u.email;
-        const mail = mailer.compose({ heading: `Access requested for ${a.name}`, paragraphs: [`${who} would like to use ${a.name}.`, ...(note ? [`Their note:\n${note}`] : [])], button: { label: "Review the request", path: "/admin/access-requests" } });
+        const mail = mailer.compose({ heading: `Access requested for ${a.name}`, paragraphs: [`${who} would like to use ${a.name}.`, ...(note ? [`Their note:\n${note}`] : [])], button: { label: "Review the request", path: "/access-requests" } });
         await mailer.sendAll(deciders.filter((d) => realEmail(d.email)).map((d) => ({ to: d.email, subject: `${u.name || u.email} asked for access to ${a.name}`, ...mail })));
       })());
     }

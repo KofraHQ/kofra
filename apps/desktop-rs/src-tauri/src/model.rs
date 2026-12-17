@@ -181,6 +181,8 @@ pub struct User {
     pub email: String,
     pub name: Option<String>,
     pub role: String,
+    /// Whether the store's console on the website opens for them (admins and reviewers).
+    pub console: bool,
 }
 
 /// An app this computer installed through Kofra Desktop (`installed.json`, same format as before).

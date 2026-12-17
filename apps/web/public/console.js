@@ -107,7 +107,7 @@ export async function renderConsole(root, { token } = {}) {
           <p class="panel-blurb">Email (for password resets and alerts) is stored with the store itself, so you set it up under <b>Admin → Settings → Email</b> once the store exists.</p></section>`
       : `<section class="card panel" id="sec-email"><div class="panel-head"><h2>${icon("mail")}Email</h2><span class="badge badge-dot" id="email-status">Checking…</span></div>
           <p class="panel-blurb">Password reset emails, access requests and alerts are sent through your own mail server.</p>
-          <a class="btn btn-secondary btn-sm" href="/admin/settings#email" data-link>Open email settings</a></section>`;
+          <a class="btn btn-secondary btn-sm" href="/console/settings#email" data-link>Open email settings</a></section>`;
     root.innerHTML = `
       <div class="console">
         <nav class="console-nav" aria-label="Settings sections">

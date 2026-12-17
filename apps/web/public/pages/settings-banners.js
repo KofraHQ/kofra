@@ -11,7 +11,7 @@ export async function mountBanners(el, home) {
   let editing = null;
 
   el.innerHTML = `
-    <div class="panel-head"><h2>${icon("image")} Discover banners</h2>
+    <div class="panel-head"><h2>${icon("image")} Home banners</h2>
       <p>Kofra designs a banner for each featured or newly launched app from its name, logo and colours, so nobody has to make artwork app by app. Add your own for news, events or anything else. They show first.</p></div>
     <label class="switch-row"><input type="checkbox" data-auto="featured" ${state.featured ? "checked" : ""}><span><b>Featured apps</b><small>Apps you promote, or the most installed this month when none are promoted.</small></span></label>
     <label class="switch-row"><input type="checkbox" data-auto="newApps" ${state.newApps ? "checked" : ""}><span><b>Just launched</b><small>Apps first published in the last 30 days.</small></span></label>
@@ -61,7 +61,7 @@ export async function mountBanners(el, home) {
           <button class="btn btn-ghost btn-icon btn-sm" type="button" data-edit aria-label="Edit">${icon("pencil", "icon-sm")}</button>
           <button class="btn btn-ghost btn-icon btn-sm" type="button" data-delete aria-label="Remove">${icon("trash-2", "icon-sm")}</button>
         </div></li>`).join("")
-      : `<li class="banner-empty">${icon("image")}<span>No banners of your own yet. Discover shows the ones Kofra makes from your apps.</span></li>`;
+      : `<li class="banner-empty">${icon("image")}<span>No banners of your own yet. Home shows the ones Kofra makes from your apps.</span></li>`;
     el.querySelector("[data-add]").disabled = state.banners.length >= 10;
   };
   draw();

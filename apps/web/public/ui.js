@@ -19,7 +19,7 @@ export const storeOrigin = location.origin + BASE;
 
 /** Whether a sidebar link is the page being shown (All apps also covers app pages, matching their breadcrumb). */
 export const isCurrentPath = (href, path) =>
-  href === "/" || href === "/admin" ? path === href : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
+  href === "/" || href === "/console" ? path === href : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
 
 export const crateMark = `<svg class="kofra-mark" viewBox="0 0 120 120" aria-hidden="true"><rect x="22" y="20" width="76" height="14" rx="5" fill="#F59E0B"/><rect x="26" y="38" width="68" height="22" rx="6" fill="currentColor"/><rect x="26" y="64" width="68" height="22" rx="6" fill="currentColor"/><path d="M14 102q11.5-8 23 0t23 0t23 0t23 0" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>`;
 
@@ -245,62 +245,125 @@ export const can = (user, permission) => !!user && (user.role === "admin" || !!u
 export function mayOpen(user, need) {
   if (need === "member") return true;
   if (!user) return false;
+  if (need === "signed-in") return true;
+  if (need === "console") return canOpenConsole(user);
   if (need === "approver") return user.role === "admin" || !!user.approver;
   if (need.startsWith("perm:")) return can(user, need.slice(5));
   if (need.startsWith("publisher|")) return user.role !== "member" || can(user, need.slice(10));
   return ({ member: 0, publisher: 1, admin: 2 })[user.role] >= ({ member: 0, publisher: 1, admin: 2 })[need];
 }
 
-export function sidebarHTML({ storeName, logo = null, path = "/", user, counts = {} }) {
-  const role = user?.role ?? "member";
-  const link = (href, label, ic, count) => {
-    const current = isCurrentPath(href, path);
-    return `<a href="${href}" data-link ${current ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${count ? `<span class="count">${count}</span>` : ""}</a>`;
-  };
-  const publishing = role !== "member"
-    ? `<nav class="nav-group nav" aria-label="Publishing"><div class="nav-title">Publishing</div>
-        ${link("/my-apps", "My apps", "package")}
-        ${link("/publish", "Publish an app", "upload")}
-        ${can(user, "access.review") ? "" : link("/admin/access-requests", "Access requests", "lock", counts.access)}
-      </nav>` : "";
-  const developer = role === "member"
-    ? `<nav class="nav-group nav" aria-label="Publishing"><div class="nav-title">Publishing</div>
-        ${link("/developer-access", "Become a publisher", "user-check")}
-      </nav>` : "";
-  // Admins see everything; people with a custom role see the pages their responsibilities open.
-  const isAdmin = role === "admin";
-  const adminLinks = [
-    isAdmin && link("/admin", "Overview", "chart-column"),
-    (isAdmin || user?.approver) && link("/admin/review", "Approvals", "clipboard-check", counts.review),
-    can(user, "developers.review") && link("/admin/developers", "Developer requests", "user-check", counts.developers),
-    can(user, "access.review") && link("/admin/access-requests", "Access requests", "lock", counts.access),
-    can(user, "teams.manage") && link("/admin/teams", "Teams", "layers"),
-    can(user, "people.manage") && link("/admin/users", "People", "users"),
-    isAdmin && link("/admin/roles", "Roles", "id-card"),
-    isAdmin && link("/admin/flows", "Approval flows", "route"),
-    can(user, "announcements.manage") && link("/admin/announcements", "Announcements", "bell"),
-    isAdmin && link("/admin/settings", "Settings", "settings"),
-    isAdmin && link("/admin/server", "Server", "box"),
+/* ---------- categories ---------- */
+
+/** The store's categories are its app types, in this order, each shown only once an app of that type exists. */
+export const CATEGORY_ORDER = ["windows", "macos", "linux", "android", "vscode-extension", "browser-extension", "mcp-server", "firmware", "ios", "python", "web", "generic"];
+const CATEGORY_LABEL = { windows: "Windows", macos: "Mac", linux: "Linux", android: "Android", "vscode-extension": "VS Code extensions", "browser-extension": "Browser extensions", "mcp-server": "MCP servers", firmware: "Firmware", ios: "iOS", python: "Python packages", web: "Web apps", generic: "Files" };
+export const categoryLabel = (type) => CATEGORY_LABEL[type] ?? typeOf(type).plural;
+/** The categories that have apps, in store order, with how many each has. */
+export function categoriesOf(apps) {
+  const n = {};
+  for (const a of apps ?? []) n[a.type] = (n[a.type] ?? 0) + 1;
+  const known = CATEGORY_ORDER.filter((t) => n[t]);
+  const other = Object.keys(n).filter((t) => !CATEGORY_ORDER.includes(t)).sort();
+  return [...known, ...other].map((type) => ({ type, label: categoryLabel(type), count: n[type] }));
+}
+
+/* ---------- console ---------- */
+
+/** Whether someone may open the console: admins, reviewers and anyone with a responsibility. The server checks this too. */
+export const canOpenConsole = (user) => !!user && (user.role === "admin" || !!user.approver || (user.permissions ?? []).length > 0);
+export const inConsole = (path) => path === "/console" || path.startsWith("/console/");
+
+/** The console's pages this person can open, in sidebar order. Reviewers see the review queue and the apps. */
+export function consoleLinks(user, counts = {}) {
+  const isAdmin = user?.role === "admin";
+  const reviewer = isAdmin || !!user?.approver;
+  return [
+    isAdmin && ["/console", "Overview", "chart-column"],
+    reviewer && ["/console/review", "Review queue", "clipboard-check", counts.review],
+    canOpenConsole(user) && ["/console/apps", "Apps", "package"],
+    can(user, "developers.review") && ["/console/developers", "Developer requests", "user-check", counts.developers],
+    can(user, "access.review") && ["/console/access-requests", "Access requests", "lock", counts.access],
+    can(user, "teams.manage") && ["/console/teams", "Teams", "layers"],
+    can(user, "people.manage") && ["/console/people", "People", "users"],
+    isAdmin && ["/console/roles", "Roles", "id-card"],
+    isAdmin && ["/console/flows", "Approval flows", "route"],
+    can(user, "announcements.manage") && ["/console/announcements", "Announcements", "bell"],
+    isAdmin && ["/console/settings", "Settings", "settings"],
+    isAdmin && ["/console/server", "Server", "box"],
   ].filter(Boolean);
-  const admin = adminLinks.length
-    ? `<nav class="nav-group nav" aria-label="${isAdmin ? "Admin" : "Responsibilities"}"><div class="nav-title">${isAdmin ? "Admin" : "Responsibilities"}</div>
-        ${adminLinks.join("")}
-      </nav>` : "";
+}
+
+/* ---------- sidebars ---------- */
+
+const navLink = (path) => (href, label, ic, count) =>
+  `<a href="${href}" data-link ${isCurrentPath(href, path) ? 'aria-current="page"' : ""}>${icon(ic)}<span>${esc(label)}</span>${count ? `<span class="count">${count}</span>` : ""}</a>`;
+
+/** The person's name in the corner. It opens a small menu: account, the console for those who may use it, signing out. */
+function userMenuHTML(user, path) {
+  if (!user) return `<a class="btn btn-secondary btn-sm" style="width:100%" href="/login">${icon("log-in")}<span>Sign in</span></a>`;
+  const consoleItem = inConsole(path)
+    ? `<a href="/" data-link role="menuitem">${icon("arrow-left")}<span>Back to the store</span></a>`
+    : canOpenConsole(user) ? `<a href="/console" data-link role="menuitem">${icon("layout-dashboard")}<span>Open console</span></a>` : "";
+  return `<details class="user-menu">
+    <summary class="user" aria-label="Account menu"><span class="avatar">${esc(initials(user.name || user.email))}</span>
+      <span class="who"><b>${esc(user.name || user.email.split("@")[0])}</b><span>${esc(user.email)}</span></span>${icon("chevrons-up-down", "icon-sm")}</summary>
+    <div class="menu" role="menu">
+      <a href="/account" data-link role="menuitem">${icon("user")}<span>Account</span></a>
+      ${consoleItem}
+      <button type="button" role="menuitem" data-action="sign-out">${icon("log-out")}<span>Sign out</span></button>
+    </div>
+  </details>`;
+}
+
+/** The store's sidebar, the same for everyone: browse, categories, library, and a way to publish. */
+export function sidebarHTML({ storeName, logo = null, path = "/", user, counts = {}, categories = null }) {
+  if (inConsole(path)) return consoleSidebarHTML({ storeName, logo, path, user, counts });
+  const link = navLink(path);
+  const role = user?.role ?? "member";
+  const cats = categories === null
+    ? `<div class="nav-skeleton"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>`
+    : categories.map((c) => link(`/category/${c.type}`, c.label, typeOf(c.type).icon)).join("");
+  // Publishers keep their apps one click away; everyone else is invited to apply.
+  const publish = !user ? "" : role !== "member"
+    ? `<a class="publish-cta" href="/my-apps" data-link ${path === "/my-apps" || path.startsWith("/manage/") || path === "/publish" ? 'aria-current="page"' : ""}>${icon("package")}<span><b>My apps</b><span>Publish and manage</span></span>${counts.access ? `<span class="count">${counts.access}</span>` : ""}</a>`
+    : `<a class="publish-cta" href="/developer-access" data-link ${path === "/developer-access" ? 'aria-current="page"' : ""}>${icon("upload")}<span><b>Publish an app</b><span>Share your tools with everyone</span></span></a>`;
   return `
     <a class="store-switch" href="/" data-link aria-label="${esc(storeName)} home">
       ${storeLogoHTML(logo, storeName)}
       ${isWideLogo(logo) ? "" : `<span style="min-width:0"><span class="name">${esc(storeName)}</span><span class="sub">App store</span></span>`}
     </a>
     <div class="sidebar-nav">
-    <nav class="nav-group nav" aria-label="Browse">${link("/", "Discover", "compass")}${link("/browse", "All apps", "layout-grid")}${desktop ? link("/installed", "Installed", "package", counts.updates) : ""}</nav>
-    ${publishing}
-    ${developer}
-    ${admin}
+      <nav class="nav-group nav" aria-label="Browse">
+        ${link("/", "Home", "house")}${link("/top", "Top charts", "trophy")}${link("/new", "New releases", "sparkles")}${link("/updates", "Updates", "refresh-cw")}${link("/browse", "All apps", "layout-grid")}
+      </nav>
+      ${categories?.length === 0 ? "" : `<nav class="nav-group nav" aria-label="Categories"><div class="nav-title">Categories</div>${cats}</nav>`}
+      ${user || desktop ? `<nav class="nav-group nav" aria-label="Library"><div class="nav-title">Library</div>
+        ${user ? link("/downloads", "My downloads", "hard-drive-download") : ""}
+        ${desktop ? link("/installed", "Installed", "package", counts.updates) : link("/desktop", "Kofra Desktop", "monitor")}
+      </nav>` : ""}
     </div>
     <div class="sidebar-foot">
-      ${desktop ? "" : `<a class="desktop-link" href="/desktop" data-link>${icon("monitor")}<span><b>Kofra Desktop</b><span>Install apps in one click</span></span></a>`}
-      ${user ? `<a class="user" href="/account" data-link><span class="avatar">${esc(initials(user.name || user.email))}</span>
-        <span class="who"><b>${esc(user.name || user.email.split("@")[0])}</b><span>${esc(user.email)}</span></span></a>` : ""}
+      ${publish}
+      ${userMenuHTML(user, path)}
+    </div>`;
+}
+
+/** The console's own sidebar: the store's administration, for admins, reviewers and people with a responsibility. */
+export function consoleSidebarHTML({ storeName, logo = null, path = "/console", user, counts = {} }) {
+  const link = navLink(path);
+  const links = consoleLinks(user, counts).map(([href, label, ic, n]) => link(href, label, ic, n)).join("");
+  return `
+    <a class="store-switch console-switch" href="/console" data-link aria-label="${esc(storeName)} console">
+      ${storeLogoHTML(logo, storeName)}
+      <span style="min-width:0"><span class="name">${esc(isWideLogo(logo) ? "Console" : storeName)}</span><span class="sub">Console</span></span>
+    </a>
+    <div class="sidebar-nav">
+      <nav class="nav-group nav" aria-label="${user?.role === "admin" ? "Admin" : "Responsibilities"}"><div class="nav-title">${user?.role === "admin" ? "Admin" : "Your responsibilities"}</div>${links}</nav>
+    </div>
+    <div class="sidebar-foot">
+      <a class="back-to-store" href="/" data-link>${icon("arrow-left")}<span>Back to the store</span></a>
+      ${userMenuHTML(user, path)}
     </div>`;
 }
 
@@ -326,13 +389,13 @@ document.addEventListener("click", (e) => {
   document.querySelectorAll("[data-theme-toggle]").forEach((b) => b.outerHTML = themeToggleHTML(b.classList.contains("theme-corner") ? "theme-corner" : ""));
 });
 
-export function topbarHTML(crumbs, { showPublish = true, showTheme = true } = {}) {
+export function topbarHTML(crumbs, { showPublish = true, showTheme = true, showSearch = true } = {}) {
   const items = (Array.isArray(crumbs) ? crumbs : [[crumbs]]).map(([label, href], i, all) =>
     i === all.length - 1 ? `<span aria-current="page">${esc(label)}</span>` : `<a href="${href}" data-link>${esc(label)}</a>${icon("chevron-right")}`).join("");
   return `
     <button class="btn btn-ghost btn-icon btn-sm menu-btn" type="button" aria-label="Open navigation" data-action="nav">${icon("list")}</button>
     <div class="crumbs">${items}</div>
-    <button class="search-trigger" type="button" data-action="search">${icon("search", "icon-sm")}<span>Search apps…</span><kbd>${searchKey}</kbd></button>
+    ${showSearch ? `<button class="search-trigger" type="button" data-action="search">${icon("search", "icon-sm")}<span>Search apps…</span><kbd>${searchKey}</kbd></button>` : `<span class="topbar-spacer"></span>`}
     ${showTheme ? themeToggleHTML() : ""}
     ${showPublish ? `<a class="btn btn-primary btn-sm" href="/publish" data-link>${icon("upload")}<span>Publish</span></a>` : ""}`;
 }

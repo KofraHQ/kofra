@@ -2,7 +2,7 @@ import type { MultipartFile } from "@fastify/multipart";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { type Arch, type Os, detectArch, detectClient, detectOs, pickArtifact } from "./detect.js";
-import { type FlowSnapshot, STORE_REVIEW, checkDetails, flowForRelease, notifyStage, stageAccess } from "./approvals.js";
+import { type FlowSnapshot, STORE_REVIEW, checkDetails, flowForRelease, isApprover, notifyStage, stageAccess } from "./approvals.js";
 import { type Ctx, type CurrentUser, HttpError, can, requirePermission, requirePublisherOr, requireScope, requireUser } from "./http.js";
 import { queueStaticChecks, runNetworkChecks } from "./netcheck.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
@@ -133,7 +133,7 @@ export async function storeImage(ctx: Ctx, file: MultipartFile): Promise<StoredF
 const LIST_SQL = `
   SELECT a.id, a.slug, a.type, a.category, a.icon_key AS "iconKey", a.owner_id AS "ownerId",
          l.title AS name, l.short_description AS summary,
-         coalesce(u.name, u.email) AS publisher,
+         coalesce(u.name, u.email) AS publisher, u.team AS team,
          r.version, r.channel, r.published_at AS "updatedAt", r.id AS "releaseId", r.source,
          coalesce(f.files, '[]'::json) AS files,
          coalesce(d.n, 0)::int AS downloads,
@@ -194,7 +194,7 @@ function presentListRow(row: ListRow, client: { os: string; arch: string }) {
 /* ---------------- routes ---------------- */
 
 export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
-  type ListQuery = { Querystring: { type?: string; q?: string; os?: string; arch?: string; mine?: string } };
+  type ListQuery = { Querystring: { type?: string; q?: string; os?: string; arch?: string; mine?: string; downloaded?: string; all?: string } };
 
   app.get<ListQuery>("/api/v1/apps", async (req) => {
     const user = await viewer(ctx, req);
@@ -208,8 +208,22 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       const u = requirePublisherOr(req, "apps.manage");
       params.push(u.id);
       sql += ` AND (a.owner_id = $${params.length} OR ${u.role === "admin" || can(u, "apps.manage") ? "true" : "false"})`;
+    } else if (req.query.all === "1") {
+      // The console's app list: every app, released or not, for the people who look after the store.
+      const u = requireUser(req);
+      if (!(can(u, "apps.manage") || can(u, "releases.review") || (await isApprover(ctx.db, u)))) throw new HttpError(403, "Only the store's admins and reviewers see every app");
     } else {
       sql += " AND r.id IS NOT NULL";
+    }
+    // My downloads: the apps this person has downloaded, most recent first.
+    let downloaded: Map<string, string> | null = null;
+    if (req.query.downloaded === "1") {
+      const u = requireUser(req);
+      params.push(u.id);
+      sql += ` AND EXISTS (SELECT 1 FROM downloads dl WHERE dl.app_id = a.id AND dl.user_id = $${params.length})`;
+      const last = await ctx.db.query<{ app_id: string; at: string }>(
+        "SELECT app_id, max(at) AS at FROM downloads WHERE user_id = $1 AND store_id = $2 GROUP BY app_id", [u.id, store.id]);
+      downloaded = new Map(last.map((r) => [r.app_id, new Date(r.at).toISOString()]));
     }
     if (req.query.type) {
       params.push(req.query.type);
@@ -223,6 +237,10 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     // Apps with a build for this device come first, then the most recently updated.
     const time = (v: unknown) => (v ? new Date(v as string).getTime() : 0);
     rows.sort((a, b) => Number(!!b.match) - Number(!!a.match) || time(b.updatedAt) - time(a.updatedAt));
+    if (downloaded) {
+      for (const r of rows) (r as Record<string, unknown>).downloadedAt = downloaded.get(r.id) ?? null;
+      rows.sort((a, b) => time((b as Record<string, unknown>).downloadedAt) - time((a as Record<string, unknown>).downloadedAt));
+    }
     void user;
     return { client, items: rows, total: rows.length };
   });

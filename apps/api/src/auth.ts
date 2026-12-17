@@ -232,6 +232,9 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
       "SELECT auth_source, username, team, profile_done_at IS NOT NULL AS profile_done FROM users WHERE id = $1", [u.id]);
     const roles = await ctx.db.query<{ id: string; name: string }>(
       "SELECT r.id, r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1 ORDER BY lower(r.name)", [u.id]);
+    const approver = await isApprover(ctx.db, u);
+    const rolePerms = (await ctx.db.one<{ p: string[] }>(
+      "SELECT coalesce(array_agg(DISTINCT p), '{}') AS p FROM user_roles ur JOIN roles r ON r.id = ur.role_id, unnest(r.permissions) p WHERE ur.user_id = $1", [u.id]))?.p ?? [];
     return {
       user: {
         ...publicUser({ ...u, auth_source: row?.auth_source }),
@@ -242,7 +245,10 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
         // What this person may do beyond their base role: every responsibility for admins, their roles' for others.
         permissions: PERMISSION_KEYS.filter((p) => can(u, p as Permission)),
         roles,
-        approver: await isApprover(ctx.db, u),
+        approver,
+        // Whether the console on the website opens for them. Kofra Desktop signs in with a token,
+        // which carries no role permissions, so this reads their roles directly. The console checks again.
+        console: u.role === "admin" || rolePerms.length > 0 || approver,
       },
     };
   });

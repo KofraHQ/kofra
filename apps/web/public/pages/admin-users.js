@@ -32,8 +32,8 @@ export async function render(view, ctx) {
     </form></dialog>
     <dialog class="modal" id="roles-dialog"><form id="roles-form" novalidate>
       <h2 id="roles-title">Roles</h2>
-      <p class="text-muted">Roles add responsibilities on top of the person's access. <a class="text-link" href="/admin/roles" data-link>Manage roles</a></p>
-      <div class="perm-list">${(roles ?? []).map((r) => `<label class="switch-row"><input type="checkbox" name="role" value="${r.id}"><span><b>${esc(r.name)}</b><small>${esc(r.description || (r.permissions.length ? `${r.permissions.length} responsibilities` : "Approves flow steps"))}</small></span></label>`).join("") || `<p class="text-muted">No roles yet. <a class="text-link" href="/admin/roles" data-link>Create one</a>.</p>`}</div>
+      <p class="text-muted">Roles add responsibilities on top of the person's access. <a class="text-link" href="/console/roles" data-link>Manage roles</a></p>
+      <div class="perm-list">${(roles ?? []).map((r) => `<label class="switch-row"><input type="checkbox" name="role" value="${r.id}"><span><b>${esc(r.name)}</b><small>${esc(r.description || (r.permissions.length ? `${r.permissions.length} responsibilities` : "Approves flow steps"))}</small></span></label>`).join("") || `<p class="text-muted">No roles yet. <a class="text-link" href="/console/roles" data-link>Create one</a>.</p>`}</div>
       <div class="form-actions"><button class="btn btn-ghost" type="button" data-action="roles-cancel">Cancel</button><button class="btn btn-primary" type="submit">Save</button></div>
     </form></dialog>`;
   const rolesDialog = view.querySelector("#roles-dialog");
@@ -45,7 +45,7 @@ export async function render(view, ctx) {
       await api(`/api/v1/users/${rolesFor}/roles`, { method: "PUT", body: { ids: [...rolesForm.querySelectorAll('[name="role"]:checked')].map((c) => c.value) } });
       rolesDialog.close();
       toast("Roles updated");
-      ctx.navigate("/admin/users", { replace: true });
+      ctx.navigate("/console/people", { replace: true });
     } catch (err) { toast(err.message, "error"); }
   });
   const dialog = view.querySelector("#add-dialog");
@@ -78,7 +78,7 @@ export async function render(view, ctx) {
       await api("/api/v1/users", { method: "POST", body: Object.fromEntries(new FormData(form)) });
       dialog.close();
       toast("Person added");
-      ctx.navigate("/admin/users", { replace: true });
+      ctx.navigate("/console/people", { replace: true });
     } catch (err) {
       msg.innerHTML = `<div class="alert alert-danger">${icon("triangle-alert")}<span>${esc(err instanceof ApiError ? err.message : "Couldn't add")}</span></div>`;
     }
@@ -99,7 +99,7 @@ export async function render(view, ctx) {
     try {
       await api(`/api/v1/users/${id}`, { method: "PATCH", body: { status } });
       toast(status === "disabled" ? "Access removed" : "Access restored");
-      ctx.navigate("/admin/users", { replace: true });
+      ctx.navigate("/console/people", { replace: true });
     } catch (err) { toast(err.message, "error"); }
   });
   view.querySelector("#filter").addEventListener("input", (e) => {

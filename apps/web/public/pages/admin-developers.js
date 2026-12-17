@@ -9,7 +9,7 @@ export async function render(view, ctx) {
 
   view.innerHTML = `
     <div class="page-head"><div><h1>Developer requests</h1>
-      <p>Everyone signs in as a member. People who want to publish apply here. Approving makes them a publisher; sending back tells them why. <a class="text-link" href="/admin/settings#developer-form" data-link>Change the questions</a></p></div>
+      <p>Everyone signs in as a member. People who want to publish apply here. Approving makes them a publisher; sending back tells them why. <a class="text-link" href="/console/settings#developer-form" data-link>Change the questions</a></p></div>
       <label class="check-pill"><input type="checkbox" id="all"><span>Show decided</span></label></div>
     <div id="list"></div>
     <dialog class="modal" id="reject-dialog"><form method="dialog" id="reject-form">

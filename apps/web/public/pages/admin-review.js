@@ -5,16 +5,16 @@ import { OS, api, bytes, emptyState, esc, icon, platformLabel, timeAgo, toast, t
  * decision so far. Reviewers and admins see every waiting release; team and role approvers see the ones at their step.
  */
 export async function render(view, ctx) {
-  ctx.setTitle("Approvals");
-  ctx.setCrumbs([["Admin"], ["Approvals"]]);
+  ctx.setTitle("Review queue");
+  ctx.setCrumbs([["Admin"], ["Review queue"]]);
   const { items, allowedHosts } = await api("/api/v1/approvals");
   const mine = items.filter((r) => r.canDecide && !r.ownRelease);
   const others = items.filter((r) => !(r.canDecide && !r.ownRelease));
   const admin = ctx.user.role === "admin";
   view.innerHTML = `
-    <div class="page-head"><div><h1>Approvals</h1>
+    <div class="page-head"><div><h1>Review queue</h1>
       <p>Releases waiting for a decision. Check the files and the details the publisher gave, then approve your step or send it back with a reason.</p></div>
-      ${admin ? `<a class="btn btn-secondary" href="/admin/flows" data-link>${icon("route")}<span>Approval flows</span></a>` : ""}</div>
+      ${admin ? `<a class="btn btn-secondary" href="/console/flows" data-link>${icon("route")}<span>Approval flows</span></a>` : ""}</div>
     <div id="queue">
       ${mine.length ? mine.map((r) => card(r, admin)).join("") : `<div class="card">${emptyState("clipboard-check", "Nothing waiting for you", "Releases that need your approval will appear here.")}</div>`}
       ${others.length ? `<h2 class="section-title" style="margin-top:var(--s-8)">Waiting on others</h2>${others.map((r) => card(r, admin)).join("")}` : ""}

@@ -179,7 +179,7 @@ export async function render(view, ctx) {
   const slug = new URLSearchParams(location.search).get("app");
   if (slug) {
     const a = await api(`/api/v1/apps/${encodeURIComponent(slug)}`).catch(() => null);
-    history.replaceState(null, "", "/admin/announcements");
+    history.replaceState(null, "", "/console/announcements");
     if (a) {
       const v = a.latest?.version;
       open({

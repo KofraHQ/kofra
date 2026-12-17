@@ -11,7 +11,7 @@ export async function render(view, ctx) {
 
   view.innerHTML = `
     <div class="page-head"><div><h1>Overview</h1><p>How ${esc(ctx.store.name)} is being used.</p></div>
-      ${t.pendingReview ? `<a class="btn btn-primary" href="/admin/review" data-link>${icon("clipboard-check")}<span>Review ${t.pendingReview} release${t.pendingReview > 1 ? "s" : ""}</span></a>` : ""}</div>
+      ${t.pendingReview ? `<a class="btn btn-primary" href="/console/review" data-link>${icon("clipboard-check")}<span>Review ${t.pendingReview} release${t.pendingReview > 1 ? "s" : ""}</span></a>` : ""}</div>
     <section class="ai-card" id="ai" style="margin-bottom:var(--s-6)">
       <h2>${icon("sparkles")}Store insights</h2>
       ${ctx.store.aiEnabled
@@ -19,7 +19,7 @@ export async function render(view, ctx) {
            <div style="margin-top:var(--s-4)"><button class="btn btn-primary" type="button" data-action="insights">${icon("sparkles")}<span>Analyse the store</span></button></div>
            <div id="ai-out"></div>`
         : `<p class="text-muted">Connect an AI endpoint (any OpenAI-compatible API, including self-hosted models) to get written insights about your store.</p>
-           <div style="margin-top:var(--s-4)"><a class="btn btn-secondary" href="/admin/settings#ai" data-link>Connect AI</a></div>`}
+           <div style="margin-top:var(--s-4)"><a class="btn btn-secondary" href="/console/settings#ai" data-link>Connect AI</a></div>`}
     </section>
     <div class="kpis">
       ${kpi("Installs, 30 days", compact(t.downloads30d), `${compact(t.downloads)} all time`)}

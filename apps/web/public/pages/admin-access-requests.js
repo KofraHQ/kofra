@@ -2,7 +2,7 @@ import { api, date, emptyState, esc, icon, initials, timeAgo, toast } from "/ass
 
 export async function render(view, ctx) {
   ctx.setTitle("Access requests");
-  ctx.setCrumbs([["Access requests"]]);
+  ctx.setCrumbs(location.pathname.endsWith("/console/access-requests") ? [["Access requests"]] : [["My apps", "/my-apps"], ["Access requests"]]);
   let showAll = false;
   let rejecting = null;
 

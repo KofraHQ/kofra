@@ -52,6 +52,19 @@ impl AppState {
         Ok(Client::new(&url, s.token))
     }
 
+    /// Reads who is signed in from the store, so roles changed on the website show up here.
+    /// Kept as it was when the store can't be reached.
+    async fn refresh_user(&self) -> Settings {
+        if let Ok(client) = self.client() {
+            if let Ok(Some(user)) = client.me().await {
+                if let Ok(s) = self.update(|s| s.user = Some(user)) {
+                    return s;
+                }
+            }
+        }
+        self.settings()
+    }
+
     fn demo(&self) -> bool {
         let s = self.settings.lock().unwrap();
         s.demo && s.store_url.is_none()
@@ -104,11 +117,17 @@ async fn store_info(state: State<'_, AppState>) -> Result<StoreInfo, String> {
     let store = client.store().await?;
     // A token that was revoked or ran out: sign out quietly so the window offers sign-in again.
     if state.settings().token.is_some() {
-        if let Ok(None) = client.me().await {
-            let _ = state.update(|s| {
-                s.token = None;
-                s.user = None;
-            });
+        match client.me().await {
+            Ok(None) => {
+                let _ = state.update(|s| {
+                    s.token = None;
+                    s.user = None;
+                });
+            }
+            Ok(Some(user)) => {
+                let _ = state.update(|s| s.user = Some(user));
+            }
+            Err(_) => {}
         }
     }
     Ok(store)
@@ -172,11 +191,12 @@ fn set_appearance(state: State<'_, AppState>, appearance: String) -> Result<(), 
 async fn sign_in(state: State<'_, AppState>, username: String, password: String) -> Result<Boot, String> {
     let grant = state.client()?.sign_in(&username, &password).await?;
     let token = grant.token.ok_or("The store didn't send a sign-in token")?;
-    let s = state.update(|s| {
+    state.update(|s| {
         s.token = Some(token);
         s.user = grant.user;
     })?;
     state.media.lock().unwrap().clear();
+    let s = state.refresh_user().await;
     Ok(boot_of(&s))
 }
 
@@ -206,11 +226,12 @@ async fn sign_in_poll(state: State<'_, AppState>, device_code: String) -> Result
     let grant = state.client()?.device_poll(&device_code).await?;
     match (grant.status.as_deref(), grant.token) {
         (Some("approved"), Some(token)) => {
-            let s = state.update(|s| {
+            state.update(|s| {
                 s.token = Some(token);
                 s.user = grant.user;
             })?;
             state.media.lock().unwrap().clear();
+            let s = state.refresh_user().await;
             Ok(serde_json::json!({ "status": "approved", "boot": boot_of(&s) }))
         }
         (status, _) => Ok(serde_json::json!({ "status": status.unwrap_or("pending") })),
