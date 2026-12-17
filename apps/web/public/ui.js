@@ -21,7 +21,7 @@ export const storeOrigin = location.origin + BASE;
 export const isCurrentPath = (href, path) =>
   href === "/" || href === "/admin" ? path === href : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
 
-export const crateMark = `<svg viewBox="0 0 120 120" aria-hidden="true"><rect x="22" y="20" width="76" height="14" rx="5" fill="currentColor" opacity=".65"/><rect x="26" y="38" width="68" height="22" rx="6" fill="currentColor"/><rect x="26" y="64" width="68" height="22" rx="6" fill="currentColor"/><path d="M14 102q11.5-8 23 0t23 0t23 0t23 0" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>`;
+export const crateMark = `<svg viewBox="0 0 120 120" aria-hidden="true"><path class="awning" d="M20 14H100Q104 14 105.4 17.8L108 32a12 12 0 0 1-24 0a12 12 0 0 1-24 0a12 12 0 0 1-24 0a12 12 0 0 1-24 0L14.6 17.8Q16 14 20 14Z" fill="currentColor" opacity=".65"/><path d="M18 46.8A16 16 0 0 0 36 42.6A16 16 0 0 0 60 42.6A16 16 0 0 0 84 42.6A16 16 0 0 0 102 46.8V98A8 8 0 0 1 94 106H26A8 8 0 0 1 18 98ZM33 58H56A4 4 0 0 1 60 62V69A4 4 0 0 1 56 73H33A4 4 0 0 1 29 69V62A4 4 0 0 1 33 58ZM33 77H56A4 4 0 0 1 60 81V88A4 4 0 0 1 56 92H33A4 4 0 0 1 29 88V81A4 4 0 0 1 33 77ZM72 58H87A4 4 0 0 1 91 62V102A4 4 0 0 1 87 106H72A4 4 0 0 1 68 102V62A4 4 0 0 1 72 58Z" fill="currentColor" fill-rule="evenodd"/></svg>`;
 
 /** Eight colour pairs used for app icons and banners. */
 export const TONES = [
