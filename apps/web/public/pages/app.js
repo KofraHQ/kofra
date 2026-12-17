@@ -70,7 +70,7 @@ export async function render(view, ctx, [slug]) {
           ${app.canManage ? `<a class="btn btn-secondary btn-sm" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>
             <a class="btn btn-secondary btn-sm" href="/insights/${esc(app.slug)}" data-link>${icon("chart-column")}<span>Insights</span></a>` : ""}
           ${ctx.user?.role === "admin" ? `<button class="btn btn-secondary btn-sm" type="button" data-action="promote">${icon("megaphone")}<span>${app.promoted?.p ? "Featured" : "Feature"}</span></button>
-            <a class="btn btn-secondary btn-sm" href="/admin/announcements?app=${esc(app.slug)}" data-link>${icon("bell")}<span>Announce</span></a>` : ""}
+            <a class="btn btn-secondary btn-sm" href="/console/announcements?app=${esc(app.slug)}" data-link>${icon("bell")}<span>Announce</span></a>` : ""}
         </div>` : ""}
       </header>
 
@@ -101,7 +101,7 @@ export async function render(view, ctx, [slug]) {
       </div>
     </article>
     <dialog class="modal" id="promote-dialog"><form method="dialog">
-      <h2>Feature on Discover</h2><p class="text-muted">Featured apps lead the banner carousel at the top of Discover.</p>
+      <h2>Feature on Home</h2><p class="text-muted">Featured apps lead the banner carousel at the top of Home.</p>
       <div class="field"><label class="label" for="promo-headline">Headline</label><input class="input" id="promo-headline" maxlength="120" placeholder="${esc(app.summary)}" value="${esc(app.promoted?.headline ?? "")}"></div>
       <div class="field"><span class="label">Colour</span><div class="tone-picker" role="radiogroup">${TONES.map((_, i) => `<button type="button" role="radio" aria-checked="${(app.promoted?.p ? app.promoted.tone : toneOf(app.slug)) === i}" data-tone="${i}" style="background:${gradient(i)}" aria-label="Colour ${i + 1}"></button>`).join("")}</div></div>
       <div class="form-actions">${app.promoted?.p ? `<button class="btn btn-ghost" value="remove" style="margin-right:auto">Stop featuring</button>` : ""}<button class="btn btn-ghost" value="cancel">Cancel</button><button class="btn btn-primary" value="save">${app.promoted?.p ? "Save" : "Feature it"}</button></div>
@@ -124,7 +124,7 @@ export async function render(view, ctx, [slug]) {
   promo.addEventListener("close", async () => {
     if (promo.returnValue === "save") {
       await api(`/api/v1/apps/${slug}/promote`, { method: "PUT", body: { headline: promo.querySelector("#promo-headline").value.trim() || undefined, tone } });
-      toast(`${app.name} is featured on Discover`);
+      toast(`${app.name} is featured on Home`);
       ctx.navigate(location.pathname, { replace: true });
     } else if (promo.returnValue === "remove") {
       await api(`/api/v1/apps/${slug}/promote`, { method: "DELETE" });

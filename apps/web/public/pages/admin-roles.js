@@ -23,7 +23,7 @@ export async function render(view, ctx) {
 
   view.innerHTML = `
     <div class="page-head"><div><h1>Roles</h1>
-      <p>Give people responsibilities without making them admins: reviewing releases, managing people, looking after teams. A role can also approve a step in an <a class="text-link" href="/admin/flows" data-link>approval flow</a>, such as IT or Security.</p></div>
+      <p>Give people responsibilities without making them admins: reviewing releases, managing people, looking after teams. A role can also approve a step in an <a class="text-link" href="/console/flows" data-link>approval flow</a>, such as IT or Security.</p></div>
       <button class="btn btn-primary" type="button" data-new>${icon("plus")}<span>New role</span></button></div>
     <div id="roles">${roles.length ? roles.map(roleCard).join("") : `<div class="card">${emptyState("id-card", "No roles yet", "Create one, or start from a common one.",
       `<div class="chip-row">${TEMPLATES.map((t, i) => `<button class="btn btn-secondary btn-sm" type="button" data-template="${i}">${esc(t.name)}</button>`).join("")}</div>`)}</div>`}</div>

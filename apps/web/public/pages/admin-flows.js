@@ -60,7 +60,7 @@ export async function render(view, ctx) {
         return `<div class="flow-map-row"><span>${icon(ty.icon, "icon-sm")}${esc(ty.plural)}</span>${icon("arrow-right", "icon-sm text-muted")}
           ${f ? `<span><b>${esc(f.name)}</b>${f.isDefault && !owner[t] ? ` <span class="badge">default</span>` : ""}</span>` : `<span class="text-muted">${esc(REVIEW_MODE[reviewMode] ?? reviewMode)}</span>`}</div>`;
       }).join("")}</div>
-      <p class="help">The store's review setting is in <a class="text-link" href="/admin/settings" data-link>Settings</a>. Admins' own releases skip approval unless a flow includes them.</p>
+      <p class="help">The store's review setting is in <a class="text-link" href="/console/settings" data-link>Settings</a>. Admins' own releases skip approval unless a flow includes them.</p>
     </section>
     <div id="flows">${flows.length ? flows.map(flowCard).join("") : `<div class="card">${emptyState("route", "No approval flows yet", "Start from a common one, or make your own.",
       `<div class="chip-row">${STARTERS.map((s, i) => `<button class="btn btn-secondary btn-sm" type="button" data-starter="${i}">${esc(s.name)}</button>`).join("")}</div>`)}</div>`}</div>
@@ -121,7 +121,7 @@ export async function render(view, ctx) {
             <button class="btn btn-ghost btn-icon btn-sm" type="button" data-drop-stage="${i}" ${d.stages.length === 1 ? "disabled" : ""} aria-label="Remove step">${icon("x")}</button></span>
         </li>`).join("")}</ol>
         ${d.stages.length < 10 ? `<button class="btn btn-secondary btn-sm" type="button" data-add-stage>${icon("plus")}<span>Add a step</span></button>` : ""}
-        ${!teams.length || !roles.length ? `<p class="help">To have a group such as IT approve a step, create a <a class="text-link" href="/admin/teams" data-link>team</a> or a <a class="text-link" href="/admin/roles" data-link>role</a> first.</p>` : ""}
+        ${!teams.length || !roles.length ? `<p class="help">To have a group such as IT approve a step, create a <a class="text-link" href="/console/teams" data-link>team</a> or a <a class="text-link" href="/console/roles" data-link>role</a> first.</p>` : ""}
       </fieldset>
 
       <fieldset class="field"><legend class="label">Questions for the publisher</legend>

@@ -268,7 +268,7 @@ export async function render(view, ctx, [slug]) {
     const { items: teams } = await api("/api/v1/teams");
     picks.innerHTML = teams.length
       ? teams.map((t) => `<label class="switch-row"><input type="checkbox" value="${esc(t.id)}" ${chosen.has(t.id) ? "checked" : ""}><span>${esc(t.name)} <span class="text-muted">${t.members} ${t.members === 1 ? "person" : "people"}</span></span></label>`).join("")
-      : `<p class="help">${ctx.user.role === "admin" ? `No teams yet. <a href="/admin/teams" data-link>Create one</a> first.` : "You aren't in any team yet. Ask an admin to add you to one."}</p>`;
+      : `<p class="help">${ctx.user.role === "admin" ? `No teams yet. <a href="/console/teams" data-link>Create one</a> first.` : "You aren't in any team yet. Ask an admin to add you to one."}</p>`;
     const reqPanel = $("requests-panel"), reqBox = $("requests");
     async function showRequests() {
       const mode = $("access-form").elements.vis.value;

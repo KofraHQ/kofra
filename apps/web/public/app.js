@@ -1,6 +1,6 @@
 import { showAnnouncements } from "/assets/announce.js";
 import { mountUpdateStrip } from "/assets/update-strip.js";
-import { ApiError, api, can, desktop, emptyState, esc, icon, isCurrentPath, mayOpen, sidebarHTML, strip, toast, topbarHTML, url } from "/assets/ui.js";
+import { ApiError, api, can, canOpenConsole, categoriesOf, consoleLinks, desktop, emptyState, esc, icon, inConsole, isCurrentPath, mayOpen, sidebarHTML, strip, toast, topbarHTML, url } from "/assets/ui.js";
 
 /*
  * The signed-in shell: loads the store and the user, renders the sidebar and routes between
@@ -10,6 +10,11 @@ import { ApiError, api, can, desktop, emptyState, esc, icon, isCurrentPath, mayO
 const ROUTES = [
   [/^\/$/, "home", "member"],
   [/^\/browse$/, "browse", "member"],
+  [/^\/top$/, "top", "member"],
+  [/^\/new$/, "new", "member"],
+  [/^\/updates$/, "updates", "member"],
+  [/^\/category\/([a-z0-9-]+)$/, "browse", "member"],
+  [/^\/downloads$/, "downloads", "signed-in"],
   [/^\/desktop$/, "desktop", "member"],
   [/^\/installed$/, "installed", "member"],
   [/^\/insights\/([a-z0-9-]+)$/, "insights", "publisher|insights.view"],
@@ -17,22 +22,25 @@ const ROUTES = [
   [/^\/my-apps$/, "my-apps", "publisher"],
   [/^\/publish$/, "publish", "publisher"],
   [/^\/manage\/([a-z0-9-]+)$/, "manage", "publisher|apps.manage"],
-  [/^\/admin$/, "admin-overview", "admin"],
-  [/^\/admin\/review$/, "admin-review", "approver"],
-  [/^\/admin\/users$/, "admin-users", "perm:people.manage"],
-  [/^\/admin\/roles$/, "admin-roles", "admin"],
-  [/^\/admin\/flows$/, "admin-flows", "admin"],
-  [/^\/admin\/developers$/, "admin-developers", "perm:developers.review"],
+  [/^\/access-requests$/, "admin-access-requests", "publisher|access.review"],
   [/^\/developer-access$/, "developer-access", "member"],
   [/^\/guides\/vscode$/, "guide-vscode", "member"],
   [/^\/guides\/chrome$/, "guide-chrome", "member"],
-  [/^\/admin\/teams$/, "admin-teams", "perm:teams.manage"],
-  [/^\/admin\/access-requests$/, "admin-access-requests", "publisher|access.review"],
-  [/^\/admin\/settings$/, "admin-settings", "admin"],
-  [/^\/admin\/server$/, "admin-server", "admin"],
-  [/^\/admin\/announcements$/, "admin-announcements", "perm:announcements.manage"],
   [/^\/account$/, "account", "member"],
   [/^\/connect$/, "connect", "member"],
+  // The console: its own sidebar and pages. The server only sends these pages to people who may open them.
+  [/^\/console$/, "admin-overview", "admin"],
+  [/^\/console\/review$/, "admin-review", "approver"],
+  [/^\/console\/apps$/, "console-apps", "console"],
+  [/^\/console\/people$/, "admin-users", "perm:people.manage"],
+  [/^\/console\/roles$/, "admin-roles", "admin"],
+  [/^\/console\/flows$/, "admin-flows", "admin"],
+  [/^\/console\/developers$/, "admin-developers", "perm:developers.review"],
+  [/^\/console\/teams$/, "admin-teams", "perm:teams.manage"],
+  [/^\/console\/access-requests$/, "admin-access-requests", "perm:access.review"],
+  [/^\/console\/settings$/, "admin-settings", "admin"],
+  [/^\/console\/server$/, "admin-server", "admin"],
+  [/^\/console\/announcements$/, "admin-announcements", "perm:announcements.manage"],
 ];
 const $ = (id) => document.getElementById(id);
 
@@ -58,13 +66,27 @@ if (store.logo) {
 if (store.poweredByFooter === false) document.getElementById("site-foot")?.remove();
 
 const counts = {};
+// The catalogue, loaded once: the sidebar's categories and the browse pages share it.
+let catalogue = null;
+let categories = null;
 const ctx = {
   store,
   user,
   navigate,
   setTitle(t) { document.title = t ? `${t} · ${store.name}` : store.name; },
   setCrumbs(crumbs, opts) {
+    const path = strip(location.pathname);
+    if (inConsole(path)) {
+      const list = Array.isArray(crumbs) ? crumbs : [[crumbs]];
+      if (path !== "/console" || list.length > 1) crumbs = [["Console", "/console"], ...list.filter(([l]) => l !== "Admin")];
+      $("topbar").innerHTML = topbarHTML(crumbs, { showPublish: false, showSearch: false, ...opts });
+      return;
+    }
     $("topbar").innerHTML = topbarHTML(crumbs, { showPublish: user && user.role !== "member", ...opts });
+  },
+  catalogue() {
+    catalogue ??= api("/api/v1/apps").catch((e) => { catalogue = null; throw e; });
+    return catalogue;
   },
   async refreshCounts() {
     if (!user) return;
@@ -79,18 +101,25 @@ const ctx = {
   },
 };
 
+let mode = null;
 function renderSidebar() {
-  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, logo: store.logo, path: strip(location.pathname), user, counts });
-  if (!user) $("sidebar").querySelector(".sidebar-foot").innerHTML = `<a class="btn btn-secondary btn-sm" style="width:100%" href="/login" >${icon("log-in")}<span>Sign in</span></a>`;
+  const path = strip(location.pathname);
+  mode = inConsole(path) ? "console" : "store";
+  $("shell").dataset.mode = mode;
+  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, logo: store.logo, path, user, counts, categories });
 }
+// Categories come from the apps in the store, so they appear once the catalogue has loaded.
+if (!store.requireSignIn || user) ctx.catalogue().then((d) => { categories = categoriesOf(d.items); if (mode === "store") renderSidebar(); }).catch(() => { categories = []; if (mode === "store") renderSidebar(); });
 
 /** Moving between pages only moves the highlight; the sidebar isn't rebuilt, so it doesn't flicker or lose its scroll position. */
 function markSidebar() {
   const nav = $("sidebar");
-  if (!nav.querySelector("a[data-link]")) return renderSidebar();
+  // Moving between the store and the console swaps the whole sidebar.
+  if (!nav.querySelector("a[data-link]") || mode !== (inConsole(strip(location.pathname)) ? "console" : "store")) return renderSidebar();
+  nav.querySelector("details.user-menu")?.removeAttribute("open");
   for (const a of nav.querySelectorAll("a[data-link]")) {
     const href = new URL(a.href).pathname;
-    if (a.closest(".store-switch")) continue;
+    if (a.closest(".store-switch, .menu")) continue;
     if (isCurrentPath(strip(href), strip(location.pathname))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
 }
@@ -117,6 +146,8 @@ async function route() {
   const view = $("view");
   if (!hit) return notFound(view);
   const [match, mod, role] = hit;
+  // Reviewers and people with one responsibility land on their first console page.
+  if (path === "/console" && user && user.role !== "admin" && canOpenConsole(user)) return navigate(consoleLinks(user)[0][0], { replace: true });
   // The first sign-in asks for name, username and team before anything else.
   if (user && !user.profileComplete) {
     busy(true);
@@ -157,7 +188,7 @@ async function route() {
 function notFound(view) {
   ctx.setCrumbs("Not found");
   ctx.setTitle("Not found");
-  view.innerHTML = emptyState("search", "Page not found", "It may have moved, or the app was archived.", `<a class="btn btn-secondary" href="/" data-link>Back to Discover</a>`);
+  view.innerHTML = emptyState("search", "Page not found", "It may have moved, or the app was archived.", `<a class="btn btn-secondary" href="/" data-link>Back to Home</a>`);
 }
 
 function navigate(href, { replace = false } = {}) {
@@ -185,6 +216,17 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => {
   if (e.target.closest("a[data-download]")) setTimeout(() => toast("Download started"), 50);
+  // The account menu closes when something else is clicked.
+  const menu = document.querySelector("details.user-menu[open]");
+  if (menu && !e.target.closest("details.user-menu")) menu.removeAttribute("open");
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelector("details.user-menu[open]")?.removeAttribute("open");
+});
+document.addEventListener("click", async (e) => {
+  if (!e.target.closest('[data-action="sign-out"]')) return;
+  try { await api("/api/v1/auth/logout", { method: "POST" }); } catch { /* signed out already */ }
+  location.replace(url("/login"));
 });
 window.addEventListener("popstate", route);
 

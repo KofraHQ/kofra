@@ -1,4 +1,4 @@
-// The pages: Home, Apps, Categories, Search, an app's page, Library and Settings.
+// The pages: Home, Apps, Top charts, Categories, Search, an app's page, Library and Settings.
 import {
   APP_TYPES, actionOf, appIcon, avatar, bytes, catalogue, compact, date, esc, findApp, getButton, gradient, hydrate,
   icon, installApp, invoke, loadInstalled, modal, platformLabel, plural, problem, ratingTag, refreshButtons,
@@ -21,9 +21,9 @@ export function card(app) {
   </article>`;
 }
 
-function rowCard(app) {
+function rowCard(app, rank) {
   return `<article class="row-card" data-href="#/app/${esc(app.slug)}" tabindex="0">
-    ${appIcon(app)}
+    ${rank ? `<span class="rank">${rank}</span>` : ""}${appIcon(app)}
     <div class="body"><b>${esc(app.name)}</b><p>${esc(app.summary)}</p>
       <div class="meta">${ratingTag(app)}<span>${esc(app.publisher ?? "")}</span><span class="tag">${icon(typeOf(app.type).icon)}${esc(typeOf(app.type).label)}</span></div>
     </div>
@@ -231,6 +231,44 @@ export async function apps(page, params) {
   hydrate(page);
 }
 
+/* ---------------- Top charts ---------------- */
+
+const CHARTS = { downloads: "Most downloaded", trending: "Trending", rating: "Top rated" };
+
+export async function top(page, params) {
+  page.innerHTML = `<div class="page-head"><div><h1>Top charts</h1></div></div>${skeletonCards(8)}`;
+  const all = await catalogue();
+  const chart = CHARTS[params.get("chart")] ? params.get("chart") : "downloads";
+  const type = params.get("type") ?? "";
+  const rows = all
+    .filter((a) => !type || a.type === type)
+    .filter((a) => chart !== "rating" || a.ratingCount > 0)
+    .sort({
+      downloads: (a, b) => (b.downloads || 0) - (a.downloads || 0),
+      trending: (a, b) => (b.downloads30d || 0) - (a.downloads30d || 0),
+      rating: (a, b) => score(b) - score(a),
+    }[chart])
+    .slice(0, 50);
+  const types = [...new Set(all.map((a) => a.type))];
+  const link = (changes) => {
+    const p = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) v ? p.set(k, v) : p.delete(k);
+    return `#/top${p.toString() ? `?${p}` : ""}`;
+  };
+  page.innerHTML = `
+    <div class="page-head">
+      <div><h1>Top charts</h1><p>What people in ${esc(state.store?.name ?? "the store")} use most.</p></div>
+      <div class="actions">
+        <select class="select" id="kind" style="width:190px"><option value="">All kinds</option>${types.map((t) => `<option value="${esc(t)}" ${t === type ? "selected" : ""}>${esc(typeOf(t).plural)}</option>`).join("")}</select>
+      </div>
+    </div>
+    <div class="seg" style="margin-bottom:20px">${Object.entries(CHARTS).map(([k, v]) => `<button data-chart="${k}" class="${k === chart ? "on" : ""}">${v}</button>`).join("")}</div>
+    ${rows.length ? `<div class="rows charts">${rows.map((a, i) => rowCard(a, i + 1)).join("")}</div>` : `<div class="empty"><div class="art">${icon("trophy")}</div><h3>Nothing to rank yet</h3><p>Charts fill in as people install and rate apps.</p></div>`}`;
+  page.querySelectorAll("[data-chart]").forEach((b) => (b.onclick = () => (location.hash = link({ chart: b.dataset.chart === "downloads" ? "" : b.dataset.chart }))));
+  page.querySelector("#kind").onchange = (e) => (location.hash = link({ type: e.target.value }));
+  hydrate(page);
+}
+
 /* ---------------- Categories ---------------- */
 
 export async function categories(page) {
@@ -273,7 +311,7 @@ export async function search(page, params) {
       <a class="chip ${!type ? "on" : ""}" href="#/search?q=${encodeURIComponent(q)}">All<span class="count">${list.length}</span></a>
       ${types.map((t) => `<a class="chip ${t === type ? "on" : ""}" href="#/search?q=${encodeURIComponent(q)}&type=${esc(t)}">${icon(typeOf(t).icon)}${esc(typeOf(t).plural)}<span class="count">${list.filter((a) => a.type === t).length}</span></a>`).join("")}
     </div>` : ""}
-    ${shown.length ? `<div class="rows">${shown.map(rowCard).join("")}</div>` : `<div class="empty"><div class="art">${icon("search")}</div><h3>No results</h3><p>Nothing matches “${esc(q)}”. Try another word, or browse by category.</p><a class="btn" href="#/categories">Browse categories</a></div>`}`;
+    ${shown.length ? `<div class="rows">${shown.map((a) => rowCard(a)).join("")}</div>` : `<div class="empty"><div class="art">${icon("search")}</div><h3>No results</h3><p>Nothing matches “${esc(q)}”. Try another word, or browse by category.</p><a class="btn" href="#/categories">Browse categories</a></div>`}`;
   hydrate(page);
 }
 
@@ -557,7 +595,7 @@ export function settings(page, { signIn, signOut, changeStore }) {
       <h3>Store</h3>
       <div class="setting">${icon("store")}<div class="body"><b>${esc(b.mode === "samples" ? "Sample apps" : state.store?.name ?? "Your store")}</b><small>${esc(b.storeUrl ?? "Not connected to a store: you're looking at sample apps.")}</small></div>
         <button class="btn" id="change">${b.mode === "samples" ? "Connect a store" : "Change store"}</button></div>
-      ${b.mode === "store" ? `<div class="setting">${icon("user")}<div class="body"><b>${b.user ? esc(b.user.name || b.user.email) : "Not signed in"}</b><small>${b.user ? `${esc(b.user.email)} · ${esc(b.user.role)}. Kofra Desktop can read and install; it can't publish or change settings.` : "Sign in to see apps shared with you and to rate apps."}</small></div>
+      ${b.mode === "store" ? `<div class="setting">${icon("user")}<div class="body"><b>${b.user ? esc(b.user.name || b.user.email) : "Not signed in"}</b><small>${b.user ? `${esc(b.user.email)} · ${esc(b.user.role)}. Publishing${b.user.console ? ", reviews and store admin happen" : " happens"} on the store's website.` : "Sign in to see apps shared with you and to rate apps."}</small></div>
         ${b.user ? `<button class="btn" id="out">${icon("log-out")} Sign out</button>` : `<button class="btn primary" id="in">${icon("log-in")} Sign in</button>`}</div>` : ""}
 
       <h3>Appearance</h3>

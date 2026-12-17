@@ -11,14 +11,14 @@ import { catalogueRoutes } from "./catalogue.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import { mailRoutes } from "./mail.js";
-import { approvalRoutes } from "./approvals.js";
+import { approvalRoutes, isApprover } from "./approvals.js";
 import { profileRoutes } from "./profile.js";
 import { bannerRoutes } from "./banners.js";
 import { developerRoutes } from "./developers.js";
 import { networkRoutes } from "./netcheck.js";
 import { roleRoutes } from "./roles.js";
 import { type Fetch, updateRoutes } from "./updates.js";
-import { type Ctx, HttpError, installErrorHandler, type StoreRow } from "./http.js";
+import { type Ctx, type CurrentUser, HttpError, installErrorHandler, type StoreRow } from "./http.js";
 import { newToken } from "./passwords.js";
 import { Secrets } from "./secrets.js";
 import { S3Storage } from "./s3.js";
@@ -52,7 +52,21 @@ const MIME: Record<string, string> = {
 };
 
 /** Pages rendered by the single-page shell; each loads its module from /assets/pages/. */
-export const SHELL_ROUTES = ["/", "/browse", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/admin", "/admin/review", "/admin/users", "/admin/developers", "/admin/teams", "/admin/roles", "/admin/flows", "/admin/access-requests", "/developer-access", "/guides/vscode", "/guides/chrome", "/admin/settings", "/admin/server", "/admin/announcements", "/account", "/desktop", "/installed", "/connect"];
+export const SHELL_ROUTES = ["/", "/browse", "/top", "/new", "/updates", "/downloads", "/category/:type", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/access-requests", "/developer-access", "/guides/vscode", "/guides/chrome", "/account", "/desktop", "/installed", "/connect"];
+
+/** The console: a separate dashboard for admins, reviewers and people with a responsibility. */
+export const CONSOLE_ROUTES = ["/console", "/console/review", "/console/apps", "/console/people", "/console/developers", "/console/teams", "/console/roles", "/console/flows", "/console/access-requests", "/console/settings", "/console/server", "/console/announcements"];
+
+/** Old admin addresses, kept working for bookmarks and earlier emails. */
+const ADMIN_MOVED: Record<string, string> = { "/admin": "/console", "/admin/users": "/console/people" };
+for (const p of ["review", "developers", "teams", "roles", "flows", "access-requests", "settings", "server", "announcements"]) ADMIN_MOVED[`/admin/${p}`] = `/console/${p}`;
+
+/** Whether someone may open the console at all. Each page and every API call behind it still checks its own permission. */
+export async function canOpenConsole(db: Db, user: CurrentUser | undefined): Promise<boolean> {
+  if (!user || user.via !== "session") return false;
+  if (user.role === "admin" || (user.permissions ?? []).length > 0) return true;
+  return isApprover(db, user);
+}
 
 export function buildApp(opts: { db: Db; config: Config; logger?: boolean | object; fetch?: Fetch; s3Fetch?: Fetch; storage?: import("./storage.js").Storage; mailTransport?: import("./mail.js").TransportFactory; settingsEnv?: NodeJS.ProcessEnv; settingsProbes?: import("./server-settings.js").Probes; restart?: () => void }): KofraApi {
   const { db, config } = opts;
@@ -144,6 +158,14 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
     }
   };
   for (const route of SHELL_ROUTES) app.get(route, (req, reply) => sendFile(reply, "app.html", "no-cache", req));
+  // The console page itself is only sent to people who may use it; everyone else goes to the store's home.
+  for (const route of CONSOLE_ROUTES) app.get(route, async (req, reply) => {
+    if (!req.user) return reply.redirect(`/login?next=${encodeURIComponent(req.url.split("?")[0]!)}`);
+    if (!(await canOpenConsole(db, req.user))) return reply.redirect("/");
+    reply.header("vary", "cookie");
+    return sendFile(reply, "app.html", "private, no-cache", req);
+  });
+  for (const [from, to] of Object.entries(ADMIN_MOVED)) app.get(from, (req, reply) => reply.redirect(to + (req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : ""), 301));
   app.get("/login", (req, reply) => sendFile(reply, "login.html", "no-cache", req));
   for (const route of ["/forgot-password", "/reset-password"]) app.get(route, (req, reply) => sendFile(reply, "reset.html", "no-cache", req));
   app.get("/setup", (req, reply) => sendFile(reply, "setup.html", "no-cache", req));

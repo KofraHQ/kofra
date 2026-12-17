@@ -3,7 +3,7 @@ import { renderConsole } from "/assets/console.js";
 
 const status = await fetch("/api/v1/setup/status").then((r) => r.json());
 if (!status.setupRequired) {
-  location.replace(url("/admin/server"));
+  location.replace(url("/console/server"));
   await new Promise(() => {});
 }
 

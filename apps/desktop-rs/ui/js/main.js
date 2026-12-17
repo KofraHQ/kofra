@@ -104,6 +104,7 @@ async function route() {
     switch (parts[0]) {
       case undefined: await pages.home(page); break;
       case "apps": await pages.apps(page, params); break;
+      case "top": await pages.top(page, params); break;
       case "categories": await pages.categories(page); break;
       case "search":
         $("#search-input").value = params.get("q") ?? "";
@@ -120,6 +121,13 @@ async function route() {
 }
 
 window.addEventListener("hashchange", route);
+document.addEventListener("click", (e) => {
+  const m = document.querySelector(".account-menu[open]");
+  if (m && !m.contains(e.target)) m.open = false;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelector(".account-menu[open]")?.removeAttribute("open");
+});
 $("#back").onclick = () => {
   const to = history.pop();
   if (to) {
@@ -207,15 +215,38 @@ suggest.addEventListener("mousedown", (e) => {
 
 /* ---------------- account ---------------- */
 
+/** Publishing happens on the store's website; the rail's button opens it there. */
+function renderPublish() {
+  const { mode, user, storeUrl } = state.boot;
+  const publisher = user && user.role !== "member";
+  const btn = $("#rail-publish");
+  btn.hidden = mode !== "store";
+  btn.title = publisher ? "Your apps, on the store's website" : "Publish an app, on the store's website";
+  btn.onclick = () => invoke("open_external", { url: `${storeUrl}${publisher ? "/my-apps" : "/developer-access"}` });
+}
+
 function renderAccount() {
+  renderPublish();
   const box = $("#account");
   const { mode, user } = state.boot;
   if (mode === "samples") {
     box.innerHTML = `<button class="btn subtle" id="acc-connect">${icon("link")} Connect a store</button>`;
     $("#acc-connect").onclick = showConnect;
   } else if (user) {
-    box.innerHTML = `<button class="account-btn" id="acc" title="${esc(user.email)}">${avatar(user.name || user.email)}<span>${esc(user.name || user.email)}</span></button>`;
-    $("#acc").onclick = () => (location.hash = "#/settings");
+    // Admin and review work stays on the website: admins and reviewers get a link to the console, nothing more.
+    box.innerHTML = `<details class="account-menu">
+      <summary class="account-btn" title="${esc(user.email)}">${avatar(user.name || user.email)}<span>${esc(user.name || user.email)}</span>${icon("chevron-down")}</summary>
+      <div class="menu" role="menu">
+        <div class="menu-who"><b>${esc(user.name || user.email)}</b><small>${esc(user.email)}</small></div>
+        <a href="#/settings" role="menuitem">${icon("settings")}<span>Settings</span></a>
+        ${user.console ? `<button type="button" role="menuitem" id="acc-console">${icon("gauge")}<span>Open console</span>${icon("external-link")}</button>` : ""}
+        <button type="button" role="menuitem" id="acc-out">${icon("log-out")}<span>Sign out</span></button>
+      </div>
+    </details>`;
+    const menu = box.querySelector("details");
+    menu.querySelectorAll("a, button").forEach((el) => el.addEventListener("click", () => (menu.open = false)));
+    $("#acc-console")?.addEventListener("click", () => invoke("open_external", { url: `${state.boot.storeUrl}/console` }));
+    $("#acc-out").onclick = signOut;
   } else {
     box.innerHTML = `<button class="btn" id="acc-in">${icon("log-in")} Sign in</button>`;
     $("#acc-in").onclick = signIn;

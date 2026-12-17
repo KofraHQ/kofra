@@ -178,7 +178,7 @@ export function developerRoutes(app: FastifyInstance, ctx: Ctx) {
         const admins = await ctx.db.query<{ email: string }>("SELECT email FROM users WHERE store_id = $1 AND role = 'admin' AND status = 'active'", [u.storeId]);
         const who = u.name ? `${u.name} (${u.email})` : u.email;
         const lines = answers.filter((a) => a.id !== "reason" && a.type !== "file").map((a) => `${a.label}: ${Array.isArray(a.value) ? a.value.join(", ") : a.value}`);
-        const mail = mailer.compose({ heading: "Developer access requested", paragraphs: [`${who} would like to publish apps.`, `Their reason:\n${reason}`, ...(lines.length ? [lines.join("\n")] : [])], button: { label: "Review the request", path: "/admin/developers" } });
+        const mail = mailer.compose({ heading: "Developer access requested", paragraphs: [`${who} would like to publish apps.`, `Their reason:\n${reason}`, ...(lines.length ? [lines.join("\n")] : [])], button: { label: "Review the request", path: "/console/developers" } });
         await mailer.sendAll(admins.filter((a) => realEmail(a.email)).map((a) => ({ to: a.email, subject: `Developer access requested by ${u.name || u.email}`, ...mail })));
       })());
     }

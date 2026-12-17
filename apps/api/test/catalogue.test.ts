@@ -146,13 +146,86 @@ describe("web pages", () => {
   it("serves the shell, login and setup pages and assets", async () => {
     const { app } = await freshApp();
     const a = new Agent(app);
-    for (const url of ["/", "/apps/anything", "/publish", "/admin/review", "/login", "/setup"]) {
+    for (const url of ["/", "/browse", "/top", "/new", "/updates", "/category/windows", "/apps/anything", "/publish", "/login", "/setup"]) {
       const r = await a.get(url);
       expect(r.statusCode, url).toBe(200);
       expect(r.headers["content-type"]).toContain("text/html");
     }
     expect((await a.get("/assets/fonts/Geist-Variable.woff2")).headers["cache-control"]).toContain("immutable");
     expect((await a.get("/assets/..%2Fpackage.json")).statusCode).toBe(404);
+  });
+});
+
+describe("the console", () => {
+  it("opens only for admins and reviewers, and the server enforces it", async () => {
+    const { app, admin, pub, member } = await storeWithPublisher();
+    const reviewer = await userAgent(app, admin, "rev@example.com", "member");
+    const role = (await admin.post("/api/v1/roles", { name: "Release reviewer", permissions: ["releases.review"] })).json();
+    const revId = (await admin.get("/api/v1/users")).json().items.find((u: { email: string }) => u.email === "rev@example.com").id;
+    expect((await admin.put(`/api/v1/users/${revId}/roles`, { ids: [role.id] })).statusCode).toBe(200);
+
+    // Signed out: off to sign in, and back here afterwards.
+    const out = await new Agent(app).get("/console/settings");
+    expect(out.statusCode).toBe(302);
+    expect(out.headers.location).toBe("/login?next=%2Fconsole%2Fsettings");
+
+    // Members and publishers without a review role are sent back to the store.
+    for (const a of [member, pub]) {
+      const r = await a.get("/console/review");
+      expect(r.statusCode).toBe(302);
+      expect(r.headers.location).toBe("/");
+    }
+
+    for (const a of [admin, reviewer]) {
+      const r = await a.get("/console/review");
+      expect(r.statusCode).toBe(200);
+      expect(r.headers["content-type"]).toContain("text/html");
+      expect(r.headers["cache-control"]).toContain("no-cache");
+    }
+
+    expect((await member.get("/api/v1/auth/session")).json().user.console).toBe(false);
+    expect((await reviewer.get("/api/v1/auth/session")).json().user.console).toBe(true);
+    expect((await admin.get("/api/v1/auth/session")).json().user.console).toBe(true);
+  });
+
+  it("moves old admin links to the console", async () => {
+    const { app } = await freshApp();
+    const a = new Agent(app);
+    const people = await a.get("/admin/users?q=ana");
+    expect(people.statusCode).toBe(301);
+    expect(people.headers.location).toBe("/console/people?q=ana");
+    const review = await a.get("/admin/review");
+    expect(review.statusCode).toBe(301);
+    expect(review.headers.location).toBe("/console/review");
+  });
+
+  it("lists every app, unreleased ones too, for admins and reviewers only", async () => {
+    const { app, admin, member } = await storeWithPublisher();
+    // The app has no approved release yet, so the store hides it.
+    expect((await member.get("/api/v1/apps")).json().total).toBe(0);
+    expect((await member.get("/api/v1/apps?all=1")).statusCode).toBe(403);
+    expect([401, 403]).toContain((await new Agent(app).get("/api/v1/apps?all=1")).statusCode);
+    const all = (await admin.get("/api/v1/apps?all=1")).json();
+    expect(all.items.map((a: { slug: string }) => a.slug)).toEqual(["fleet-flasher"]);
+  });
+});
+
+describe("my downloads", () => {
+  it("lists the apps someone downloaded, newest first, and needs a sign-in", async () => {
+    const { app, admin, pub, member } = await storeWithPublisher();
+    await pub.post("/api/v1/apps/fleet-flasher/releases", releaseForm("1.0.0", { "ff-1.0.0-x64.msi": "win" }));
+    const queue = (await admin.get("/api/v1/releases")).json().items;
+    await admin.post(`/api/v1/releases/${queue[0].id}/approve`);
+
+    expect((await member.get("/api/v1/apps?downloaded=1")).json().items).toEqual([]);
+    const d = (await member.get("/api/v1/apps/fleet-flasher")).json();
+    const file = d.releases[0].files[0];
+    expect((await member.get(`/download/${file.id}`)).statusCode).toBe(200);
+
+    const mine = (await member.get("/api/v1/apps?downloaded=1")).json().items;
+    expect(mine.map((a: { slug: string }) => a.slug)).toEqual(["fleet-flasher"]);
+    expect(mine[0].downloadedAt).toBeTruthy();
+    expect((await new Agent(app).get("/api/v1/apps?downloaded=1")).statusCode).toBe(401);
   });
 });
 

@@ -271,7 +271,7 @@ function mountLogo(view, s) {
 const SECTIONS = [
   ["store", "settings", "Store"], ["logo-card", "image", "Logo"], ["appearance", "palette", "Appearance"],
   ["access", "shield-check", "Access and review"], ["sign-in", "key-round", "Sign-in"], ["storage", "archive", "File storage"],
-  ["banners", "megaphone", "Discover banners"], ["developer-form", "clipboard-check", "Developer application"],
+  ["banners", "megaphone", "Home banners"], ["developer-form", "clipboard-check", "Developer application"],
   ["email", "mail", "Email"], ["ai", "sparkles", "AI assistant"],
 ];
 

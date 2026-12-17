@@ -1,11 +1,11 @@
-import { OS, api, banner, customBanner, desktop, esc, icon, platformLabel, shelf, typeOf } from "/assets/ui.js";
+import { OS, api, banner, customBanner, desktop, esc, icon, categoryLabel, platformLabel, shelf, typeOf } from "/assets/ui.js";
 
 const DEVICE_KEY = "kofra.device";
 const DAY = 86_400_000;
 
 export async function render(view, ctx) {
-  ctx.setTitle("Discover");
-  ctx.setCrumbs([["Discover"]]);
+  ctx.setTitle("Home");
+  ctx.setCrumbs([["Home"]]);
   let override = null;
   try { override = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? "null"); } catch { /* storage unavailable */ }
   const [data, home] = await Promise.all([
@@ -52,7 +52,7 @@ export async function render(view, ctx) {
 
   view.innerHTML = `
     <div class="home-head">
-      <div><h1>${first ? `Good to see you, ${esc(first)}` : "Discover"}</h1>
+      <div><h1>${first ? `Good to see you, ${esc(first)}` : "Home"}</h1>
         <p class="text-muted">${esc(ctx.store.tagline ?? `Apps and tools from across ${ctx.store.name}.`)}</p></div>
       <a class="device-chip" href="/browse" data-link title="Change the device on the All apps page">
         ${icon((OS[client.os] ?? OS.any).icon, "icon-sm")}<span>${client.os === "any" ? "Device not recognised" : esc(platformLabel(client))}</span></a>
@@ -65,7 +65,7 @@ export async function render(view, ctx) {
 
     <nav class="chips" aria-label="Browse by type">
       <a class="chip" href="/browse" data-link>${icon("layout-grid", "icon-sm")}All apps <span>${apps.length}</span></a>
-      ${[...types].sort((a, b) => b[1] - a[1]).map(([t, n]) => `<a class="chip" href="/browse?type=${esc(t)}" data-link>${icon(typeOf(t).icon, "icon-sm")}${esc(typeOf(t).plural)} <span>${n}</span></a>`).join("")}
+      ${[...types].sort((a, b) => b[1] - a[1]).map(([t, n]) => `<a class="chip" href="/category/${esc(t)}" data-link>${icon(typeOf(t).icon, "icon-sm")}${esc(categoryLabel(t))} <span>${n}</span></a>`).join("")}
     </nav>
 
     ${shelf("new", "New", "Recently added to the store", newest)}
