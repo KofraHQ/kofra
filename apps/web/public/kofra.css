@@ -1311,3 +1311,7 @@ body.app-body .detail-grid aside { top: var(--s-4); }
 .netcheck-where { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .netcheck-status { white-space: nowrap; text-align: right; }
 @media (max-width: 720px) { .netcheck-table th:nth-child(4), .netcheck-table td:nth-child(4), .netcheck-table th:nth-child(2), .netcheck-table td:nth-child(2) { display: none; } }
+
+/* The built-in Kofra bag is drawn in its own colours, with no tile behind it. */
+.store-logo:has(> .kofra-bag) { background: none; }
+.store-logo > svg.kofra-bag { width: 100%; height: 100%; }
