@@ -12,6 +12,8 @@ function inbox() {
   };
   return { sent, seen, mailTransport };
 }
+/** A full application with the standard questions, `reason` being the long answer. */
+const ans = (reason: string) => ({ answers: { appName: "Flash Tool", reason, team: "Firmware", platforms: ["Windows"], sourceUrl: "https://git.example.com/fw/tool" } });
 const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", password: "s3cret-pass", from: "Acme Apps <apps@example.com>" };
 
 describe("developer access", () => {
@@ -23,9 +25,9 @@ describe("developer access", () => {
     expect((await dev.post("/api/v1/apps", { slug: "tool", name: "Tool", type: "windows", summary: "x" })).statusCode).toBe(403);
     expect((await dev.get("/api/v1/developer-requests/mine")).json()).toMatchObject({ role: "member", canApply: true, request: null });
 
-    expect((await dev.post("/api/v1/developer-requests", { reason: "short" })).statusCode).toBe(422);
-    expect((await dev.post("/api/v1/developer-requests", { reason: "I maintain our internal flashing tool" })).statusCode).toBe(201);
-    expect((await dev.post("/api/v1/developer-requests", { reason: "I maintain our internal flashing tool" })).statusCode).toBe(409);
+    expect((await dev.post("/api/v1/developer-requests", ans("short"))).statusCode).toBe(422);
+    expect((await dev.post("/api/v1/developer-requests", ans("I maintain our internal flashing tool"))).statusCode).toBe(201);
+    expect((await dev.post("/api/v1/developer-requests", ans("I maintain our internal flashing tool"))).statusCode).toBe(409);
     expect((await dev.get("/api/v1/developer-requests/mine")).json()).toMatchObject({ canApply: false, request: { status: "pending" } });
     expect((await dev.get("/api/v1/developer-requests")).statusCode).toBe(403);
 
@@ -36,7 +38,7 @@ describe("developer access", () => {
     expect((await admin.post(`/api/v1/developer-requests/${list.items[0].id}/approve`, {})).statusCode).toBe(200);
     expect((await dev.get("/api/v1/me")).json().user.role).toBe("publisher");
     expect((await dev.post("/api/v1/apps", { slug: "tool", name: "Tool", type: "windows", summary: "x" })).statusCode).toBe(201);
-    expect((await dev.post("/api/v1/developer-requests", { reason: "I already can publish things" })).statusCode).toBe(409);
+    expect((await dev.post("/api/v1/developer-requests", ans("I already can publish things"))).statusCode).toBe(409);
     expect((await admin.get("/api/v1/developer-requests")).json().pending).toBe(0);
     expect((await admin.post(`/api/v1/developer-requests/${list.items[0].id}/approve`, {})).statusCode).toBe(404); // already decided
   });
@@ -47,16 +49,16 @@ describe("developer access", () => {
     const a = await userAgent(app, admin, "a@example.com", "member");
     const b = await userAgent(app, admin, "b@example.com", "member");
 
-    await a.post("/api/v1/developer-requests", { reason: "I want to publish my hobby project" });
+    await a.post("/api/v1/developer-requests", ans("I want to publish my hobby project"));
     const id = (await admin.get("/api/v1/developer-requests")).json().items[0].id;
     expect((await admin.post(`/api/v1/developer-requests/${id}/reject`, {})).statusCode).toBe(422); // a reason is required
     expect((await admin.post(`/api/v1/developer-requests/${id}/reject`, { note: "Please use your work account" })).statusCode).toBe(200);
     const mine = (await a.get("/api/v1/developer-requests/mine")).json();
     expect(mine).toMatchObject({ role: "member", canApply: true, request: { status: "rejected", decisionNote: "Please use your work account" } });
-    expect((await a.post("/api/v1/developer-requests", { reason: "Applying again from my work account" })).statusCode).toBe(201);
+    expect((await a.post("/api/v1/developer-requests", ans("Applying again from my work account"))).statusCode).toBe(201);
 
     expect((await b.del("/api/v1/developer-requests/mine")).statusCode).toBe(404);
-    await b.post("/api/v1/developer-requests", { reason: "Changed my mind about this one" });
+    await b.post("/api/v1/developer-requests", ans("Changed my mind about this one"));
     expect((await b.del("/api/v1/developer-requests/mine")).statusCode).toBe(200);
     expect((await admin.get("/api/v1/developer-requests")).json().items).toHaveLength(1); // only a's second application
     expect((await admin.get("/api/v1/developer-requests?status=all")).json().items).toHaveLength(2); // plus a's rejected one
@@ -143,7 +145,7 @@ describe("email", () => {
     const admin = await setupStore(app);
     await admin.put("/api/v1/admin/smtp", SMTP);
     const dev = await userAgent(app, admin, "dev@example.com", "member");
-    await dev.post("/api/v1/developer-requests", { reason: "We build the lab firmware tools" });
+    await dev.post("/api/v1/developer-requests", ans("We build the lab firmware tools"));
     await mailIdle();
     expect(mail.sent).toHaveLength(1);
     expect(mail.sent[0]).toMatchObject({ to: "admin@example.com" });
@@ -159,7 +161,7 @@ describe("email", () => {
     const { app } = await freshApp();
     const admin = await setupStore(app);
     const dev = await userAgent(app, admin, "dev@example.com", "member");
-    expect((await dev.post("/api/v1/developer-requests", { reason: "No mail server is set up here" })).statusCode).toBe(201);
+    expect((await dev.post("/api/v1/developer-requests", ans("No mail server is set up here"))).statusCode).toBe(201);
     expect((await dev.get("/api/v1/me/email")).json().available).toBe(false);
   });
 });

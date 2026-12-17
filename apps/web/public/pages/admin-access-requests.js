@@ -9,7 +9,7 @@ export async function render(view, ctx) {
   view.innerHTML = `
     <div class="page-head"><div><h1>Access requests</h1>
       <p>People asking to use apps that are open on request. Approving lets that person see, download and install the app. Sending back needs a reason.</p></div>
-      <label class="switch-row switch-inline"><input type="checkbox" id="all"><span>Show decided</span></label></div>
+      <label class="check-pill"><input type="checkbox" id="all"><span>Show decided</span></label></div>
     <div id="list"></div>
     <dialog class="modal" id="reject-dialog"><form method="dialog">
       <h2>Send back</h2><p class="text-muted">They see this note, and get it by email if the store has email set up.</p>

@@ -6,14 +6,23 @@ import {
 export async function render(view, ctx, [slug]) {
   const app = await api(`/api/v1/apps/${slug}`);
   ctx.setTitle(app.name);
-  ctx.setCrumbs([["Discover", "/"], [app.name]]);
+  ctx.setCrumbs([["All apps", "/browse"], [app.name]]);
   if (app.locked) return renderLocked(view, app, ctx);
   const t = typeOf(app.type);
   const latest = app.latest;
   const otherFiles = (latest?.files ?? []).filter((f) => f.id !== app.match?.id);
 
   const forOs = esc(osLabel(app.match?.os === "any" ? app.client.os : app.match?.os));
-  const primary = app.match && desktop
+  // A browser extension with a .crx gets "Add to Chrome" (or Edge). The file is opened, not saved, so Chrome shows
+  // its own "Add extension" prompt where the company's browser policy allows this store; elsewhere the guide explains.
+  const crx = !desktop && app.type === "browser-extension" ? (latest?.files ?? []).find((f) => /\.crx$/i.test(f.fileName)) : null;
+  const zip = crx ? (latest?.files ?? []).find((f) => /\.zip$/i.test(f.fileName)) : null;
+  const browser = chromium();
+  const primary = crx && browser
+    ? `<a class="btn btn-primary btn-lg" href="/download/${esc(crx.id)}">${icon("puzzle")}<span>Add to ${browser}</span></a>`
+    : crx
+    ? `<a class="btn btn-secondary btn-lg" href="/guides/chrome" data-link>${icon("puzzle")}<span>Open in Chrome or Edge to add</span></a>`
+    : app.match && desktop
     ? `<button class="btn btn-primary btn-lg" type="button" data-install="${esc(app.slug)}">${icon("download")}<span>Install on this ${forOs} device</span></button>`
     : app.match
     ? `<a class="btn btn-primary btn-lg" href="${esc(app.match.url)}" download data-download data-file="${esc(app.match.fileName)}">${icon("download")}<span>Download for ${forOs}</span></a>`
@@ -26,7 +35,9 @@ export async function render(view, ctx, [slug]) {
   // The file name is chosen by the publisher and ends up in the person's terminal, so only plain names are put in the command.
   const safeName = vsix && /^[A-Za-z0-9._+() @-]+$/.test(vsix.fileName) ? vsix.fileName : "<file>.vsix";
   const installCmd = app.client.os === "windows" ? `code --install-extension "$HOME\\Downloads\\${safeName}"` : `code --install-extension "$HOME/Downloads/${safeName}"`;
-  const matchNote = app.match
+  const matchNote = crx
+    ? (browser ? `If ${browser} doesn't offer to add it, your browser needs a setting from IT or a one-time manual step. <a class="text-link" href="/guides/chrome${zip ? `?zip=${esc(zip.id)}` : ""}" data-link>How to add it</a>` : `Extensions can be added in Chrome or Edge. <a class="text-link" href="/guides/chrome" data-link>How to add it</a>`)
+    : app.match
     ? `<span class="mono">${esc(app.match.fileName)}</span> · ${bytes(app.match.size)}`
     : latest ? `No build for ${esc(platformLabel(app.client))}. Available for ${esc([...new Set(latest.files.map((f) => osLabel(f.os)))].join(", "))}.` : "";
 
@@ -305,4 +316,13 @@ function renderLocked(view, app, ctx) {
     });
   };
   draw();
+}
+
+/** "Chrome" or "Edge" when this browser can add a Chrome extension, otherwise empty. */
+function chromium() {
+  const brands = (navigator.userAgentData?.brands ?? []).map((b) => b.brand).join(" ");
+  const ua = `${brands} ${navigator.userAgent}`;
+  if (/Edg(e|A|iOS)?\b|Microsoft Edge/.test(ua)) return "Edge";
+  if (/Firefox|FxiOS|OPR|Opera|SamsungBrowser/.test(ua) || /Mobile|Android|iPhone|iPad/.test(ua)) return "";
+  return /Chrome|Chromium/.test(ua) ? "Chrome" : "";
 }

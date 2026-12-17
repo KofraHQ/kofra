@@ -1,5 +1,7 @@
 import { ApiError, api, esc, icon, toast, typeOf } from "/assets/ui.js";
 import { mountAppearance } from "/assets/pages/appearance.js";
+import { mountBanners } from "/assets/pages/settings-banners.js";
+import { mountDeveloperForm } from "/assets/pages/settings-devform.js";
 
 export async function render(view, ctx) {
   ctx.setTitle("Settings");
@@ -8,16 +10,14 @@ export async function render(view, ctx) {
   const p = s.policy;
   view.innerHTML = `
     <div class="page-head"><div><h1>Settings</h1><p>How ${esc(s.name)} looks and who can do what.</p></div></div>
+    <div class="settings-layout">
+    <div class="settings-main">
     <form id="form" class="settings">
-      <section class="card panel"><div class="panel-head"><h2>Store</h2></div>
+      <section class="card panel" id="store"><div class="panel-head"><h2>Store</h2></div>
         <div class="field"><label class="label" for="name">Store name</label><input class="input" id="name" name="name" maxlength="80" value="${esc(s.name)}"></div>
         <div class="field"><label class="label" for="tagline">Description</label><input class="input" id="tagline" name="tagline" maxlength="160" value="${esc(s.tagline ?? "")}"></div>
         <div class="field"><label class="label" for="support">Support email</label><input class="input" id="support" name="supportEmail" type="email" value="${esc(s.supportEmail ?? "")}"></div>
         <label class="switch-row"><input type="checkbox" name="poweredByFooter" ${s.poweredByFooter === false ? "" : "checked"}><span><b>Show "Built with love by Kofra"</b><small>A small credit at the end of each page.</small></span></label>
-      </section>
-      <section class="card panel"><div class="panel-head"><h2>File storage</h2></div>
-        <p>${s.storage?.kind === "s3" ? `Release files are kept in the S3 bucket <b>${esc(s.storage.bucket)}</b>${s.storage.endpoint ? ` at ${esc(s.storage.endpoint)}` : ""}.` : "Release files are kept on this server's disk."}</p>
-        <p class="help">This is set in the settings file. See <a href="https://vineetjk.github.io/kofra/configure/storage" target="_blank" rel="noopener">File storage</a> for S3, MinIO and other S3-compatible services.</p>
       </section>
       <section class="card panel" id="logo-card"><div class="panel-head"><h2>Logo</h2></div>
         <div class="logo-field">
@@ -34,7 +34,7 @@ export async function render(view, ctx) {
 
       <section class="card panel appearance" id="appearance"></section>
 
-      <section class="card panel"><div class="panel-head"><h2>Access and review</h2></div>
+      <section class="card panel" id="access"><div class="panel-head"><h2>Access and review</h2></div>
         <label class="switch-row"><input type="checkbox" name="requireSignIn" ${p.requireSignIn || s.signInForced ? "checked" : ""} ${s.signInForced ? "disabled" : ""}><span><b>Require sign-in to browse and download</b><span class="help">${s.signInForced ? "Always on while a directory sign-in is connected, so every download and install is linked to a person." : "Turn off to let anyone on your network see and download apps."}</span></span></label>
         <div class="field"><label class="label" for="review">Review before publishing</label><select class="select" id="review" name="reviewMode">
           <option value="new-apps" ${p.reviewMode === "new-apps" ? "selected" : ""}>A new app's first release</option>
@@ -51,7 +51,7 @@ export async function render(view, ctx) {
           <p class="help">One per line: a domain (covers its subdomains), an IPv4 address or a range. Kofra reads every uploaded file and shows approvers any other address it finds. This doesn't block anything by itself; block it at your firewall too.</p></div>
       </section>
 
-      <section class="card panel"><div class="panel-head"><h2>Sign-in</h2></div>
+      <section class="card panel" id="sign-in"><div class="panel-head"><h2>Sign-in</h2></div>
         <ul class="facts">
           <li>${icon("key-round")}<span><b>Email and password</b><span class="help">Always on, for accounts added on the People page.</span></span><span class="badge badge-success badge-dot">On</span></li>
           <li>${icon("users")}<span><b>LDAP / Active Directory</b><span class="help">${s.ldapEnabled ? "Connected. Change it in the server configuration file." : "Set <code>KOFRA_LDAP_URL</code> and related settings in the server configuration file, then restart. See the install guide."}</span></span>
@@ -61,10 +61,17 @@ export async function render(view, ctx) {
         <p class="help">App types accepted: ${s.enabledAppTypes.map((t) => esc(typeOf(t).label)).join(", ")}.</p>
       </section>
 
-      <div class="form-actions"><span class="help">Changes apply to everyone as soon as you save.</span><button class="btn btn-primary" type="submit">Save settings</button></div>
+      <section class="card panel" id="storage"><div class="panel-head"><h2>File storage</h2></div>
+        <p>${s.storage?.kind === "s3" ? `Release files are kept in the S3 bucket <b>${esc(s.storage.bucket)}</b>${s.storage.endpoint ? ` at ${esc(s.storage.endpoint)}` : ""}.` : "Release files are kept on this server's disk."}</p>
+        <p class="help">This is set in the settings file. See <a href="https://vineetjk.github.io/kofra/configure/storage" target="_blank" rel="noopener">File storage</a> for S3, MinIO and other S3-compatible services.</p>
+      </section>
+      <div class="form-actions settings-save"><span class="help">Changes apply to everyone as soon as you save.</span><button class="btn btn-primary" type="submit">Save settings</button></div>
     </form>
 
-    <form class="card panel settings-smtp" id="smtp">
+    <section class="card panel settings-block" id="banners"></section>
+    <section class="card panel settings-block" id="developer-form"></section>
+
+    <form class="card panel settings-smtp" id="email">
       <div class="panel-head panel-head-row"><div><h2>${icon("mail")} Email</h2>
         <p>Connect your own mail server (SMTP) so the store can email people: new developer requests and decisions, and announcements you choose to send. Nothing is sent until you save this.</p></div>
         <span class="badge badge-dot ${smtp ? "badge-success" : ""}">${smtp ? "On" : "Off"}</span></div>
@@ -100,7 +107,10 @@ export async function render(view, ctx) {
       <div id="ai-msg" role="status"></div>
       <div class="form-actions">${ai ? `<button class="btn btn-ghost" type="button" data-action="ai-off" style="margin-right:auto">Turn off</button>` : ""}
         <button class="btn btn-secondary" type="button" data-action="ai-test">Test connection</button><button class="btn btn-primary" type="submit">Save AI settings</button></div>
-    </form>`;
+    </form>
+    </div>
+    ${rail(s, smtp, ai)}
+    </div>`;
 
   const form = view.querySelector("#form");
   mountSmtp(view, smtp);
@@ -141,9 +151,10 @@ export async function render(view, ctx) {
       setTimeout(() => location.reload(), 600);
     } catch (err) { aiMsg(false, `${err.message} ${err.detailText}`); }
   });
-  if (location.hash === "#ai") aiForm.scrollIntoView();
 
   mountLogo(view, s);
+  await Promise.all([mountBanners(view.querySelector("#banners"), s.home), mountDeveloperForm(view.querySelector("#developer-form"))]);
+  mountRail(view);
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -170,7 +181,7 @@ export async function render(view, ctx) {
 }
 
 function mountSmtp(view, smtp) {
-  const form = view.querySelector("#smtp");
+  const form = view.querySelector("#email");
   const body = () => {
     const f = new FormData(form);
     const b = { host: String(f.get("host")).trim(), port: Number(f.get("port")), security: f.get("security"), user: String(f.get("user")).trim(), from: String(f.get("from")).trim() };
@@ -211,7 +222,6 @@ function mountSmtp(view, smtp) {
       setTimeout(() => location.reload(), 600);
     } catch (err) { msg(false, `${err.message} ${err.detailText}`); }
   });
-  if (location.hash === "#email") form.scrollIntoView();
 }
 
 /* Logo upload. The browser measures the image so the store knows whether it is square, wide or tall. */
@@ -254,4 +264,57 @@ function mountLogo(view, s) {
     try { await api("/api/v1/store/logo", { method: "DELETE" }); show(null); say("Logo removed. Reloading…"); setTimeout(() => location.reload(), 700); }
     catch (err) { say(err instanceof ApiError ? err.message : "Couldn't remove the logo", true); }
   });
+}
+
+/* ---------- the right-hand column: where things are, and how the store is set up at a glance ---------- */
+
+const SECTIONS = [
+  ["store", "settings", "Store"], ["logo-card", "image", "Logo"], ["appearance", "palette", "Appearance"],
+  ["access", "shield-check", "Access and review"], ["sign-in", "key-round", "Sign-in"], ["storage", "archive", "File storage"],
+  ["banners", "megaphone", "Discover banners"], ["developer-form", "clipboard-check", "Developer application"],
+  ["email", "mail", "Email"], ["ai", "sparkles", "AI assistant"],
+];
+
+function rail(s, smtp, ai) {
+  const p = s.policy;
+  const review = { "new-apps": "First release of a new app", "every-release": "Every release", auto: "No review" }[p.reviewMode] ?? p.reviewMode;
+  const glance = [
+    ["lock", "Sign-in to browse", p.requireSignIn || s.signInForced ? "Required" : "Not required"],
+    ["clipboard-check", "Review", review],
+    ["users", "Directory sign-in", s.ldapEnabled ? "On" : "Off", s.ldapEnabled],
+    ["mail", "Email", smtp ? "On" : "Off", !!smtp],
+    ["sparkles", "AI assistant", ai ? "Connected" : "Off", !!ai],
+    ["archive", "Files", s.storage?.kind === "s3" ? "S3 bucket" : "This server's disk"],
+  ];
+  return `<aside class="settings-rail" aria-label="Settings sections">
+    <nav class="settings-toc"><p class="rail-title">On this page</p>
+      ${SECTIONS.map(([id, ic, label]) => `<a href="#${id}" data-section="${id}">${icon(ic, "icon-sm")}<span>${label}</span></a>`).join("")}</nav>
+    <div class="settings-glance"><p class="rail-title">At a glance</p>
+      <dl>${glance.map(([ic, k, v, on]) => `<div>${icon(ic, "icon-sm")}<dt>${k}</dt><dd>${on === undefined ? esc(v) : `<span class="dot ${on ? "on" : ""}"></span>${esc(v)}`}</dd></div>`).join("")}</dl>
+    </div>
+  </aside>`;
+}
+
+function mountRail(view) {
+  const links = [...view.querySelectorAll("[data-section]")];
+  const scroller = document.getElementById("scroll") ?? document.scrollingElement;
+  const go = (id, smooth) => {
+    const target = view.querySelector(`#${CSS.escape(id)}`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+    history.replaceState(null, "", `#${id}`);
+  };
+  for (const a of links) a.addEventListener("click", (e) => { e.preventDefault(); go(a.dataset.section, true); });
+  // Highlight the section being read: the last one whose top has passed the upper third of the screen.
+  const sections = links.map((a) => view.querySelector(`#${a.dataset.section}`)).filter(Boolean);
+  const mark = () => {
+    if (!view.isConnected) return scroller.removeEventListener("scroll", mark);
+    const line = (scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top) + 140;
+    let active = sections[0];
+    for (const sec of sections) if (sec.getBoundingClientRect().top <= line) active = sec;
+    for (const a of links) a.toggleAttribute("aria-current", a.dataset.section === active?.id);
+  };
+  scroller.addEventListener("scroll", mark, { passive: true });
+  mark();
+  if (location.hash) setTimeout(() => go(location.hash.slice(1), false), 50);
 }

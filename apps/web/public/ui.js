@@ -17,7 +17,7 @@ export const strip = (p) => (hasBase(p) ? p.slice(BASE.length) || "/" : p);
 /** The store's address as people type it, such as https://host/store. */
 export const storeOrigin = location.origin + BASE;
 
-/** Whether a sidebar link is the page being shown (the Discover link also covers app pages). */
+/** Whether a sidebar link is the page being shown (All apps also covers app pages, matching their breadcrumb). */
 export const isCurrentPath = (href, path) =>
   href === "/" || href === "/admin" ? path === href : href === "/browse" ? path === "/browse" || path.startsWith("/apps/") : path === href || path.startsWith(href + "/");
 
@@ -95,11 +95,66 @@ export function stars(value, size = "") {
 
 export function appTile(app, size = "") {
   if (app.iconUrl) return `<span class="app-tile ${size} has-img"><img src="${esc(app.iconUrl)}" alt="" loading="lazy"></span>`;
-  const t = typeOf(app.type ?? app);
-  return `<span class="app-tile ${size}" style="background:${gradient(toneOf(app.slug ?? app.name ?? app.type))}">${icon(t.icon)}</span>`;
+  return `<span class="app-tile ${size} gen" style="background:${gradient(toneOf(app.slug ?? app.name ?? app.type))}">${logoMark(app)}</span>`;
+}
+
+/*
+ * Generated logos. An app published without an icon still gets one of its own: a symbol picked
+ * from the words in its name (then its summary), or its initials when nothing fits, on a
+ * colour that comes from its name. Uploading an icon replaces it.
+ */
+const LOGO_WORDS = [
+  [/\b(firmware|flash\w*|boards?|gateways?|embedded|chips?|mcu|ota|devices?)\b/i, "cpu"],
+  [/\b(mcp|plugins?|connectors?|integrations?|webhooks?)\b/i, "plug"],
+  [/\b(modbus|serial|usb|protocols?|frames?|packets?|network\w*|routes?|traffic)\b/i, "route"],
+  [/\b(extensions?|add-?ons?)\b/i, "puzzle"],
+  [/\b(tickets?|chat|messag\w*|support|comments?)\b/i, "message-square"],
+  [/\b(release notes|changelogs?|documents?|docs|reports?|pdf)\b/i, "file"],
+  [/\b(analytics|metrics?|dashboards?|insights?|stats|charts?)\b/i, "chart-column"],
+  [/\b(monitor\w*|performance|latency|speed|benchmarks?)\b/i, "gauge"],
+  [/\b(security|secure|compliance|audit\w*|vulnerab\w*)\b/i, "shield-check"],
+  [/\b(licen[cs]es?|keys?|secrets?|passwords?|credentials?)\b/i, "key-round"],
+  [/\b(git|repos?|repositor\w*|branch\w*|merge|pipelines?|builds?)\b/i, "git-branch"],
+  [/\b(tests?|testing|qa|inspections?|checklists?|validat\w*)\b/i, "clipboard-check"],
+  [/\b(sync\w*|backups?|updat\w*|migrat\w*)\b/i, "refresh-cw"],
+  [/\b(alerts?|notif\w*|pager|on-?call)\b/i, "bell"],
+  [/\b(e?mail|newsletters?)\b/i, "mail"],
+  [/\b(labels?|badges?|identity)\b/i, "id-card"],
+  [/\b(design\w*|themes?|colou?rs?|palettes?)\b/i, "palette"],
+  [/\b(images?|photos?|cameras?|screenshots?|scans?|scanner)\b/i, "image"],
+  [/\b(schedul\w*|shifts?|timesheets?|clock)\b/i, "clock"],
+  [/\b(teams?|people|staff|directory|onboarding)\b/i, "users"],
+  [/\b(cli|shell|terminal|commands?|scripts?)\b/i, "terminal"],
+  [/\b(code|debug\w*|decod\w*|sdk|apis?|parsers?|lint\w*|compil\w*)\b/i, "code-xml"],
+  [/\b(mobile|field|phones?|tablets?)\b/i, "smartphone"],
+  [/\b(web|browser|portal|website)\b/i, "globe"],
+  [/\b(packages?|install\w*|deploy\w*)\b/i, "package"],
+];
+
+/** The symbol for an app's generated logo, or null when its initials suit it better. */
+export function logoGlyph(app) {
+  for (const text of [app.name, app.summary]) {
+    if (!text) continue;
+    for (const [re, glyph] of LOGO_WORDS) if (re.test(text)) return glyph;
+  }
+  return null;
+}
+
+/** What goes on a generated logo: the symbol, or one or two initials. */
+export function logoMark(app) {
+  const glyph = logoGlyph(app);
+  if (glyph) return icon(glyph);
+  const words = String(app.name ?? "").replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/).filter(Boolean);
+  const letters = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 1)).toUpperCase();
+  return `<span class="tile-initials">${esc(letters)}</span>`;
 }
 
 /* ---------- Kofra Desktop ---------- */
+
+/** Apple keyboards use ⌘ for shortcuts; everyone else uses Ctrl. */
+export const isApple = typeof navigator !== "undefined" && /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "");
+/** The search shortcut as it's written on this computer's keyboard. */
+export const searchKey = isApple ? "⌘K" : "Ctrl K";
 
 /** Present when the store is opened inside the Kofra Desktop app. */
 export const desktop = typeof window !== "undefined" ? window.kofraDesktop ?? null : null;
@@ -277,7 +332,7 @@ export function topbarHTML(crumbs, { showPublish = true, showTheme = true } = {}
   return `
     <button class="btn btn-ghost btn-icon btn-sm menu-btn" type="button" aria-label="Open navigation" data-action="nav">${icon("list")}</button>
     <div class="crumbs">${items}</div>
-    <button class="search-trigger" type="button" data-action="search">${icon("search", "icon-sm")}<span>Search apps…</span><kbd>⌘K</kbd></button>
+    <button class="search-trigger" type="button" data-action="search">${icon("search", "icon-sm")}<span>Search apps…</span><kbd>${searchKey}</kbd></button>
     ${showTheme ? themeToggleHTML() : ""}
     ${showPublish ? `<a class="btn btn-primary btn-sm" href="/publish" data-link>${icon("upload")}<span>Publish</span></a>` : ""}`;
 }
@@ -332,13 +387,28 @@ export function appCard(a) {
   </article>`;
 }
 
-export function banner(a, index) {
-  const tone = a.promotedAt ? a.promoTone ?? 0 : toneOf(a.slug);
-  return `<article class="banner" style="background:${gradient(tone)}" data-index="${index}" aria-roledescription="slide">
+/**
+ * A banner Kofra designs from an app, so nobody has to make artwork app by app. kind is
+ * "featured" (an admin promoted it), "popular" (most installed this month) or "new" (launched in
+ * the last 30 days). The colours come from the app, the art from its icon or generated logo.
+ */
+export function banner(a, index, kind = a.promotedAt ? "featured" : "popular") {
+  const tone = (a.promotedAt ? a.promoTone ?? 0 : toneOf(a.slug)) % TONES.length;
+  const type = typeOf(a.type);
+  const days = a.firstPublishedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(a.firstPublishedAt)) / 86_400_000)) : null;
+  const kicker = kind === "featured" ? [icon("star", "icon-sm"), "Featured"]
+    : kind === "new" ? [icon("sparkles", "icon-sm"), days === null ? "New" : days === 0 ? "New today" : `New · ${days === 1 ? "yesterday" : `${days} days ago`}`]
+    : [icon("chart-column", "icon-sm"), "Popular this month"];
+  const chips = [
+    `${icon(type.icon, "icon-sm")}${esc(type.label)}`,
+    a.ratingCount ? `${icon("star", "icon-sm")}${a.rating.toFixed(1)}` : a.version ? `v${esc(a.version)}` : "",
+    a.downloads30d ? `${icon("download", "icon-sm")}${a.downloads30d.toLocaleString()} this month` : a.publisher ? esc(a.publisher) : "",
+  ].filter(Boolean);
+  return `<article class="banner banner-${kind}" style="--b1:${TONES[tone][0]};--b2:${TONES[tone][1]}" data-index="${index}" aria-roledescription="slide" aria-label="${esc(a.name)}">
     <div class="banner-copy">
-      <span class="banner-kicker">${a.promotedAt ? "Featured" : "Popular"} · ${esc(typeOf(a.type).label)}</span>
+      <span class="banner-kicker">${kicker[0]}<span>${kicker[1]}</span></span>
       <h2>${esc(a.promoHeadline || a.name)}</h2>
-      <p>${esc(a.promoHeadline ? `${a.name} — ${a.summary}` : a.summary)}</p>
+      <p>${esc(a.promoHeadline ? `${a.name}: ${a.summary}` : a.summary)}</p>
       <div class="banner-actions">
         ${a.match ? (desktop
           ? `<button class="btn btn-light" type="button" data-install="${esc(a.slug)}">${icon("download")}<span>Install</span></button>`
@@ -347,8 +417,34 @@ export function banner(a, index) {
       </div>
     </div>
     <div class="banner-art" aria-hidden="true">
-      <span class="banner-tile">${a.iconUrl ? `<img src="${esc(a.iconUrl)}" alt="">` : icon(typeOf(a.type).icon)}</span>
+      <span class="banner-mark">${a.iconUrl ? icon(type.icon) : logoMark(a)}</span>
+      <span class="banner-ring"></span><span class="banner-ring outer"></span>
+      <span class="banner-tile${a.iconUrl ? " has-img" : ""}">${a.iconUrl ? `<img src="${esc(a.iconUrl)}" alt="">` : logoMark(a)}</span>
+      ${chips.map((c, i) => `<span class="banner-chip c${i + 1}">${c}</span>`).join("")}
     </div>
+  </article>`;
+}
+
+/** A banner an admin made: their own title, words, picture and link. */
+export function customBanner(b, index) {
+  const img = b.imageUrl ? url(b.imageUrl) : "";
+  const external = /^https?:/i.test(b.link ?? "");
+  const target = external ? 'target="_blank" rel="noopener"' : "data-link";
+  const tone = (b.tone ?? 0) % TONES.length;
+  const imageOnly = img && b.showText === false;
+  const body = imageOnly ? "" : `<div class="banner-copy">
+      <h2>${esc(b.title)}</h2>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ""}
+      ${b.link ? `<div class="banner-actions"><a class="btn btn-light" href="${esc(b.link)}" ${target}><span>${esc(b.linkLabel || "Learn more")}</span>${icon(external ? "external-link" : "arrow-right", "icon-sm")}</a></div>` : ""}
+    </div>`;
+  // With no picture, Kofra draws the same rings and glass tile as its app banners, around a megaphone.
+  const art = img ? "" : `<div class="banner-art" aria-hidden="true">
+      <span class="banner-mark">${icon("megaphone")}</span>
+      <span class="banner-ring"></span><span class="banner-ring outer"></span>
+      <span class="banner-tile">${icon("megaphone")}</span>
+    </div>`;
+  const inner = `${img ? `<img class="banner-bg" src="${esc(img)}" alt="${imageOnly ? esc(b.title) : ""}">` : ""}${body}${art}`;
+  return `<article class="banner banner-custom${img ? " has-image" : ""}${imageOnly ? " image-only" : ""}" style="--b1:${TONES[tone][0]};--b2:${TONES[tone][1]}" data-index="${index}" aria-roledescription="slide" aria-label="${esc(b.title)}">
+    ${imageOnly && b.link ? `<a class="banner-cover" href="${esc(b.link)}" ${target}>${inner}</a>` : inner}
   </article>`;
 }
 

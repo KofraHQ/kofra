@@ -108,10 +108,51 @@ export function hydrate(root = document) {
 }
 
 /** An app icon: the store's image when it has one, drawn in the app's colours until it loads. */
+/* An app without its own icon gets a logo drawn from its name and summary, the same way the
+   store's website does it: a symbol that matches what it does, or else its initials. */
+const LOGO_WORDS = [
+  [/\b(firmware|flash\w*|boards?|gateways?|embedded|chips?|mcu|ota|devices?)\b/i, "cpu"],
+  [/\b(mcp|plugins?|connectors?|integrations?|webhooks?)\b/i, "plug"],
+  [/\b(modbus|serial|usb|protocols?|frames?|packets?|network\w*|routes?|traffic)\b/i, "route"],
+  [/\b(extensions?|add-?ons?)\b/i, "puzzle"],
+  [/\b(tickets?|chat|messag\w*|support|comments?)\b/i, "message-square"],
+  [/\b(release notes|changelogs?|documents?|docs|reports?|pdf)\b/i, "file"],
+  [/\b(analytics|metrics?|dashboards?|insights?|stats|charts?)\b/i, "chart-column"],
+  [/\b(monitor\w*|performance|latency|speed|benchmarks?)\b/i, "gauge"],
+  [/\b(security|secure|compliance|audit\w*|vulnerab\w*)\b/i, "shield-check"],
+  [/\b(licen[cs]es?|keys?|secrets?|passwords?|credentials?)\b/i, "key-round"],
+  [/\b(git|repos?|repositor\w*|branch\w*|merge|pipelines?|builds?)\b/i, "git-branch"],
+  [/\b(tests?|testing|qa|inspections?|checklists?|validat\w*)\b/i, "clipboard-check"],
+  [/\b(sync\w*|backups?|updat\w*|migrat\w*)\b/i, "refresh-cw"],
+  [/\b(alerts?|notif\w*|pager|on-?call)\b/i, "bell"],
+  [/\b(e?mail|newsletters?)\b/i, "mail"],
+  [/\b(labels?|badges?|identity)\b/i, "id-card"],
+  [/\b(design\w*|themes?|colou?rs?|palettes?)\b/i, "palette"],
+  [/\b(images?|photos?|cameras?|screenshots?|scans?|scanner)\b/i, "image"],
+  [/\b(schedul\w*|shifts?|timesheets?|clock)\b/i, "clock"],
+  [/\b(teams?|people|staff|directory|onboarding)\b/i, "users"],
+  [/\b(cli|shell|terminal|commands?|scripts?)\b/i, "terminal"],
+  [/\b(code|debug\w*|decod\w*|sdk|apis?|parsers?|lint\w*|compil\w*)\b/i, "code-xml"],
+  [/\b(mobile|field|phones?|tablets?)\b/i, "smartphone"],
+  [/\b(web|browser|portal|website)\b/i, "globe"],
+  [/\b(packages?|install\w*|deploy\w*)\b/i, "package"],
+];
+
+function logoMark(app) {
+  for (const text of [app.name, app.summary]) {
+    if (!text) continue;
+    for (const [re, glyph] of LOGO_WORDS) if (re.test(text)) return icon(glyph);
+  }
+  const words = String(app.name ?? "").replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/).filter(Boolean);
+  const letters = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 1)).toUpperCase();
+  return `<span class="initials">${esc(letters)}</span>`;
+}
+
 export function appIcon(app, cls = "") {
-  const t = typeOf(app.type);
   const media = app.iconUrl ? ` data-media="${esc(app.iconUrl)}"` : "";
-  return `<span class="appicon ${cls}" style="background:${gradient(toneOf(app.slug))}"${media}>${icon(t.icon)}</span>`;
+  // While a real icon loads, show the app's type; without one, its generated logo.
+  const mark = app.iconUrl ? icon(typeOf(app.type).icon) : logoMark(app);
+  return `<span class="appicon ${cls}" style="background:${gradient(toneOf(app.slug))}"${media}>${mark}</span>`;
 }
 
 export function avatar(name) {

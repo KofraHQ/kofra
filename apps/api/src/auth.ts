@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { LdapConfig } from "./config.js";
 import type { Db } from "./db.js";
+import { ensureUsername, setAccountUsername } from "./profile.js";
 import { isApprover } from "./approvals.js";
 import { type Ctx, type CurrentUser, HttpError, PERMISSION_KEYS, type Permission, type Role, can, requireUser } from "./http.js";
 import { hashPassword, newToken, verifyPassword } from "./passwords.js";
@@ -22,6 +23,7 @@ export async function createSession(ctx: Ctx, reply: FastifyReply, req: FastifyR
     [sha256(token), user.store_id, user.id, String(req.headers["user-agent"] ?? "").slice(0, 300), expires],
   );
   await ctx.db.query("UPDATE users SET last_login_at = now() WHERE id = $1", [user.id]);
+  await ensureUsername(ctx.db, user.store_id, user.id);
   const secure = ctx.config.publicUrl?.startsWith("https://") || req.protocol === "https";
   reply.setCookie(SESSION_COOKIE, token, { path: ctx.config.basePath || "/", httpOnly: true, sameSite: "lax", secure, expires });
 }
@@ -226,12 +228,17 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get("/api/v1/auth/session", async (req) => {
     if (!req.user) return { user: null };
     const u = req.user;
-    const row = await ctx.db.one<{ auth_source: string }>("SELECT auth_source FROM users WHERE id = $1", [u.id]);
+    const row = await ctx.db.one<{ auth_source: string; username: string | null; team: string | null; profile_done: boolean }>(
+      "SELECT auth_source, username, team, profile_done_at IS NOT NULL AS profile_done FROM users WHERE id = $1", [u.id]);
     const roles = await ctx.db.query<{ id: string; name: string }>(
       "SELECT r.id, r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1 ORDER BY lower(r.name)", [u.id]);
     return {
       user: {
         ...publicUser({ ...u, auth_source: row?.auth_source }),
+        username: row?.username ?? null,
+        team: row?.team ?? null,
+        // Asked once, the first time someone signs in to the store.
+        profileComplete: !!row?.profile_done,
         // What this person may do beyond their base role: every responsibility for admins, their roles' for others.
         permissions: PERMISSION_KEYS.filter((p) => can(u, p as Permission)),
         roles,
@@ -293,17 +300,24 @@ async function upsertLdapUser(db: Db, storeId: string, cfg: LdapConfig, id: Ldap
   let role = roleFromGroups(cfg, id.groups, existing?.role);
   // An admin approved this person's developer application; directory groups don't take that back.
   if (existing && role === "member" && existing.role === "publisher" && (await db.one("SELECT 1 FROM publisher_requests WHERE user_id = $1 AND status = 'approved'", [existing.id]))) role = "publisher";
+  let user: UserRow;
   if (existing) {
-    return (await db.one<UserRow>(
-      "UPDATE users SET name = coalesce($2, name), role = $3, external_id = $4, auth_source = 'ldap' WHERE id = $1 RETURNING id, store_id, email, name, role, status, auth_source",
+    // The directory's name is a starting point; once someone has confirmed their own, it stays.
+    user = (await db.one<UserRow>(
+      `UPDATE users SET name = CASE WHEN profile_done_at IS NULL THEN coalesce($2, name) ELSE name END, role = $3, external_id = $4, auth_source = 'ldap'
+        WHERE id = $1 RETURNING id, store_id, email, name, role, status, auth_source`,
       [existing.id, id.name, role, id.dn],
     ))!;
+  } else {
+    user = (await db.one<UserRow>(
+      `INSERT INTO users (store_id, email, name, role, auth_source, external_id) VALUES ($1, $2, $3, $4, 'ldap', $5)
+       RETURNING id, store_id, email, name, role, status, auth_source`,
+      [storeId, id.email, id.name, role, id.dn],
+    ))!;
   }
-  return (await db.one<UserRow>(
-    `INSERT INTO users (store_id, email, name, role, auth_source, external_id) VALUES ($1, $2, $3, $4, 'ldap', $5)
-     RETURNING id, store_id, email, name, role, status, auth_source`,
-    [storeId, id.email, id.name, role, id.dn],
-  ))!;
+  // The username is the directory account ID, every time, so it can't drift from the directory.
+  await setAccountUsername(db, storeId, user.id, id.accountId);
+  return user;
 }
 
 export async function newLocalUser(db: Db, storeId: string, u: { email: string; name?: string; password: string; role: Role }) {

@@ -72,6 +72,14 @@ describe("single sign-on (OpenID Connect)", () => {
     // Coming back again finds the same person.
     const again = await signIn(app, provider);
     expect((await again.agent.get("/api/v1/me")).json().user.id).toBe(me.id);
+    // The username is the company account name and can't be changed.
+    expect((await agent.get("/api/v1/auth/session")).json().user).toMatchObject({ username: "ana", profileComplete: false });
+  });
+
+  it("takes the username from the sign-in name the provider gives", async () => {
+    const { app, provider } = await boot(() => ({ sub: "u-9", email: "ana.diaz@example.com", email_verified: true, preferred_username: "ADiaz@corp.example.com" }));
+    const { agent } = await signIn(app, provider);
+    expect((await agent.get("/api/v1/me/profile")).json()).toMatchObject({ username: "adiaz", email: "ana.diaz@example.com", authSource: "oidc" });
   });
 
   it("links an existing account with the same verified email and keeps its role", async () => {

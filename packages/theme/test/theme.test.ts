@@ -58,7 +58,8 @@ describe("css output", () => {
 describe("presets and gradients", () => {
   it("every preset passes the contrast checks, in light and dark", async () => {
     const { THEME_PRESETS, checkTheme } = await import("../src/index.js");
-    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(10);
+    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(4);
+    expect(THEME_PRESETS.length).toBeLessThanOrEqual(8);
     expect(new Set(THEME_PRESETS.map((p) => p.id)).size).toBe(THEME_PRESETS.length);
     for (const p of THEME_PRESETS) {
       expect(checkTheme(p), p.id).toEqual([]);

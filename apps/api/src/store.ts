@@ -1,3 +1,4 @@
+import { homeOf } from "./banners.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
@@ -153,7 +154,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
   app.get("/api/v1/store/settings", async (req) => {
     requireUser(req, "admin");
     const store = (await ctx.store())!;
-    return { ...publicStore(store), policy: policyOf(store), storage: ctx.config.s3 ? { kind: "s3", bucket: ctx.config.s3.bucket, endpoint: ctx.config.s3.endpoint ?? null } : { kind: "local" }, ldapEnabled: !!ctx.config.ldap, signInForced: !!ctx.config.ldap || !!ctx.config.oidc, database: ctx.db.kind };
+    return { ...publicStore(store), policy: policyOf(store), storage: ctx.config.s3 ? { kind: "s3", bucket: ctx.config.s3.bucket, endpoint: ctx.config.s3.endpoint ?? null } : { kind: "local" }, home: homeOf(store.settings), ldapEnabled: !!ctx.config.ldap, signInForced: !!ctx.config.ldap || !!ctx.config.oidc, database: ctx.db.kind };
   });
 
   app.patch("/api/v1/store", async (req) => {
@@ -254,7 +255,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
     const me = requirePermission(req, "people.manage");
     return {
       items: await ctx.db.query(
-        `SELECT u.id, u.email, u.name, u.role, u.status, u.auth_source AS "authSource", u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt",
+        `SELECT u.id, u.email, u.name, u.username, u.team, u.role, u.status, u.auth_source AS "authSource", u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt",
                 coalesce((SELECT json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY lower(r.name))
                             FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id), '[]') AS roles
            FROM users u WHERE u.store_id = $1 ORDER BY u.created_at`,

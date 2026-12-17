@@ -1,4 +1,5 @@
 import { api, date, emptyState, esc, icon, initials, timeAgo, toast } from "/assets/ui.js";
+import { answersList } from "/assets/pages/developer-access.js";
 
 export async function render(view, ctx) {
   ctx.setTitle("Developer requests");
@@ -8,8 +9,8 @@ export async function render(view, ctx) {
 
   view.innerHTML = `
     <div class="page-head"><div><h1>Developer requests</h1>
-      <p>Everyone signs in as a member. People who want to publish apply here. Approving makes them a publisher; sending back tells them why.</p></div>
-      <label class="switch-row switch-inline"><input type="checkbox" id="all"><span>Show decided</span></label></div>
+      <p>Everyone signs in as a member. People who want to publish apply here. Approving makes them a publisher; sending back tells them why. <a class="text-link" href="/admin/settings#developer-form" data-link>Change the questions</a></p></div>
+      <label class="check-pill"><input type="checkbox" id="all"><span>Show decided</span></label></div>
     <div id="list"></div>
     <dialog class="modal" id="reject-dialog"><form method="dialog" id="reject-form">
       <h2>Send back</h2><p class="text-muted">The applicant sees this note, and gets it by email if the store has email set up.</p>
@@ -53,11 +54,11 @@ function card(r) {
     <header>
       <span class="avatar">${esc(initials(who))}</span>
       <div><h2>${esc(who)} ${decided ? `<span class="badge ${cls}">${label}</span>` : ""}</h2>
-        <p class="text-muted">${esc(r.user.email)} · applied ${esc(timeAgo(r.createdAt))}${decided ? ` · ${label.toLowerCase()} ${esc(date(r.decidedAt))} by ${esc(r.decidedBy ?? "an admin")}` : ""}</p></div>
+        <p class="text-muted">${r.user.username ? `@${esc(r.user.username)} · ` : ""}${esc(r.user.email)}${r.user.team ? ` · ${esc(r.user.team)}` : ""} · applied ${esc(timeAgo(r.createdAt))}${decided ? ` · ${label.toLowerCase()} ${esc(date(r.decidedAt))} by ${esc(r.decidedBy ?? "an admin")}` : ""}</p></div>
       ${decided ? "" : `<div class="review-actions"><button class="btn btn-secondary" type="button" data-reject="${r.id}">Send back</button>
         <button class="btn btn-primary" type="button" data-approve="${r.id}">${icon("check")}<span>Approve</span></button></div>`}
     </header>
-    <p class="review-notes">${esc(r.reason)}</p>
+    ${answersList(r)}
     ${r.decisionNote ? `<p class="text-muted">Note: ${esc(r.decisionNote)}</p>` : ""}
   </article>`;
 }

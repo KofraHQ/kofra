@@ -146,6 +146,9 @@ document.addEventListener("click", (e) => {
   const link = e.target.closest("[data-href]");
   if (link && !e.target.closest("a, button, select, textarea, input")) location.hash = link.dataset.href;
 });
+// The search hint follows the keyboard: ⌘K on a Mac, Ctrl K elsewhere.
+if (/mac/i.test(navigator.userAgentData?.platform || navigator.platform || "")) $("#search-key").textContent = "⌘K";
+
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches?.("[data-href]")) location.hash = e.target.dataset.href;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#search-input").focus(); $("#search-input").select(); }

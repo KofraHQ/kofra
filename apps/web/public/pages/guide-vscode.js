@@ -13,8 +13,9 @@ export async function render(view, ctx) {
   ctx.setTitle("Install a .vsix in VS Code");
   ctx.setCrumbs([["Install a .vsix in VS Code"]]);
   view.innerHTML = `<div class="guide">
-    <p class="lead">A <code>.vsix</code> file is a VS Code extension. Once you've downloaded one from the store, add it like this. No terminal needed.</p>
-    <ol class="guide-steps">${STEPS.map((s) => `<li class="card guide-step"><h2>${esc(s.title)}</h2><p>${s.body}</p>
+    <div class="page-head"><div><h1>Install a .vsix in VS Code</h1>
+      <p>A <code>.vsix</code> file is a VS Code extension. Once you've downloaded one from the store, add it like this. No terminal needed.</p></div></div>
+    <ol class="guide-steps">${STEPS.map((s) => `<li class="card guide-step"><h3>${esc(s.title)}</h3><p>${s.body}</p>
       ${s.img ? `<img src="/assets/${s.img}" alt="${esc(s.alt)}" loading="lazy">` : ""}</li>`).join("")}</ol>
     <section class="card panel"><h2>Prefer the terminal?</h2>
       <p>Use <b>Copy install command</b> on the app page, then paste it into a terminal:</p>
@@ -25,6 +26,6 @@ export async function render(view, ctx) {
       <li>Installing a newer <code>.vsix</code> of the same extension updates it. Your settings are kept.</li>
       <li>To remove it, right-click the extension in the Extensions view and choose <b>Uninstall</b>.</li>
       <li>Using Kofra Desktop? It installs <code>.vsix</code> files for you, so you can skip this.</li></ul>
-      <p class="help">${icon("info")} Screenshots use a sample extension in a dark theme. Yours will look the same with its own name.</p></section>
+      <p class="help">${icon("info")}<span>Screenshots use a sample extension in a dark theme. Yours will look the same with its own name.</span></p></section>
   </div>`;
 }

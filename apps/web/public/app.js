@@ -25,6 +25,7 @@ const ROUTES = [
   [/^\/admin\/developers$/, "admin-developers", "perm:developers.review"],
   [/^\/developer-access$/, "developer-access", "member"],
   [/^\/guides\/vscode$/, "guide-vscode", "member"],
+  [/^\/guides\/chrome$/, "guide-chrome", "member"],
   [/^\/admin\/teams$/, "admin-teams", "perm:teams.manage"],
   [/^\/admin\/access-requests$/, "admin-access-requests", "publisher|access.review"],
   [/^\/admin\/settings$/, "admin-settings", "admin"],
@@ -116,6 +117,15 @@ async function route() {
   const view = $("view");
   if (!hit) return notFound(view);
   const [match, mod, role] = hit;
+  // The first sign-in asks for name, username and team before anything else.
+  if (user && !user.profileComplete) {
+    busy(true);
+    const welcome = await import("/assets/pages/welcome.js");
+    if (ticket !== current) return;
+    await welcome.render(view, ctx, async () => { renderSidebar(); await route(); });
+    busy(false);
+    return;
+  }
   if (!mayOpen(user, role)) {
     ctx.setCrumbs("Not allowed");
     view.innerHTML = emptyState("shield-check", "You don't have access to this page", "Ask a store admin if you need it.");
@@ -166,7 +176,7 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("a[data-link]");
   if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey && a.origin === location.origin) {
     e.preventDefault();
-    navigate(a.pathname + a.search);
+    navigate(a.pathname + a.search + a.hash);
     return;
   }
   // Whole table rows open the app, unless a button or link inside was clicked.

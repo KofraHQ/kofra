@@ -4,6 +4,8 @@ import type { ThemeTokens } from "@kofra/schema";
 export interface ThemePreset {
   id: string;
   name: string;
+  /** One line under the name, so admins can tell the presets apart. */
+  note: string;
   kind: "solid" | "gradient";
   colors: ThemeTokens["colors"];
   gradient: ThemeTokens["gradient"];
@@ -14,30 +16,21 @@ export interface ThemePreset {
 /** Zinc neutrals every preset shares, so only the brand changes. */
 const NEUTRAL = { background: "#FFFFFF", surface: "#FAFAFA", text: "#09090B", muted: "#71717A" };
 
-const solid = (id: string, name: string, primary: string, accent: string, extra: Partial<ThemePreset> = {}): ThemePreset => ({
-  id, name, kind: "solid", colors: { primary, accent, ...NEUTRAL }, gradient: null, ...extra,
-});
-const gradient = (id: string, name: string, primary: string, accent: string, g: NonNullable<ThemeTokens["gradient"]>, extra: Partial<ThemePreset> = {}): ThemePreset => ({
-  id, name, kind: "gradient", colors: { primary, accent, ...NEUTRAL }, gradient: g, ...extra,
+const solid = (id: string, name: string, note: string, primary: string, accent: string, extra: Partial<ThemePreset> = {}): ThemePreset => ({
+  id, name, note, kind: "solid", colors: { primary, accent, ...NEUTRAL }, gradient: null, ...extra,
 });
 
 /**
- * Every preset passes WCAG AA for text, links and button text on the gradient (a test checks it).
- * Gradient stops are dark enough for white text across their whole length, or, for the pastel ones, light enough for dark text.
+ * A short list of flat brand colours, the way mainstream design systems do it: one strong primary on calm neutrals.
+ * Each primary is a shade that keeps white button text and links at WCAG AA or better (a test checks it, in light and
+ * dark). Every preset works in light, dark and system mode, so there are no dark-only presets, and a gradient can
+ * still be added to any of them in the editor.
  */
 export const THEME_PRESETS: ThemePreset[] = [
-  solid("amber", "Amber", "#B45309", "#0E7490"),
-  solid("ocean", "Ocean", "#1D4ED8", "#0E7490"),
-  solid("forest", "Forest", "#15803D", "#B45309"),
-  solid("berry", "Berry", "#BE185D", "#6D28D9"),
-  solid("graphite", "Graphite", "#27272A", "#2563EB", { radius: 6 }),
-  solid("midnight", "Midnight", "#4F46E5", "#0E7490", { mode: "dark" }),
-  gradient("sunset", "Sunset", "#C2410C", "#BE185D", { from: "#C2410C", to: "#BE185D", angle: 135 }),
-  gradient("aurora", "Aurora", "#6D28D9", "#0F766E", { from: "#0F766E", to: "#6D28D9", angle: 120 }),
-  gradient("twilight", "Twilight", "#4338CA", "#BE185D", { from: "#4338CA", via: "#7E22CE", to: "#BE185D", angle: 135 }),
-  gradient("lagoon", "Lagoon", "#1D4ED8", "#0E7490", { from: "#1D4ED8", to: "#0E7490", angle: 135 }),
-  gradient("ember", "Ember", "#B91C1C", "#0E7490", { from: "#991B1B", via: "#B91C1C", to: "#C2410C", angle: 135 }),
-  gradient("meadow", "Meadow", "#15803D", "#0E7490", { from: "#15803D", to: "#0F766E", angle: 135 }),
-  gradient("peach", "Peach", "#C2410C", "#BE185D", { from: "#FDBA74", to: "#F9A8D4", angle: 135 }, { radius: 14 }),
-  gradient("nebula", "Nebula", "#6D28D9", "#BE185D", { from: "#5B21B6", via: "#7E22CE", to: "#BE185D", angle: 135 }, { mode: "dark" }),
+  solid("amber", "Amber", "Kofra default", "#B45309", "#0E7490"),
+  solid("blue", "Blue", "Classic, trusted", "#0B57D0", "#0E7490"),
+  solid("indigo", "Indigo", "Modern, calm", "#4F46E5", "#0E7490"),
+  solid("teal", "Teal", "Fresh, distinct", "#0F766E", "#4F46E5"),
+  solid("green", "Green", "Natural, positive", "#15803D", "#B45309"),
+  solid("graphite", "Graphite", "Neutral, quiet", "#27272A", "#0B57D0", { radius: 6 }),
 ];

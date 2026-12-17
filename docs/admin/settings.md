@@ -1,6 +1,9 @@
 # Store settings and branding
 
-**Admin → Settings** holds everything about the store that you can change without restarting.
+**Admin → Settings** holds everything about the store that you can change without restarting. On
+wide screens, a column on the right lists the sections so you can jump to one, and shows the main
+settings at a glance: whether sign-in is needed to browse, how apps are reviewed, and whether
+directory sign-in, email and the AI assistant are on.
 
 ## Store
 
@@ -23,9 +26,10 @@ Use a transparent background so the logo works in light and dark mode. SVGs that
 
 ## Appearance
 
-Start from a **preset**, then change anything. Presets come in flat colours (Amber, Ocean, Forest, Berry, Graphite,
-Midnight) and gradients (Sunset, Aurora, Twilight, Lagoon, Ember, Meadow, Peach, Nebula). Some start in dark mode. The
-preview above the controls shows your changes before you save.
+Start from a **preset**, then change anything. There are six flat brand colours: Amber (the Kofra default), Blue,
+Indigo, Teal, Green and Graphite. Each one works in light, dark and system mode and keeps text and buttons readable.
+To use a gradient, pick a preset and switch on **Use a gradient for the brand**. The preview above the controls shows
+your changes before you save.
 
 | Setting | Notes |
 | --- | --- |
@@ -51,6 +55,43 @@ pairs are hard to read. Every preset passes.
 
 Shows which sign-in methods are on. LDAP is configured in the server settings; see
 [LDAP and Active Directory](/configure/ldap).
+
+## File storage
+
+Where uploaded files are kept. See [Storage](/configure/storage).
+
+## Discover banners
+
+Turn the banners Kofra makes for featured and newly launched apps on or off, and add your own. See
+[Featuring apps](./featuring).
+
+## Developer application
+
+The questions people answer when they apply to publish. The standard questions are:
+
+| Question | Type | Asked by default |
+| --- | --- | --- |
+| App or tool name | Short answer | Yes, required |
+| What does it do, and who is it for? | Paragraph | Always, and always required |
+| Team that owns it | Short answer | Yes, required. Filled in from the person's profile |
+| Where does it run? | Several choices | Yes, required |
+| Source code repository | Link | Yes, required |
+| Source code as a file | File upload (.zip, .tar.gz or .7z) | No |
+| Support contact | Email | Yes, optional |
+
+Switch a question on or off, mark it required, change its wording or choices, or reorder it.
+**Add a question** adds your own, up to 15 in all: short answer, paragraph, link, email, one
+choice, several choices or a file. To collect the source code as an archive instead of a link,
+switch on **Source code as a file** and, if you like, switch off **Source code repository**.
+Uploaded files count against the store's largest upload size, are kept in the store's file
+storage, and can only be downloaded by the applicant and by people who review developer requests.
+
+Applications already sent keep the questions they were asked. **Use the standard questions** puts
+the list back as it was.
+
+## Email
+
+Connect a mail server so Kofra can email people. See [Email](/configure/email).
 
 ## AI assistant
 

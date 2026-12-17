@@ -49,7 +49,14 @@
     },
     "windows": {
       "wix": {
-        "upgradeCode": "6f1f4a76-8a0c-4f8e-9f55-1c2c6e7d9a31"
+        "upgradeCode": "6f1f4a76-8a0c-4f8e-9f55-1c2c6e7d9a31",
+        "bannerPath": "installer/wix-banner.bmp",
+        "dialogImagePath": "installer/wix-dialog.bmp"
+      },
+      "nsis": {
+        "headerImage": "installer/nsis-header.bmp",
+        "sidebarImage": "installer/nsis-sidebar.bmp",
+        "installerIcon": "icons/icon.ico"
       }
     }
   }

@@ -40,82 +40,55 @@ export async function render(view, ctx, [slug]) {
     ${isNew ? `<div class="alert alert-success" style="margin:0 0 var(--s-6)">${icon("circle-check")}<span>App created. Upload the first release below — it goes live once it's approved.</span></div>` : ""}
 
     <div class="manage-grid">
-      <section class="card panel" id="release-panel">
-        <div class="panel-head"><h2>New release</h2><p>Upload installers for every platform you support. Each file is matched to visitors' devices.</p></div>
-        <form id="release-form" novalidate>
-          <div class="row2">
-            <div class="field"><label class="label" for="version">Version</label>
-              <input class="input mono" id="version" name="version" required pattern="[0-9A-Za-z][0-9A-Za-z.+_\\-]{0,63}" placeholder="${esc(suggestVersion(app.latest?.version))}" spellcheck="false"></div>
-            <div class="field"><label class="label" for="channel">Channel</label>
-              <select class="select" id="channel" name="channel"><option value="stable">Stable</option><option value="beta">Beta</option><option value="nightly">Nightly</option></select></div>
-          </div>
-          <div class="field"><div class="label-row"><label class="label" for="notes">What's new</label>
-            ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm" type="button" data-action="ai-notes">${icon("sparkles")}<span>Draft from changes</span></button>` : ""}</div>
-            <textarea class="input textarea" id="notes" name="notes" rows="3" maxlength="10000" placeholder="Changes people will notice in this version"></textarea></div>
-          <div class="field"><span class="label">Files</span>
-            <label class="dropzone" id="dropzone">
-              <input type="file" id="files" multiple>
-              ${icon("upload", "icon-lg")}<b>Drop installers here or browse</b>
-              <span>.msi, .exe, .deb, .rpm, .AppImage, .dmg, .apk, .vsix, .whl, firmware images…</span>
-            </label>
-            <ul class="pending" id="pending"></ul></div>
-          <div id="approval-box"></div>
-          <div id="release-msg" role="alert"></div>
-          <div class="progress" id="progress" hidden><span></span></div>
-          <div class="form-actions">
-            <span class="help" id="approval-help"></span>
-            <button class="btn btn-primary" type="submit" id="release-submit">${icon("upload")}<span>Upload release</span></button></div>
-        </form>
-      </section>
+      <div class="manage-col">
+        <section class="card panel" id="release-panel">
+          <div class="panel-head"><h2>New release</h2><p>Upload installers for every platform you support. Each file is matched to visitors' devices.</p></div>
+          <form id="release-form" novalidate>
+            <div class="row2">
+              <div class="field"><label class="label" for="version">Version</label>
+                <input class="input ver" id="version" name="version" required pattern="[0-9A-Za-z][0-9A-Za-z.+_\\-]{0,63}" placeholder="${esc(suggestVersion(app.latest?.version))}" spellcheck="false"></div>
+              <div class="field"><label class="label" for="channel">Channel</label>
+                <select class="select" id="channel" name="channel"><option value="stable">Stable</option><option value="beta">Beta</option><option value="nightly">Nightly</option></select></div>
+            </div>
+            <div class="field"><div class="label-row"><label class="label" for="notes">What's new</label>
+              ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm" type="button" data-action="ai-notes">${icon("sparkles")}<span>Draft from changes</span></button>` : ""}</div>
+              <textarea class="input textarea" id="notes" name="notes" rows="3" maxlength="10000" placeholder="Changes people will notice in this version"></textarea></div>
+            <div class="field"><span class="label">Files</span>
+              <label class="dropzone" id="dropzone">
+                <input type="file" id="files" multiple>
+                ${icon("upload", "icon-lg")}<b>Drop installers here or browse</b>
+                <span>.msi, .exe, .deb, .rpm, .AppImage, .dmg, .apk, .vsix, .whl, firmware images…</span>
+              </label>
+              <ul class="pending" id="pending"></ul></div>
+            <div id="approval-box"></div>
+            <div id="release-msg" role="alert"></div>
+            <div class="progress" id="progress" hidden><span></span></div>
+            <div class="form-actions">
+              <span class="help" id="approval-help"></span>
+              <button class="btn btn-primary" type="submit" id="release-submit">${icon("upload")}<span>Upload release</span></button></div>
+          </form>
+        </section>
 
-      <section class="card panel">
-        <div class="panel-head"><h2>Releases</h2></div>
-        <div id="releases">${releaseList(app, can(ctx.user, "releases.withdraw"))}</div>
-      </section>
+        <section class="card panel">
+          <div class="panel-head panel-head-row"><h2>Listing</h2>
+            ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm" type="button" data-action="ai-listing">${icon("sparkles")}<span>Improve with AI</span></button>` : ""}</div>
+          <form id="listing-form">
+            <div class="icon-row">${appTile(app, "lg")}<label class="btn btn-secondary btn-sm file-btn">${icon("image")}<span>Change icon</span>
+              <input type="file" id="icon-input" accept="image/png,image/jpeg,image/webp"></label><span class="help">Square, at least 256×256.</span></div>
+            <div class="field"><label class="label" for="l-name">App name</label><input class="input" id="l-name" name="name" maxlength="80" value="${esc(app.name)}"></div>
+            <div class="field"><label class="label" for="l-summary">One-line summary</label><input class="input" id="l-summary" name="summary" maxlength="140" value="${esc(app.summary)}"></div>
+            <div class="field"><label class="label" for="l-desc">Description</label><textarea class="input textarea" id="l-desc" name="description" rows="6" maxlength="10000">${esc(app.description)}</textarea></div>
+            <div class="row2">
+              <div class="field"><label class="label" for="l-cat">Category</label><input class="input" id="l-cat" name="category" maxlength="40" value="${esc(app.category ?? "")}"></div>
+              <div class="field"><label class="label" for="l-home">Docs or homepage</label><input class="input" id="l-home" name="homepage" type="url" maxlength="300" value="${esc(app.homepage ?? "")}"></div>
+            </div>
+            <div class="form-actions"><button class="btn btn-secondary" type="submit">Save listing</button></div>
+          </form>
+        </section>
 
-      <section class="card panel">
-        <div class="panel-head"><h2>Screenshots</h2><p>PNG, JPEG or WebP, up to 10 MB each. The first one leads the gallery.</p></div>
-        <div class="shot-grid" id="shots"></div>
-        <label class="btn btn-secondary btn-sm file-btn">${icon("image")}<span>Add screenshots</span><input type="file" id="shot-input" accept="image/png,image/jpeg,image/webp" multiple></label>
-      </section>
-
-      <section class="card panel">
-        <div class="panel-head panel-head-row"><h2>Listing</h2>
-          ${ctx.store.aiEnabled ? `<button class="btn btn-ghost btn-sm" type="button" data-action="ai-listing">${icon("sparkles")}<span>Improve with AI</span></button>` : ""}</div>
-        <form id="listing-form">
-          <div class="icon-row">${appTile(app, "lg")}<label class="btn btn-secondary btn-sm file-btn">${icon("image")}<span>Change icon</span>
-            <input type="file" id="icon-input" accept="image/png,image/jpeg,image/webp"></label><span class="help">Square, at least 256×256.</span></div>
-          <div class="field"><label class="label" for="l-name">App name</label><input class="input" id="l-name" name="name" maxlength="80" value="${esc(app.name)}"></div>
-          <div class="field"><label class="label" for="l-summary">One-line summary</label><input class="input" id="l-summary" name="summary" maxlength="140" value="${esc(app.summary)}"></div>
-          <div class="field"><label class="label" for="l-desc">Description</label><textarea class="input textarea" id="l-desc" name="description" rows="6" maxlength="10000">${esc(app.description)}</textarea></div>
-          <div class="row2">
-            <div class="field"><label class="label" for="l-cat">Category</label><input class="input" id="l-cat" name="category" maxlength="40" value="${esc(app.category ?? "")}"></div>
-            <div class="field"><label class="label" for="l-home">Docs or homepage</label><input class="input" id="l-home" name="homepage" type="url" maxlength="300" value="${esc(app.homepage ?? "")}"></div>
-          </div>
-          <div class="form-actions"><button class="btn btn-secondary" type="submit">Save listing</button></div>
-        </form>
-      </section>
-
-      <section class="card panel" id="access-panel">
-        <div class="panel-head"><h2>Who can see it</h2><p>Limit this app to some teams, such as a hardware group. Everyone else won't see it in the store or be able to download it.</p></div>
-        <form id="access-form" novalidate>
-          <label class="switch-row"><input type="radio" name="vis" value="everyone" ${app.visibility === "teams" || app.visibility === "request" ? "" : "checked"}><span><b>Everyone who can sign in</b></span></label>
-          <label class="switch-row"><input type="radio" name="vis" value="teams" ${app.visibility === "teams" ? "checked" : ""}><span><b>Only chosen teams</b><span class="help">Hidden from everyone else. You and the admins can always see it.</span></span></label>
-          <label class="switch-row"><input type="radio" name="vis" value="request" ${app.visibility === "request" ? "checked" : ""}><span><b>Listed, but people ask to use it</b><span class="help">Everyone sees its name and summary. Files stay locked until you or an admin approve a request. Chosen teams below get in without asking.</span></span></label>
-          <div id="team-picks" class="team-picks" ${app.visibility === "everyone" ? "hidden" : ""}></div>
-          <div id="access-msg" role="alert"></div>
-          <div class="form-actions"><button class="btn btn-secondary" type="submit">Save</button></div>
-        </form>
-      </section>
-
-      <section class="card panel" id="requests-panel" hidden>
-        <div class="panel-head"><h2>Access requests</h2><p>People who asked to use this app, and anyone you've let in one by one.</p></div>
-        <div id="requests"></div>
-      </section>
-
-      <section class="card panel">
-        <div class="panel-head"><h2>Publish from CI</h2><p>Releases can come straight from your pipeline with an API token.</p></div>
-        <pre class="code"><code>- uses: vineetjk/kofra/integrations/github-action@main
+        <section class="card panel">
+          <div class="panel-head"><h2>Publish from CI</h2><p>Releases can come straight from your pipeline with an API token.</p></div>
+          <pre class="code"><code>- uses: vineetjk/kofra/integrations/github-action@main
   with:
     server: ${esc(storeOrigin)}
     token: \${{ secrets.KOFRA_TOKEN }}
@@ -124,8 +97,38 @@ export async function render(view, ctx, [slug]) {
     files: |
       dist/*.msi
       dist/*.deb</code></pre>
-        <a class="btn btn-secondary btn-sm" href="/account" data-link>${icon("key-round")}<span>Create an API token</span></a>
-      </section>
+          <a class="btn btn-secondary btn-sm" href="/account" data-link>${icon("key-round")}<span>Create an API token</span></a>
+        </section>
+      </div>
+      <div class="manage-col">
+        <section class="card panel">
+          <div class="panel-head"><h2>Releases</h2></div>
+          <div id="releases">${releaseList(app, can(ctx.user, "releases.withdraw"))}</div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-head"><h2>Screenshots</h2><p>PNG, JPEG or WebP, up to 10 MB each. The first one leads the gallery.</p></div>
+          <div class="shot-grid" id="shots"></div>
+          <label class="btn btn-secondary btn-sm file-btn">${icon("image")}<span>Add screenshots</span><input type="file" id="shot-input" accept="image/png,image/jpeg,image/webp" multiple></label>
+        </section>
+
+        <section class="card panel" id="access-panel">
+          <div class="panel-head"><h2>Who can see it</h2><p>Limit this app to some teams, such as a hardware group. Everyone else won't see it in the store or be able to download it.</p></div>
+          <form id="access-form" novalidate>
+            <label class="switch-row"><input type="radio" name="vis" value="everyone" ${app.visibility === "teams" || app.visibility === "request" ? "" : "checked"}><span><b>Everyone who can sign in</b></span></label>
+            <label class="switch-row"><input type="radio" name="vis" value="teams" ${app.visibility === "teams" ? "checked" : ""}><span><b>Only chosen teams</b><span class="help">Hidden from everyone else. You and the admins can always see it.</span></span></label>
+            <label class="switch-row"><input type="radio" name="vis" value="request" ${app.visibility === "request" ? "checked" : ""}><span><b>Listed, but people ask to use it</b><span class="help">Everyone sees its name and summary. Files stay locked until you or an admin approve a request. Chosen teams below get in without asking.</span></span></label>
+            <div id="team-picks" class="team-picks" ${app.visibility === "everyone" ? "hidden" : ""}></div>
+            <div id="access-msg" role="alert"></div>
+            <div class="form-actions"><button class="btn btn-secondary" type="submit">Save</button></div>
+          </form>
+        </section>
+
+        <section class="card panel" id="requests-panel" hidden>
+          <div class="panel-head"><h2>Access requests</h2><p>People who asked to use this app, and anyone you've let in one by one.</p></div>
+          <div id="requests"></div>
+        </section>
+      </div>
     </div>`;
   const $ = (id) => view.querySelector(`#${id}`);
 

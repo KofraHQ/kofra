@@ -65,6 +65,12 @@ const APPS: DemoApp[] = [
     releases: [{ version: "1.8.2", daysAgo: 9, notes: "Regex filters are remembered per rack.", files: ["rack-log-viewer_1.8.2_amd64.deb", "rack-log-viewer-1.8.2-x86_64.AppImage"] }],
   },
   {
+    slug: "ticket-peek", name: "Ticket Peek", type: "browser-extension", category: "Developer tools", publisher: 2, downloads: 140,
+    summary: "See a ticket's status and owner by hovering over its number on any page.",
+    description: "Hover over a ticket number in email, chat or a pull request to see its status, owner and last update without leaving the page.\n\nWorks in Chrome and Edge.",
+    releases: [{ version: "1.4.0", daysAgo: 4, notes: "Shows the ticket's due date in the hover card.", files: ["ticket-peek-1.4.0.crx", "ticket-peek-1.4.0.zip"] }],
+  },
+  {
     slug: "label-studio", name: "Label Studio", type: "windows", category: "Operations", publisher: 0, downloads: 30,
     summary: "Print asset and serial labels from the stores desk.",
     description: "Prints serial-number and asset labels on Zebra and Brother printers from a CSV or a barcode scan.",

@@ -65,10 +65,13 @@ export async function serveArtifact(ctx: Ctx, req: FastifyRequest, reply: Fastif
     ]);
   }
   const { stream, size } = await ctx.storage.open(f.storage_key);
+  // Chrome and Edge offer to add a .crx only when it's sent as an extension. On a managed browser whose policy
+  // allows this store (ExtensionSettings install_sources), that makes "Add to Chrome" a one-click install.
+  const crx = /\.crx$/i.test(f.file_name);
   return reply
-    .type("application/octet-stream")
+    .type(crx ? "application/x-chrome-extension" : "application/octet-stream")
     .header("content-length", size)
-    .header("content-disposition", `attachment; filename="${f.file_name.replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(f.file_name)}`)
+    .header("content-disposition", `${crx ? "inline" : "attachment"}; filename="${f.file_name.replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(f.file_name)}`)
     .header("x-content-type-options", "nosniff")
     .send(stream);
 }
@@ -111,9 +114,9 @@ function clientOf(req: FastifyRequest<{ Querystring: { os?: string; arch?: strin
   };
 }
 
-const safeName = (n: string) => n.replace(/^.*[\\/]/, "").replace(/[^\w.+@ -]/g, "_").slice(0, 200) || "file";
+export const safeName = (n: string) => n.replace(/^.*[\\/]/, "").replace(/[^\w.+@ -]/g, "_").slice(0, 200) || "file";
 
-async function storeImage(ctx: Ctx, file: MultipartFile): Promise<StoredFile & { contentType: string }> {
+export async function storeImage(ctx: Ctx, file: MultipartFile): Promise<StoredFile & { contentType: string }> {
   const contentType = file.mimetype;
   if (!IMAGE_TYPES[contentType]) throw new HttpError(415, "Use a PNG, JPEG or WebP image");
   try {
