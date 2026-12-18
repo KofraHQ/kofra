@@ -49,8 +49,10 @@ function wireShelves(root) {
     const prev = s.querySelector(".prev");
     const next = s.querySelector(".next");
     const sync = () => {
-      prev.disabled = track.scrollLeft < 4;
-      next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
+      prev.disabled = track.scrollLeft < 12;
+      next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 12;
+      s.classList.toggle("more-left", !prev.disabled);
+      s.classList.toggle("more-right", !next.disabled);
     };
     prev.onclick = () => track.scrollBy({ left: -track.clientWidth * 0.85 });
     next.onclick = () => track.scrollBy({ left: track.clientWidth * 0.85 });
@@ -220,9 +222,9 @@ export async function apps(page, params) {
       </div>
     </div>
     <div class="chips" style="margin-bottom:20px">
-      <a class="chip ${!type ? "on" : ""}" href="${link({ type: "" })}">All</a>
-      ${types.map((t) => `<a class="chip ${t === type ? "on" : ""}" href="${link({ type: t })}">${icon(typeOf(t).icon)}${esc(typeOf(t).plural)}</a>`).join("")}
-      <a class="chip ${device ? "on" : ""}" href="${link({ device: device ? "" : "1" })}">${icon("monitor")}Only for this ${esc(thisComputer())} computer</a>
+      <a class="chip ${!type ? "on" : ""}" href="${esc(link({ type: "" }))}">All</a>
+      ${types.map((t) => `<a class="chip ${t === type ? "on" : ""}" href="${esc(link({ type: t }))}">${icon(typeOf(t).icon)}${esc(typeOf(t).plural)}</a>`).join("")}
+      <a class="chip ${device ? "on" : ""}" href="${esc(link({ device: device ? "" : "1" }))}">${icon("monitor")}Only for this ${esc(thisComputer())} computer</a>
     </div>
     ${list.length ? `<div class="grid">${list.map(card).join("")}</div>` : `<div class="empty"><div class="art">${icon("search")}</div><h3>Nothing here</h3><p>No apps match these filters.</p><a class="btn" href="#/apps">Clear filters</a></div>`}
   `;

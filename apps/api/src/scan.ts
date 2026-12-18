@@ -308,7 +308,16 @@ async function adviseByCategory<T extends Issue>(issues: T[], read: (i: T) => Pr
 }
 
 /** Fortify's advice comes as HTML or with its own tags; reports show it as plain text. */
-const plain = (t: string) => t.replace(/<br\s*\/?>|<\/p>|<\/li>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\n{3,}/g, "\n\n").trim();
+const ENTITIES: Record<string, string> = { "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&amp;": "&" };
+const plain = (t: string) => {
+  let text = t.replace(/<br\s*\/?>|<\/p>|<\/li>/gi, "\n");
+  // Tags are removed until none are left, so nested ones like "<<b>b>" go too; entities are decoded in one pass.
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  }
+  return text.replace(/&(lt|gt|quot|#39|amp);/g, (m) => ENTITIES[m]!).replace(/\n{3,}/g, "\n\n").trim();
+};
 
 /* ---------------- Fortify SSC with ScanCentral SAST ---------------- */
 

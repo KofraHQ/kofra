@@ -79,7 +79,7 @@ to team-only apps still comes from [Teams](./teams).
 suggested for you) and a role. Share the password with them securely. People can change it themselves
 under **Account → Password**. If someone forgets it, they can use **Forgot your password?** on the sign-in
 page when [email is set up](/configure/email#password-reset). Without email, set a new one with
-`kofra reset-password <email>` on the server, or `PATCH /api/v1/users/:id` with a `password` from the
+`kofra reset-password <email>` on the server (it asks for the new password), or `PATCH /api/v1/users/:id` with a `password` from the
 [API](/reference/api).
 
 With [LDAP or Active Directory](/configure/ldap), you don't need to add anyone: accounts are

@@ -30,6 +30,12 @@ inputs:
   notes-file:
     description: Read the release notes from this file instead
     default: ""
+  rollout-percent:
+    description: Give this version to a share of people first (0-100). Leave empty to give it to everyone. Widen it later from the app's Manage page.
+    default: ""
+  rollout-teams:
+    description: Teams that get this version first, by name, separated by commas. With no rollout-percent, only these teams get it.
+    default: ""
   os:
     description: Platform for every file, if file names don't show it (windows, linux, macos, android, ios, firmware, any)
     default: ""
@@ -62,6 +68,8 @@ runs:
         KOFRA_CHANNEL: ${{ inputs.channel }}
         KOFRA_NOTES: ${{ inputs.notes }}
         KOFRA_NOTES_FILE: ${{ inputs.notes-file }}
+        KOFRA_ROLLOUT_PERCENT: ${{ inputs.rollout-percent }}
+        KOFRA_ROLLOUT_TEAMS: ${{ inputs.rollout-teams }}
         KOFRA_OS: ${{ inputs.os }}
         KOFRA_ARCH: ${{ inputs.arch }}
       run: "$GITHUB_ACTION_PATH/publish.sh"

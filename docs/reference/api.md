@@ -84,7 +84,7 @@ App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`, `detail:<key>` for each [approval question](/admin/review#questions-for-the-publisher); then one or more `files`. → `{ id, version, state, approval? }` |
+| POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`, `detail:<key>` for each [approval question](/admin/review#questions-for-the-publisher), `rolloutPercent?` (0–100) and `rolloutTeams?` (team names or IDs, comma separated) for a [staged rollout](/publish/rollouts); then one or more `files`. → `{ id, version, state, approval?, rollout: { percent, teams } }` |
 | GET | `/api/v1/releases?state=in_review` | Review releases | Releases in a state |
 | GET | `/api/v1/approvals` | signed in | Releases waiting, with `flow`, `stage`, `details`, `decisions`, `canDecide`, and each file's `network` report. Approvers see the ones at their step; reviewers see all. Admins also get `allowedHosts` |
 | GET | `/api/v1/approvals/summary` | signed in | `{ waiting, approver }` |
@@ -92,6 +92,10 @@ App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `
 | POST | `/api/v1/releases/:id/reject` | step's approvers | `{ note }`, shown to the publisher |
 | GET | `/api/v1/releases/:id/approvals` | owner, approvers | The flow, current step, the publisher's answers and every decision |
 | POST | `/api/v1/releases/:id/yank` | Withdraw releases | Withdraw a published release |
+| PUT | `/api/v1/releases/:id/rollout` | owner, Manage apps | `{ percent, teams? }` (team names or IDs). Widen, narrow or finish a [staged rollout](/publish/rollouts); `percent: 0` needs a team → `{ percent, teams }` |
+| GET | `/api/v1/apps/:slug/rollout-teams` | owner, Manage apps | The teams a rollout can name: `{ items: [{ id, name }] }` |
+| POST | `/api/v1/apps/:slug/rollback` | owner, Manage apps | `{ version, reason? }`. Every newer live version becomes `rolled_back` and `version` is out to everyone → `{ version, rolledBack: [versions] }`. `409` if it's already the newest, or was never released |
+| POST | `/api/v1/releases/:id/restore` | owner, Manage apps | Release a rolled-back version again, to the people it was out to before → `{ state, percent }` |
 | GET | `/api/v1/releases/:id/network` | owner, Review releases | Each file's network report: `{ items: [{ id, fileName, static, sandbox, unlisted }] }` |
 | GET | `/api/v1/network-checks/queue` | admin, sandbox token | Files of releases waiting for approval with no sandbox report yet: `{ items: [{ id, fileName, sha256, size, os, arch, app, version, download, report }] }` |
 | PUT | `/api/v1/artifacts/:id/network-report` | admin, sandbox token | `{ tool, connections: [{ host?, ip?, port?, protocol? }], notes? }`. Records what a sandbox saw the file contact, replacing an earlier sandbox report → the report |

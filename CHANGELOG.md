@@ -15,6 +15,13 @@ the store's Kofra Desktop page, then uninstall the old one.
   `KOFRA_DESKTOP_UPDATE_URL` (an internal copy of the update files). One address can fetch up to 30 update files a
   minute.
 - Kofra Desktop is on WinGet as `Kofra.KofraDesktop`, and each release sends the new version there.
+- **Staged rollouts and rollback.** A new version can go to a share of people or chosen teams first (**Who gets
+  it** on the release form, or the `rollout-percent` and `rollout-teams` inputs of the GitHub Action), then be
+  widened or released to everyone from **Manage → Releases**. The same people keep it as it widens. **Roll back to
+  this** takes every newer version out of use and makes an earlier one the newest again, and **Release again** undoes
+  that. The app page, Kofra Desktop, the extension gallery and the pip, APT and RPM indexes all follow the rollout.
+  Each change goes in the audit log. A migration (`0019_staged_rollouts`) adds the rollout columns; existing versions
+  stay out to everyone.
 
 - A security scan runs before every release (secrets in the Git history, the npm and Rust packages that ship, the
   Docker image and open CodeQL alerts), stops the release on a serious finding, and attaches its reports.
@@ -28,6 +35,19 @@ the store's Kofra Desktop page, then uninstall the old one.
   console's **Save and test** saves the form before testing it.
 - The server refuses cloud metadata and link-local addresses (such as `169.254.169.254`), and addresses with a user
   name or password in them, for GitLab, Fortify and the AI endpoint. Internal hosts and localhost still work.
+- **Kofra MCP server.** An AI assistant in VS Code, Cursor or another MCP client can search your store, create apps
+  and publish releases from files on your computer, with an API token. It's one file that runs on Node.js 22 or
+  later, attached to each release as `kofra-mcp-<version>.mjs`. See *Publishing → MCP server* in the docs.
+- **`reset-password` asks for the new password.** It no longer makes one up and prints it to the terminal. Type it
+  twice when asked, or pipe it in on standard input; it needs at least 12 characters.
+- Sign-in, token, single sign-on return, password change and server update requests are limited per address (30, 30,
+  30, 10 and 6 a minute), and the APT, RPM and Python package repositories to 600 a minute. Going over returns 429.
+- The Docker image installs Debian's security updates when it's built and no longer ships npm, npx, corepack or
+  yarn, which the server doesn't use. In the container, run commands as
+  `docker exec -it kofra node /opt/kofra/server.mjs <command>`.
+- Fixed the high CodeQL findings: files outside the web folder can't be served, the secrets key and console settings
+  are created and read without a gap between check and use, settings names from a request are checked against the
+  known list, a few text checks no longer slow down on long input, and IDs come from a secure random source.
 - **Install stats for 90 days and a year, per version, with CSV export.** The console overview's install chart
   offers 30 days, 90 days or 1 year (weekly bars). Each app's Insights page has one time switch, from 24 hours to
   1 year, for its usage, errors and a new **Installs** panel with installs and people per version and per
