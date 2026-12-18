@@ -12,7 +12,8 @@ the store's Kofra Desktop page, then uninstall the old one.
 - **Kofra Desktop updates itself through your store.** The app asks the store it's connected to, and the store
   fetches each new version once and passes it on, so computers without internet access still get updates. Updates
   are signed and checked by the app before they install. New settings: `KOFRA_DESKTOP_UPDATES` and
-  `KOFRA_DESKTOP_UPDATE_URL` (an internal copy of the update files).
+  `KOFRA_DESKTOP_UPDATE_URL` (an internal copy of the update files). One address can fetch up to 30 update files a
+  minute.
 - Kofra Desktop is on WinGet as `Kofra.KofraDesktop`, and each release sends the new version there.
 
 - A security scan runs before every release (secrets in the Git history, the npm and Rust packages that ship, the

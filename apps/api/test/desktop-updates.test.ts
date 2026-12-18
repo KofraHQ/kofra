@@ -100,6 +100,19 @@ describe("Kofra Desktop updates through the store", () => {
     expect((await app.inject({ method: "GET", url: "/api/v1/desktop/update/file/0.7.0/..%2F..%2Fsecret" })).statusCode).toBe(404);
   });
 
+  it("limits how many update files one address can fetch a minute, and only on that route", async () => {
+    const { app } = await freshApp({}, { fetch: github() });
+    const file = { method: "GET" as const, url: `/api/v1/desktop/update/file/0.6.0/${files[2]}` };
+    for (let i = 0; i < 30; i++) expect((await app.inject(file)).statusCode).toBe(200);
+    const limited = await app.inject(file);
+    expect(limited.statusCode).toBe(429);
+    expect(limited.headers["retry-after"]).toBeDefined();
+    expect(limited.json().title).toMatch(/Too many update downloads/);
+    // Another address, and the update check itself, are unaffected.
+    expect((await app.inject({ ...file, remoteAddress: "10.0.0.2" })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: ask("target=linux&arch=x86_64&current=0.5.0") })).statusCode).toBe(200);
+  });
+
   it("reads only well-formed lists", () => {
     expect(parseManifest({ version: "nope", platforms: {} }, () => "x")).toBeNull();
     expect(parseManifest(null, () => "x")).toBeNull();

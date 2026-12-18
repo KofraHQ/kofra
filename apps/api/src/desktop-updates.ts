@@ -3,9 +3,10 @@ import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Config } from "./config.js";
-import type { Ctx } from "./http.js";
+import { type Ctx, HttpError } from "./http.js";
 import { type Fetch, RELEASE_VERSION, compareVersions } from "./updates.js";
 import { VERSION } from "./version.js";
 
@@ -41,6 +42,7 @@ const FILE_NAME = /^[\w.+-]+$/;
 const CHECK_TTL = 60 * 60_000;
 const RETRY_AFTER_ERROR = 5 * 60_000;
 const ID = /^[a-z0-9_]{1,16}$/;
+const FILES_PER_MINUTE = 30;
 
 const fileName = (url: string) => {
   try {
@@ -185,23 +187,31 @@ export function desktopUpdateRoutes(app: FastifyInstance, ctx: Ctx, opts: { fetc
     return job;
   }
 
-  app.get<{ Params: { version: string; name: string } }>("/api/v1/desktop/update/file/:version/:name", async (req, reply) => {
-    const m = await manifest();
-    // Only names from the current update list are served, so nothing from the request reaches the disk.
-    const name = m && m.version === req.params.version ? [...m.sources.keys()].find((n) => n === req.params.name) : undefined;
-    const from = name && m?.sources.get(name);
-    if (!m || !name || !from || !FILE_NAME.test(name)) return reply.code(404).send({ error: "That file isn't part of the current Kofra Desktop update." });
-    let path: string;
-    try {
-      path = await local(m.version, name, from);
-    } catch (err) {
-      req.log.warn({ err: (err as Error).message }, "desktop update download failed");
-      return reply.code(502).send({ error: "The store couldn't fetch this update. Try again later." });
-    }
-    const { size } = await stat(path);
-    reply.header("content-type", "application/octet-stream");
-    reply.header("content-length", size);
-    reply.header("content-disposition", `attachment; filename="${name}"`);
-    return reply.send(createReadStream(path));
+  // Installers are large, so one address may fetch only so many a minute; an updater asks for one file per update.
+  app.register(async (scope) => {
+    await scope.register(rateLimit, {
+      global: false,
+      errorResponseBuilder: () => new HttpError(429, "Too many update downloads from this address. Try again in a minute."),
+    });
+    const limit = { config: { rateLimit: { max: FILES_PER_MINUTE, timeWindow: "1 minute" } } };
+    scope.get<{ Params: { version: string; name: string } }>("/api/v1/desktop/update/file/:version/:name", limit, async (req, reply) => {
+      const m = await manifest();
+      // Only names from the current update list are served, so nothing from the request reaches the disk.
+      const name = m && m.version === req.params.version ? [...m.sources.keys()].find((n) => n === req.params.name) : undefined;
+      const from = name && m?.sources.get(name);
+      if (!m || !name || !from || !FILE_NAME.test(name)) return reply.code(404).send({ error: "That file isn't part of the current Kofra Desktop update." });
+      let path: string;
+      try {
+        path = await local(m.version, name, from);
+      } catch (err) {
+        req.log.warn({ err: (err as Error).message }, "desktop update download failed");
+        return reply.code(502).send({ error: "The store couldn't fetch this update. Try again later." });
+      }
+      const { size } = await stat(path);
+      reply.header("content-type", "application/octet-stream");
+      reply.header("content-length", size);
+      reply.header("content-disposition", `attachment; filename="${name}"`);
+      return reply.send(createReadStream(path));
+    });
   });
 }
