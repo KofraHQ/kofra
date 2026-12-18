@@ -61,6 +61,12 @@ export async function render(view, ctx, [slug]) {
                 <span>.msi, .exe, .deb, .rpm, .AppImage, .dmg, .apk, .vsix, .whl, firmware images…</span>
               </label>
               <ul class="pending" id="pending"></ul></div>
+            <div class="field"><span class="label">SBOM <span class="optional">(optional)</span></span>
+              <label class="dropzone dropzone-sm" id="sbom-drop">
+                <input type="file" id="sbom-file" accept=".json,application/json">
+                ${icon("layers")}<b data-sbom-name>Add the SBOM from your build</b>
+                <span>CycloneDX or SPDX JSON. Without one, Kofra lists what your lock files and packages name.</span>
+              </label></div>
             <div class="field" id="source-field" hidden><span class="label">Source code <span class="optional" id="source-optional">(optional)</span></span><div id="source-picker"></div></div>
             <div id="approval-box"></div>
             <div id="release-msg" role="alert"></div>
@@ -196,6 +202,10 @@ export async function render(view, ctx, [slug]) {
   dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("over"); });
   dz.addEventListener("dragleave", () => dz.classList.remove("over"));
   dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("over"); addFiles(e.dataTransfer.files); });
+  $("sbom-file").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    $("sbom-drop").querySelector("[data-sbom-name]").textContent = f ? `${f.name} · ${bytes(f.size)}` : "Add the SBOM from your build";
+  });
   $("pending").addEventListener("change", (e) => { const s = e.target.closest("select"); if (s) pending[+s.dataset.i][s.dataset.k] = s.value; });
   $("pending").addEventListener("click", (e) => { const b = e.target.closest("[data-remove]"); if (b) { pending.splice(+b.dataset.remove, 1); renderPending(); } });
 
@@ -217,6 +227,8 @@ export async function render(view, ctx, [slug]) {
     fd.append("notes", form.notes.value);
     for (const p of pending) { fd.append(`os:${p.file.name}`, p.os); fd.append(`arch:${p.file.name}`, p.arch); }
     for (const p of pending) fd.append("files", p.file, p.file.name);
+    const sbomFile = $("sbom-file").files[0];
+    if (sbomFile) fd.append("sbom", sbomFile, sbomFile.name);
     const sourceProblem = picker.collect(fd);
     if (sourceProblem) return fail(sourceProblem);
     const bar = $("progress");
@@ -387,6 +399,8 @@ export async function render(view, ctx, [slug]) {
   $("releases").addEventListener("click", async (e) => {
     const trail = e.target.closest("[data-approvals]")?.dataset.approvals;
     if (trail) return showApprovals(view, trail);
+    const addSbom = e.target.closest("[data-sbom-add]")?.dataset.sbomAdd;
+    if (addSbom) return pickSbom(slug, addSbom, () => ctx.navigate(`/manage/${slug}`, { replace: true }));
     const scan = e.target.closest("[data-scan]")?.dataset.scan;
     if (scan) return showScanReport(view, scan, { canFix: true, onChange: () => ctx.navigate(`/manage/${slug}`, { replace: true }) });
     const id = e.target.closest("[data-yank]")?.dataset.yank;
@@ -397,6 +411,25 @@ export async function render(view, ctx, [slug]) {
     } catch (err) { toast(err.message, "error"); }
   });
 }
+
+/** Lets the publisher attach or replace a version's SBOM after it was uploaded. */
+function pickSbom(slug, version, done) {
+  const input = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
+  input.addEventListener("change", async () => {
+    const f = input.files[0];
+    if (!f) return;
+    const fd = new FormData();
+    fd.append("sbom", f, f.name);
+    try {
+      const r = await upload(`/api/v1/apps/${encodeURIComponent(slug)}/releases/${encodeURIComponent(version)}/sbom`, fd);
+      toast(`SBOM added to ${version}: ${r.components} ${r.components === 1 ? "component" : "components"}`);
+      done();
+    } catch (err) { toast(err instanceof ApiError ? `${err.message} ${err.detailText}`.trim() : "Couldn't add the SBOM", "error"); }
+  });
+  input.click();
+}
+
+const sbomHref = (app, r) => `/api/v1/apps/${encodeURIComponent(app.slug)}/releases/${encodeURIComponent(r.version)}/sbom`;
 
 function suggestVersion(v) {
   if (!v) return "1.0.0";
@@ -423,12 +456,14 @@ const scanFailText = (c) => [["critical", "Critical"], ["high", "High"], ["mediu
 function releaseList(app, isAdmin) {
   if (!app.releases.length) return `<p class="text-muted">No releases yet.</p>`;
   const STATE = { published: ["badge-success", "Live"], scanning: ["badge-info", "Scanning"], scan_failed: ["badge-danger", "Needs fixes"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
-  return `<div class="table-wrap"><table class="compact"><thead><tr><th>Version</th><th>Status</th><th>Files</th><th>Date</th><th></th></tr></thead><tbody>
+  return `<div class="table-wrap"><table class="compact"><thead><tr><th>Version</th><th>Status</th><th>Files</th><th>SBOM</th><th>Date</th><th></th></tr></thead><tbody>
     ${app.releases.map((r) => `<tr>
       <td><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? ` <span class="badge">${esc(r.channel)}</span>` : ""}</td>
       <td><span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>${r.reviewNote && r.state === "rejected" ? `<div class="help">${esc(r.reviewNote)}</div>` : ""}
         ${r.state === "scan_failed" && r.scan?.counts ? `<div class="help">${scanFailText(r.scan.counts)}</div>` : ""}${r.state === "scanning" && r.scan?.status === "error" ? `<div class="help">The scan couldn't run</div>` : ""}</td>
       <td><span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span class="text-muted">${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span></td>
+      <td class="nowrap">${r.sbom ? `<a href="${esc(sbomHref(app, r))}" download title="${r.sbom.origin === "publisher" ? "From your build" : "Made by Kofra"}">${r.sbom.components} ${r.sbom.components === 1 ? "component" : "components"}</a>` : `<span class="text-muted">–</span>`}
+        ${["yanked", "rejected"].includes(r.state) ? "" : `<button class="link-btn" type="button" data-sbom-add="${esc(r.version)}">${r.sbom ? "Replace" : "Add"}</button>`}</td>
       <td class="text-muted nowrap">${esc(date(r.publishedAt ?? r.createdAt))}</td>
       <td class="right nowrap">${r.scan ? `<button class="btn ${r.state === "scan_failed" ? "btn-secondary" : "btn-ghost"} btn-sm" type="button" data-scan="${r.id}">${icon("shield-check", "icon-sm")}<span>${r.state === "scan_failed" ? "Fix" : "Scan"}</span></button>` : ""}
         ${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}

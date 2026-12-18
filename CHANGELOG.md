@@ -28,6 +28,12 @@ the store's Kofra Desktop page, then uninstall the old one.
   console's **Save and test** saves the form before testing it.
 - The server refuses cloud metadata and link-local addresses (such as `169.254.169.254`), and addresses with a user
   name or password in them, for GitLab, Fortify and the AI endpoint. Internal hosts and localhost still work.
+- **An SBOM for every version.** Publishers send a CycloneDX or SPDX JSON file with the release (the `sbom` input
+  of the GitHub Action, `KOFRA_SBOM` for the publish script, or the new field on the release form), or add one later.
+  Without one, Kofra makes a CycloneDX list from the lock files in the source snapshot and the packages inside
+  `.vsix` and `.zip` files. The app page shows the latest version's list under **What's inside**, with search and a
+  **Download SBOM** button, and each version links its own file. A migration (`0018_release_sboms`) adds the table;
+  versions released before the upgrade have no SBOM until one is added.
 
 ## 0.5.0
 

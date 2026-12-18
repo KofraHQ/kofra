@@ -36,6 +36,9 @@ inputs:
   arch:
     description: CPU for every file, if file names don't show it (x64, arm64, x86, armv7, universal, any)
     default: ""
+  sbom:
+    description: SBOM of this build (CycloneDX or SPDX JSON), e.g. from anchore/sbom-action. Without one, Kofra lists what the lock files and packages name.
+    default: ""
 
 outputs:
   state:
@@ -64,4 +67,5 @@ runs:
         KOFRA_NOTES_FILE: ${{ inputs.notes-file }}
         KOFRA_OS: ${{ inputs.os }}
         KOFRA_ARCH: ${{ inputs.arch }}
+        KOFRA_SBOM: ${{ inputs.sbom }}
       run: "$GITHUB_ACTION_PATH/publish.sh"

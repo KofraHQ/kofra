@@ -84,7 +84,7 @@ App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`, `detail:<key>` for each [approval question](/admin/review#questions-for-the-publisher); then one or more `files`. → `{ id, version, state, approval? }` |
+| POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`, `detail:<key>` for each [approval question](/admin/review#questions-for-the-publisher); `sbom?` (one CycloneDX or SPDX JSON file); then one or more `files`. → `{ id, version, state, approval?, sbom }` |
 | GET | `/api/v1/releases?state=in_review` | Review releases | Releases in a state |
 | GET | `/api/v1/approvals` | signed in | Releases waiting, with `flow`, `stage`, `details`, `decisions`, `canDecide`, and each file's `network` report. Approvers see the ones at their step; reviewers see all. Admins also get `allowedHosts` |
 | GET | `/api/v1/approvals/summary` | signed in | `{ waiting, approver }` |
@@ -97,6 +97,16 @@ App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `
 | PUT | `/api/v1/artifacts/:id/network-report` | admin, sandbox token | `{ tool, connections: [{ host?, ip?, port?, protocol? }], notes? }`. Records what a sandbox saw the file contact, replacing an earlier sandbox report → the report |
 
 A network report is `{ source: "static" \| "sandbox", status: "pending" \| "done" \| "failed", coverage: "full" \| "partial", hosts: [{ host, ports, examples, where, sdk?, status: "allowed" \| "unlisted" \| "usual", reason? }], sdks, notes, unlisted }`. `status` is worked out against the store's allowed addresses each time it's read.
+
+## SBOMs
+
+See [SBOM](/publish/sbom). Anyone who can see the version can read its SBOM; others get `404`.
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/apps/:slug/releases/:version/sbom` | viewer | The latest SBOM file of the version, `application/vnd.cyclonedx+json` or `application/spdx+json`. `404` when there's none |
+| GET | `/api/v1/apps/:slug/releases/:version/sbom/components?q=&page=` | viewer | `{ sbom: { format, specVersion, origin, components, note, createdAt }, total, page, pageSize, items: [{ name, version, purl, licenses }] }`, 50 a page, `q` matches name, purl or licence |
+| POST | `/api/v1/apps/:slug/releases/:version/sbom` | owner | Multipart, one file in the field `sbom`. Adds an SBOM to a version that's already uploaded; the newest one is shown. → `201 { format, specVersion, components }` |
 
 ## Approval flows and roles
 

@@ -17,6 +17,7 @@
 - [x] Network check in review: the internet addresses and analytics SDKs in every uploaded file, against an allowed list, with sandbox results through the API
 - [x] Immutable versions
 - [x] API tokens; GitHub Action and a portable publish script for any CI
+- [x] SBOM for every version: sent from the build (CycloneDX or SPDX JSON) or made by Kofra from lock files, shown on the app page and downloadable
 
 **Accounts**
 - [x] Local accounts, LDAP / Active Directory with group → role mapping, roles (member, publisher, admin)
@@ -74,7 +75,7 @@
 
 | Area | Items |
 | --- | --- |
-| Trust | Virus scanning (ClamAV), signature checks for MSI/APK/VSIX, SBOM, two-factor sign-in |
+| Trust | Virus scanning (ClamAV), signature checks for MSI/APK/VSIX, two-factor sign-in |
 | Publishing | MCP server for publishing from a laptop, `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
 | Sign-in | SAML single sign-on |
 | Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |

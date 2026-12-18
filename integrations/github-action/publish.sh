@@ -3,7 +3,7 @@
 #   KOFRA_SERVER=https://apps.example.com KOFRA_TOKEN=kfr_... \
 #   KOFRA_APP=my-app KOFRA_VERSION=1.2.3 KOFRA_FILES="dist/*.msi dist/*.deb" ./publish.sh
 # Optional: KOFRA_CHANNEL (stable), KOFRA_NOTES or KOFRA_NOTES_FILE, KOFRA_OS / KOFRA_ARCH
-# (override detection for every file), KOFRA_SOURCE (ci).
+# (override detection for every file), KOFRA_SBOM (a CycloneDX or SPDX JSON file), KOFRA_SOURCE (ci).
 set -euo pipefail
 : "${KOFRA_SERVER:?set the store address}" "${KOFRA_TOKEN:?set an API token}" "${KOFRA_APP:?set the app short name}" "${KOFRA_VERSION:?set the version}" "${KOFRA_FILES:?set the files to upload}"
 version="${KOFRA_VERSION#v}"
@@ -25,6 +25,11 @@ if [ -n "${KOFRA_NOTES_FILE:-}" ]; then notes="$(cat "$KOFRA_NOTES_FILE")"; fi
 args=(-F "version=$version" -F "channel=${KOFRA_CHANNEL:-stable}" -F "source=${KOFRA_SOURCE:-ci}" --form-string "notes=$notes")
 [ -n "${KOFRA_OS:-}" ] && args+=(-F "os=$KOFRA_OS")
 [ -n "${KOFRA_ARCH:-}" ] && args+=(-F "arch=$KOFRA_ARCH")
+if [ -n "${KOFRA_SBOM:-}" ]; then
+  if [ ! -f "$KOFRA_SBOM" ]; then echo "::error::SBOM file not found: $KOFRA_SBOM" >&2; exit 1; fi
+  echo "Attaching SBOM $(basename "$KOFRA_SBOM")"
+  args+=(-F "sbom=@$KOFRA_SBOM;filename=$(basename "$KOFRA_SBOM");type=application/json")
+fi
 for f in "${files[@]}"; do
   echo "Uploading $(basename "$f") ($(du -h "$f" | cut -f1))"
   args+=(-F "files=@$f;filename=$(basename "$f")")
