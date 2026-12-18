@@ -68,8 +68,29 @@ check now, open **Installed apps**, or quit.
 
 ## New versions of Kofra Desktop
 
-Kofra Desktop doesn't update itself yet. To move to a new version, download it from the store's
-**Kofra Desktop** page and install it over the old one, or roll it out with your own tools.
+Kofra Desktop updates itself through the store it's connected to. It asks when it starts, every six
+hours and when you choose **Check for updates** in the tray or **Settings → Check now**. When a new
+version is out, a bar at the top of the window offers **Restart to update**: Kofra downloads it,
+installs it and opens again.
+
+The store fetches each new version once and passes it on, so computers that can't reach GitHub still
+get updates. Every update is signed when it's built, and Kofra Desktop checks that signature, and
+the version it was signed for, before installing anything. An update that doesn't match is not
+installed.
+
+Kofra Desktop keeps the installer kind you chose: a copy installed with the setup `.exe` is updated
+with the setup `.exe`, one installed from the `.msi` with the `.msi`. Copies installed with the Linux
+`.deb` ask for your password to install the update.
+
+Admins can turn this off with [`KOFRA_DESKTOP_UPDATES`](/configure/settings#kofra-desktop), or point
+the store at an internal copy of the update files with `KOFRA_DESKTOP_UPDATE_URL`. Builds made from
+source don't update themselves.
+
+On Windows you can also install and update Kofra Desktop with WinGet:
+
+```sh
+winget install Kofra.KofraDesktop
+```
 
 ## Where things are kept
 

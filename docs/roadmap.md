@@ -84,8 +84,8 @@
 
 ## Kofra Desktop in Rust
 
-**Status:** done. The Rust app is Kofra Desktop and the Electron version has been removed. Still to do: self-updates
-with Tauri's signed updater, and code signing for its installers. The plan below is kept for the record.
+**Status:** done. The Rust app is Kofra Desktop and the Electron version has been removed. It updates itself
+through the store with signed updates, and is on WinGet. Still to do: code signing for its installers. The plan below is kept for the record.
 
 Kofra Desktop is an Electron app today. Its own logic is small (about 500 lines: the connect screen, the installers,
 the list of installed apps, update checks and the tray), but each download carries a whole copy of Chromium and Node.js.

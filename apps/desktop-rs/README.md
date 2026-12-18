@@ -79,6 +79,7 @@ src-tauri/src/
   api.rs        Kofra API client (bearer token, problem+json errors, media)
   installer.rs  download with SHA-256 check, run the right installer per OS, installed.json
   platform.rs   OS and CPU detection, picking the right file, version compare
+  selfupdate.rs Kofra Desktop updating itself through the store, with signed updates
   settings.rs   settings, recent stores, importing the Electron app's settings
   mock.rs       sample apps for "Explore sample apps"
   model.rs      API types

@@ -52,17 +52,59 @@ checks, the docs build and, when Kofra Desktop changed, `cargo fmt`, Clippy and 
 also run on every pull request. Dependabot opens weekly update pull requests; a maintainer reviews and
 merges each one, as for any outside change.
 
+## Kofra Desktop updates
+
+Kofra Desktop installs an update only when it is signed with the project's update key. Make the key
+pair once, on your own computer, and keep the private key out of the repository:
+
+```sh
+cargo install tauri-cli --version "^2" --locked
+cargo tauri signer generate -w ~/.tauri/kofra-desktop.key
+```
+
+It asks for a password and writes `kofra-desktop.key` (private) and `kofra-desktop.key.pub` (public).
+Keep a backup of both and the password: a lost key means installed copies can't take updates any more.
+
+| Name | Kind | What to put in it |
+| --- | --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | Secret | The contents of `kofra-desktop.key` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Secret | Its password |
+| `KOFRA_UPDATER_PUBKEY` | Variable | The contents of `kofra-desktop.key.pub`. It is compiled into the app |
+
+With all three set, the release build signs each installer, adds a `.sig` file next to it, and
+attaches `latest.json`, the list stores read. Without them Kofra Desktop is built as before and
+doesn't update itself.
+
+## WinGet
+
+Kofra Desktop is published to WinGet as `Kofra.KofraDesktop`. The first version goes in by hand:
+
+1. Fork [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) to your account.
+2. Download the release's `SHA256SUMS` and run
+   `node scripts/winget-manifest.mjs 0.6.0 SHA256SUMS out`.
+3. Check the three files in `out/manifests/k/Kofra/KofraDesktop/0.6.0/`, for example with
+   `winget validate`, and open a pull request with them to microsoft/winget-pkgs.
+
+After it is merged, every final release sends the new version by itself. That needs a classic personal
+access token with the `public_repo` scope from the account that owns the fork, stored as the
+`WINGET_TOKEN` secret. Release candidates are not sent.
+
 ## Code signing
 
-Kofra Desktop is built unsigned for now: signing for its Windows and macOS installers is still to be
-added to the release workflow. Windows SmartScreen and macOS Gatekeeper ask people to confirm the first
-time; [Kofra Desktop](/use/desktop) says how.
+Kofra Desktop's installers are not code-signed yet. Windows SmartScreen and macOS Gatekeeper ask people
+to confirm the first time; [Kofra Desktop](/use/desktop) says how. This is separate from update
+signing above, which works without a certificate.
+
+- **Windows:** [SignPath Foundation](https://signpath.org) signs open source projects for free once it
+  approves them. The release workflow marks where its signing step goes.
+- **macOS:** signing and notarisation need a paid Apple Developer Program membership.
 
 | Secret | What it is |
 | --- | --- |
 | `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Optional. Signs `SHA256SUMS`, so people can check the checksum list itself |
 
-Add it under **Settings → Secrets and variables → Actions**.
+Add secrets under **Settings → Secrets and variables → Actions → Secrets**, and variables under the
+**Variables** tab next to it.
 
 ## Documentation
 

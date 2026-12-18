@@ -605,6 +605,8 @@ export function settings(page, { signIn, signOut, changeStore }) {
       <h3>Updates</h3>
       <div class="setting">${icon("refresh-cw")}<div class="body"><b>App updates</b><small>Kofra checks for updates to your apps when it starts and every six hours, and keeps running in the system tray when you close the window.</small></div>
         <a class="btn" href="#/library?tab=updates">View updates</a></div>
+      ${b.selfUpdate && b.mode === "store" ? `<div class="setting">${icon("download")}<div class="body"><b>Kofra Desktop updates</b><small>New versions of Kofra Desktop come through your store. Each one is signed, and Kofra checks the signature before installing it.</small></div>
+        <button class="btn" id="self-check">Check now</button></div>` : ""}
       <div class="setting">${icon("shield-check")}<div class="body"><b>Downloads are verified</b><small>Every file's size and SHA-256 are checked against the store while it downloads. A file that doesn't match is deleted and never opened.</small></div></div>
 
       <h3>About</h3>
@@ -612,6 +614,12 @@ export function settings(page, { signIn, signOut, changeStore }) {
         <button class="btn subtle" id="docs">${icon("external-link")} Documentation</button></div>
     </div>`;
   page.querySelector("#change").onclick = changeStore;
+  page.querySelector("#self-check")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    const u = await invoke("self_update_check").catch(() => null);
+    e.currentTarget.disabled = false;
+    if (!u) toast("ok", `Kofra Desktop ${b.version} is the latest version`);
+  });
   page.querySelector("#in")?.addEventListener("click", signIn);
   page.querySelector("#out")?.addEventListener("click", signOut);
   page.querySelector("#docs").onclick = () => invoke("open_external", { url: "https://vineetjk.github.io/kofra/use/desktop" });

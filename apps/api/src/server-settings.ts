@@ -52,6 +52,8 @@ export const FIELDS: Field[] = [
   F("server", "KOFRA_LOG_LEVEL", "Log level", "select", "How much the server writes to its log.", { options: ["debug", "info", "warn", "error"], default: "info" }),
   F("server", "KOFRA_SESSION_DAYS", "Stay signed in for (days)", "number", "How long people stay signed in.", { default: "14" }),
   F("server", "KOFRA_UPDATE_CHECK", "Check for new Kofra versions", "bool", "Looks on GitHub for newer releases and tells admins.", { default: "true" }),
+  F("server", "KOFRA_DESKTOP_UPDATES", "Update Kofra Desktop through this store", "bool", "Kofra Desktop asks this store for new versions and downloads them through it, so people's computers don't need to reach GitHub. Each update is signed and checked by the app before it installs.", { default: "true" }),
+  F("server", "KOFRA_DESKTOP_UPDATE_URL", "Kofra Desktop update mirror", "url", "Only if this server can't reach GitHub: a folder holding latest.json and the update files from a Kofra release.", { placeholder: "https://files.example.com/kofra-desktop/" }),
   F("database", "KOFRA_DATA_DIR", "Data folder", "text", "The built-in database, uploads and keys. Set where Kofra is installed; shown here for reference.", { readOnly: true }),
   F("database", "DATABASE_URL", "PostgreSQL address", "secret", "Leave empty to use the built-in database. Otherwise postgres://user:password@host:5432/kofra. Use Test connection first: a wrong address means Kofra can't start.", { placeholder: "postgres://user:password@host:5432/kofra" }),
   F("storage", "KOFRA_FILES_DIR", "Uploads folder (disk storage)", "text", "Where release files go when no S3 bucket is set. Defaults to a folder inside the data folder.", { placeholder: "/mnt/bigdisk/kofra-files" }),

@@ -38,6 +38,8 @@ app's owner or an admin.
 | GET | `/api/v1/setup/status` | anyone | `{ setupRequired }` |
 | POST | `/api/v1/setup` | setup token | Header `x-setup-token`. Body `{ admin: { email, password, name? }, store: { name, slug?, tagline? }, theme?, policy? }`. Signs the admin in |
 | GET | `/api/v1/store` | anyone | Name, theme, accepted app types, `requireSignIn`, `aiEnabled`, `desktopUrl` |
+| GET | `/api/v1/desktop/update` | anyone | Kofra Desktop's update check. Query `target`, `arch`, `current`, `bundle`. The newer version's `{ version, notes, pub_date, url, signature }`, or 204 when there is none |
+| GET | `/api/v1/desktop/update/file/:version/:name` | anyone | A file from the current update list, downloaded once and kept by the store |
 | GET | `/api/v1/store/settings` | admin | Adds policy, LDAP status and database kind |
 | PATCH | `/api/v1/store` | admin | `{ name?, tagline?, supportEmail?, theme?, policy? }` |
 | POST | `/api/v1/theme/preview` | anyone | Theme tokens → scoped CSS and contrast problems |

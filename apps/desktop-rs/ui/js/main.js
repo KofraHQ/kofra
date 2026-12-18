@@ -29,6 +29,7 @@ async function start() {
     list.forEach((u) => refreshButtons(u.slug));
   });
   listen("navigate", (hash) => { location.hash = hash; });
+  listen("self-update", renderSelfUpdate);
 
   if (state.boot.mode === "connect") showConnect();
   else await enterStore();
@@ -73,6 +74,26 @@ function renderNotice() {
   } else {
     n.hidden = true;
   }
+}
+
+/** A new version of Kofra Desktop itself: offer it, then show its download and any failure. */
+function renderSelfUpdate(u) {
+  state.selfUpdate = u;
+  const n = $("#self-update");
+  if (!u) { n.hidden = true; return; }
+  n.hidden = false;
+  const pct = u.progress == null ? "" : ` ${Math.round(u.progress * 100)}%`;
+  if (u.state === "downloading" || u.state === "installing") {
+    n.innerHTML = `<span class="spinner"></span><span>${u.state === "installing" ? "Installing" : `Downloading${pct}`} Kofra Desktop ${esc(u.version)}. Kofra restarts when it's done.</span>`;
+    return;
+  }
+  const failed = u.state === "failed";
+  n.innerHTML = `${icon(failed ? "triangle-alert" : "download")}<span>${failed ? esc(u.message) : `Kofra Desktop ${esc(u.version)} is ready to install.`}</span>
+    <button class="btn primary" id="self-update-go">${icon("refresh-cw")} ${failed ? "Try again" : "Restart to update"}</button>`;
+  $("#self-update-go").onclick = () => {
+    renderSelfUpdate({ ...u, state: "downloading", progress: null });
+    invoke("self_update_install").catch(() => {}); // failures arrive as a "failed" event
+  };
 }
 
 /* ---------------- routing ---------------- */

@@ -7,6 +7,7 @@ mod installer;
 mod mock;
 mod model;
 mod platform;
+mod selfupdate;
 mod settings;
 
 use api::Client;
@@ -89,6 +90,8 @@ struct Boot {
     user: Option<User>,
     recent: Vec<settings::Recent>,
     appearance: String,
+    /// Whether this build can update itself (release builds carry the update signing key).
+    self_update: bool,
 }
 
 fn boot_of(s: &Settings) -> Boot {
@@ -107,6 +110,7 @@ fn boot_of(s: &Settings) -> Boot {
         user: s.user.clone(),
         recent: s.recent.clone(),
         appearance: s.appearance.clone().unwrap_or_else(|| "system".into()),
+        self_update: selfupdate::enabled(),
     }
 }
 
@@ -599,7 +603,30 @@ async fn refresh_updates(app: &AppHandle) -> Result<Vec<Update>, String> {
 
 #[tauri::command]
 async fn check_updates(app: AppHandle) -> Result<Vec<Update>, String> {
+    check_self_update(&app);
     refresh_updates(&app).await
+}
+
+/// Looks for a new version of Kofra Desktop itself, in the background.
+fn check_self_update(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let store = app.state::<AppState>().settings().store_url;
+        selfupdate::check(&app, store).await;
+    });
+}
+
+/// The new version of Kofra Desktop found by the last check, if any.
+#[tauri::command]
+async fn self_update_check(app: AppHandle) -> Option<selfupdate::SelfUpdate> {
+    let store = app.state::<AppState>().settings().store_url;
+    selfupdate::check(&app, store).await
+}
+
+/// Installs the new version of Kofra Desktop and restarts into it.
+#[tauri::command]
+async fn self_update_install(app: AppHandle) -> Result<(), String> {
+    selfupdate::install(app).await
 }
 
 /// Opens a web page in the default browser. Only http and https.
@@ -654,6 +681,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         }
         "check" => {
             let app = app.clone();
+            check_self_update(&app);
             tauri::async_runtime::spawn(async move {
                 let _ = refresh_updates(&app).await;
             });
@@ -679,6 +707,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             if let Ok(config) = app.path().config_dir() {
@@ -691,6 +720,7 @@ pub fn run() {
                 media: Mutex::new(HashMap::new()),
                 busy: Mutex::new(HashSet::new()),
             });
+            app.manage(selfupdate::Pending::default());
 
             // Some Linux desktops have no tray; the app then quits when its window closes.
             let has_tray =
@@ -713,6 +743,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(15)).await;
                 loop {
+                    check_self_update(&handle);
                     let _ = refresh_updates(&handle).await;
                     tokio::time::sleep(CHECK_EVERY).await;
                 }
@@ -741,6 +772,8 @@ pub fn run() {
             forget,
             open_downloads,
             check_updates,
+            self_update_check,
+            self_update_install,
             open_external
         ])
         .run(tauri::generate_context!())

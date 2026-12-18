@@ -162,7 +162,7 @@ jobs:
           - { name: Linux, slug: linux, os: ubuntu-22.04, targets: "", args: "--bundles deb,appimage" }
           - { name: Windows, slug: windows, os: windows-latest, targets: "", args: "--bundles nsis,msi" }
           - { name: Windows ARM64, slug: windows-arm64, os: windows-latest, targets: aarch64-pc-windows-msvc, args: "--target aarch64-pc-windows-msvc --bundles nsis" }
-          - { name: macOS, slug: macos, os: macos-latest, targets: "aarch64-apple-darwin,x86_64-apple-darwin", args: "--target universal-apple-darwin --bundles dmg" }
+          - { name: macOS, slug: macos, os: macos-latest, targets: "aarch64-apple-darwin,x86_64-apple-darwin", args: "--target universal-apple-darwin --bundles app,dmg" }
     defaults:
       run:
         shell: bash
@@ -194,13 +194,36 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo test
       - name: Build installers
-        run: cargo tauri build ${{ matrix.args }}
+        env:
+          # Self-update: the private key signs each update file; the public key is compiled into the
+          # app, which installs nothing whose signature doesn't match it. Without both, the app is
+          # built as before and doesn't update itself. See docs/contributing/releasing.md.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          KOFRA_UPDATER_PUBKEY: ${{ vars.KOFRA_UPDATER_PUBKEY }}
+        run: |
+          EXTRA=()
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$KOFRA_UPDATER_PUBKEY" ]; then
+            EXTRA=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+          elif [ -n "$TAURI_SIGNING_PRIVATE_KEY$KOFRA_UPDATER_PUBKEY" ]; then
+            echo "::error::Self-update needs both the TAURI_SIGNING_PRIVATE_KEY secret and the KOFRA_UPDATER_PUBKEY variable."; exit 1
+          else
+            echo "::notice::No update signing key: this Kofra Desktop build won't update itself."
+            unset KOFRA_UPDATER_PUBKEY
+          fi
+          cargo tauri build ${{ matrix.args }} "${EXTRA[@]}"
+      # Windows code signing goes here once the project has a certificate (SignPath Foundation
+      # signs open source projects for free). It must run before the files are renamed, and the
+      # update files must be signed again after it, since signing changes the installer:
+      #   - uses: signpath/github-action-submit-signing-request@v1  (with the SignPath secrets)
+      #   - run: cargo tauri signer sign <each installer>
       - name: Name the files the way the store looks for them
         env:
           V: ${{ needs.build.outputs.version }}
         run: |
           mkdir -p ../../../out
-          name() { local f; f=$(ls $1 2>/dev/null | head -1); [ -n "$f" ] || { echo "::error::No file matches $1"; exit 1; }; cp "$f" "../../../out/$2"; echo "$f -> $2"; }
+          # Each file's update signature (.sig), when the build made one, follows it under the new name.
+          name() { local f; f=$(ls $1 2>/dev/null | head -1); [ -n "$f" ] || { echo "::error::No file matches $1"; exit 1; }; cp "$f" "../../../out/$2"; echo "$f -> $2"; if [ -f "$f.sig" ]; then cp "$f.sig" "../../../out/$2.sig"; fi; }
           case "${{ matrix.slug }}" in
             linux)
               name "target/release/bundle/deb/*.deb" "kofra-desktop-$V-linux-amd64.deb"
@@ -211,7 +234,11 @@ jobs:
             windows-arm64)
               name "target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe" "kofra-desktop-$V-win-arm64.exe" ;;
             macos)
-              name "target/universal-apple-darwin/release/bundle/dmg/*.dmg" "kofra-desktop-$V-mac-universal.dmg" ;;
+              name "target/universal-apple-darwin/release/bundle/dmg/*.dmg" "kofra-desktop-$V-mac-universal.dmg"
+              # The app is updated from a signed archive of itself, made only when update signing is on.
+              if ls target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz >/dev/null 2>&1; then
+                name "target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz" "kofra-desktop-$V-mac-universal.app.tar.gz"
+              fi ;;
           esac
       - uses: actions/upload-artifact@v4
         with:
@@ -295,7 +322,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: CHANGELOG.md
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts/desktop-update-list.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
@@ -307,6 +336,13 @@ jobs:
         with:
           path: reports
           pattern: security-*
+      - name: Kofra Desktop's update list
+        # latest.json names each signed update file; stores read it from the latest release.
+        run: |
+          V="${{ needs.build.outputs.version }}"
+          V0="${V%%-*}"
+          awk -v h="## $V0" '$0 == h || index($0, h " ") == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > desktop-notes.md
+          node scripts/desktop-update-list.mjs out "$V" "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}" desktop-notes.md
       - name: Attach the reports as one zip
         run: cd reports && zip -qr "../out/kofra-${{ needs.build.outputs.version }}-security-reports.zip" . && unzip -l "../out/kofra-${{ needs.build.outputs.version }}-security-reports.zip"
       - name: Checksums
@@ -330,6 +366,35 @@ jobs:
           PRE=""; [ "${{ needs.build.outputs.prerelease }}" = "true" ] && PRE="--prerelease"
           gh release create "${{ github.ref_name }}" out/* --repo "${{ github.repository }}" \
             --title "Kofra $V" --notes-file notes.md --generate-notes $PRE
+
+  winget:
+    name: Send Kofra Desktop to WinGet
+    needs: [build, release]
+    # WinGet takes final versions only. The first version was sent by hand (scripts/winget-manifest.mjs);
+    # each later one is sent here as a pull request to microsoft/winget-pkgs from the WINGET_TOKEN account's fork.
+    if: github.event_name == 'push' && needs.build.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Is Kofra Desktop on WinGet yet?
+        id: listed
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then echo "::notice::No WINGET_TOKEN secret: not sent to WinGet."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $WINGET_TOKEN" https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/k/Kofra/KofraDesktop)
+          if [ "$code" != 200 ]; then echo "::notice::Kofra.KofraDesktop isn't in winget-pkgs yet (HTTP $code). Send the first version by hand; see docs/contributing/releasing.md."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+      - name: Open the WinGet pull request
+        if: steps.listed.outputs.go == 'true'
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+        with:
+          identifier: Kofra.KofraDesktop
+          version: ${{ needs.build.outputs.version }}
+          release-tag: ${{ github.ref_name }}
+          installers-regex: '^kofra-desktop-.+-win-(x64|arm64)\.(exe|msi)$'
+          token: ${{ secrets.WINGET_TOKEN }}
 
   publish-vscode:
     name: Publish the VS Code extension

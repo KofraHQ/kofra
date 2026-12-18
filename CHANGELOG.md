@@ -6,8 +6,14 @@ All notable changes to Kofra. Versions follow [Semantic Versioning](https://semv
 
 **Kofra Desktop is now the Rust app, and the Electron version is gone.** Release downloads keep the same file
 names, so the store's Kofra Desktop page offers the new installers. The new app reads the earlier version's store
-address and installed apps the first time it starts. It doesn't update itself yet, and the earlier version won't
-update to it: install it once from the store's Kofra Desktop page, then uninstall the old one.
+address and installed apps the first time it starts. The earlier version won't update to it: install it once from
+the store's Kofra Desktop page, then uninstall the old one.
+
+- **Kofra Desktop updates itself through your store.** The app asks the store it's connected to, and the store
+  fetches each new version once and passes it on, so computers without internet access still get updates. Updates
+  are signed and checked by the app before they install. New settings: `KOFRA_DESKTOP_UPDATES` and
+  `KOFRA_DESKTOP_UPDATE_URL` (an internal copy of the update files).
+- Kofra Desktop is on WinGet as `Kofra.KofraDesktop`, and each release sends the new version there.
 
 - A security scan runs before every release (secrets in the Git history, the npm and Rust packages that ship, the
   Docker image and open CodeQL alerts), stops the release on a serious finding, and attaches its reports.
