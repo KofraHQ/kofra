@@ -74,8 +74,9 @@ sends it to your ScanCentral controller. When the scan finishes, Kofra reads the
 
 Before you start:
 
-- Install the ScanCentral SAST client on the Kofra server and set **ScanCentral client** to the `scancentral` command
-  or its full path.
+- Install the ScanCentral SAST client on the Kofra server. If `scancentral` isn't on the server's `PATH`, set
+  `KOFRA_SCANCENTRAL_CLIENT` to its full path. It's a server setting, so nobody can change which program Kofra runs
+  from the web console.
 - Create a **CIToken** in SSC for a user that can create application versions and upload results.
 - Optional: the **ScanCentral controller** address. Without it, the client finds the controller through SSC.
 
@@ -110,10 +111,14 @@ Under **Fortify entries for apps**, map a Kofra app to an existing Fortify appli
 For each severity (Critical, High, Medium, Low), choose **None allowed**, **Up to** a number, or **Any number**. The
 default allows no Critical and no High issues. A release goes to review only when its scan stays within every limit.
 
-### Test connection
+### Save and test
 
-**Test connection** checks the address and credentials without starting a scan. It doesn't check that the ScanCentral
-client runs or that your Fortify on Demand IDs are right.
+**Save and test** saves the settings, then checks the address and credentials without starting a scan. It doesn't
+check that the ScanCentral client runs or that your Fortify on Demand IDs are right. GitLab's **Save and test** works
+the same way.
+
+Kofra calls internal hosts such as an on-premises GitLab or SSC. It refuses cloud metadata and link-local addresses
+(such as `169.254.169.254`), and addresses with a user name or password in them.
 
 ## What publishers and reviewers see
 

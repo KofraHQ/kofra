@@ -106,7 +106,7 @@ export async function render(view, ctx) {
         <p class="help">Stored encrypted. It's never shown again or sent to browsers.</p></div>
       <div id="ai-msg" role="status"></div>
       <div class="form-actions">${ai ? `<button class="btn btn-ghost" type="button" data-action="ai-off" style="margin-right:auto">Turn off</button>` : ""}
-        <button class="btn btn-secondary" type="button" data-action="ai-test">Test connection</button><button class="btn btn-primary" type="submit">Save AI settings</button></div>
+        <button class="btn btn-secondary" type="button" data-action="ai-test">Save and test</button><button class="btn btn-primary" type="submit">Save AI settings</button></div>
     </form>
     </div>
     ${rail(s, smtp, ai)}
@@ -131,9 +131,11 @@ export async function render(view, ctx) {
     const act = e.target.closest("[data-action]")?.dataset.action;
     if (act === "ai-test") {
       if (!aiForm.reportValidity()) return;
-      aiMsg(true, "Testing…");
+      aiMsg(true, "Saving and testing…");
       try {
-        const r = await api("/api/v1/ai/test", { method: "POST", body: aiBody() });
+        // The server only calls addresses it has checked and saved, so the settings are saved before the test.
+        await api("/api/v1/ai/settings", { method: "PUT", body: aiBody() });
+        const r = await api("/api/v1/ai/test", { method: "POST" });
         aiMsg(true, `Connected. The model answered in ${(r.ms / 1000).toFixed(1)} s.`);
       } catch (err) { aiMsg(false, `${err.message}${err.detailText ? ` — ${err.detailText}` : ""}`); }
     }

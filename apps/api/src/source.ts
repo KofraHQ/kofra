@@ -8,6 +8,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "./db.js";
 import { type Ctx, type CurrentUser, HttpError, can, requireUser } from "./http.js";
+import { outboundUrl } from "./outbound.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
 import { policyOf } from "./store.js";
 import { listZip, writeZip } from "./zip.js";
@@ -201,8 +202,9 @@ interface GitlabClient {
   raw(path: string): Promise<Response>;
 }
 
-function gitlabClient(ctx: Ctx, base: string, token: string, as: "user" | "service"): GitlabClient {
+function gitlabClient(ctx: Ctx, baseUrl: string, token: string, as: "user" | "service"): GitlabClient {
   const doFetch = ctx.fetch ?? fetch;
+  const base = outboundUrl(baseUrl, "GitLab");
   const raw = async (path: string) => {
     let res: Response;
     try {
@@ -253,7 +255,7 @@ async function userToken(ctx: Ctx, gl: GitlabSettings, user: CurrentUser): Promi
 }
 
 async function tokenRequest(ctx: Ctx, gl: GitlabSettings, body: Record<string, string>) {
-  const res = await (ctx.fetch ?? fetch)(`${cleanBase(gl.baseUrl)}/oauth/token`, {
+  const res = await (ctx.fetch ?? fetch)(`${outboundUrl(gl.baseUrl, "GitLab")}/oauth/token`, {
     method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams(body), signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) throw new Error(`GitLab token request failed (${res.status})`);
@@ -402,7 +404,7 @@ export function sourceRoutes(app: FastifyInstance, ctx: Ctx) {
       requireSource: body.requireSource,
       allowZip: body.allowZip,
       gitlab: body.gitlab ? {
-        baseUrl: cleanBase(body.gitlab.baseUrl),
+        baseUrl: outboundUrl(body.gitlab.baseUrl, "GitLab"),
         clientId: body.gitlab.clientId || undefined,
         clientSecretSealed: body.gitlab.clientId ? seal(body.gitlab.clientSecret, prev.gitlab?.clientSecretSealed) : undefined,
         serviceTokenSealed: seal(body.gitlab.serviceToken, prev.gitlab?.serviceTokenSealed),
@@ -425,13 +427,13 @@ export function sourceRoutes(app: FastifyInstance, ctx: Ctx) {
     return adminView(next);
   });
 
-  /** Checks GitLab is reachable, and the service token works when one is given or saved. */
+  /** Checks the saved GitLab connection: that GitLab answers, and that the service token works when one is saved. */
   app.post("/api/v1/admin/source/gitlab/test", async (req) => {
     requireUser(req, "admin");
-    const body = z.object({ baseUrl: HttpUrl, serviceToken: Secret }).parse(req.body);
-    const prev = (await settings()).gitlab;
-    const token = body.serviceToken || (prev?.serviceTokenSealed && cleanBase(prev.baseUrl) === cleanBase(body.baseUrl) ? ctx.secrets.decrypt(prev.serviceTokenSealed) : undefined);
-    const base = cleanBase(body.baseUrl);
+    const gitlab = (await settings()).gitlab;
+    if (!gitlab) throw new HttpError(409, "Save the GitLab settings first, then test them");
+    const base = outboundUrl(gitlab.baseUrl, "GitLab");
+    const token = gitlab.serviceTokenSealed ? ctx.secrets.decrypt(gitlab.serviceTokenSealed) : undefined;
     if (token) {
       const gl = gitlabClient(ctx, base, token, "service");
       const v = await gl.get<{ version?: string }>("/version");

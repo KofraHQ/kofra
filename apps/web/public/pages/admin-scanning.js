@@ -57,7 +57,7 @@ export async function render(view, ctx) {
           <h3 class="conn-sub">Service account <span class="optional">(fallback)</span></h3>
           <div class="field"><label class="label" for="gl-token">Read-only access token</label><input class="input mono" id="gl-token" name="gl.serviceToken" type="password" autocomplete="new-password" placeholder="${keep(src.gitlab?.hasServiceToken) || "glpat-…"}">
             <p class="help">A token with <code>read_api</code> for a bot user. Teams add it to their projects as a Reporter, and publishers who don't sign in pick from those.</p></div>
-          <div class="conn-test"><button class="btn btn-secondary btn-sm" type="button" data-test="gitlab">Test connection</button><span data-msg="gitlab"></span></div>
+          <div class="conn-test"><button class="btn btn-secondary btn-sm" type="button" data-test="gitlab">Save and test</button><span data-msg="gitlab"></span></div>
         </div>
       </section>
 
@@ -100,8 +100,8 @@ export async function render(view, ctx) {
         </div>
         <div class="row2 align-top">
           <div class="field"><label class="label" for="ssc-ctrl">ScanCentral controller <span class="optional">(optional)</span></label><input class="input mono" id="ssc-ctrl" name="ssc.controllerUrl" placeholder="Found through SSC" value="${esc(s.ssc?.controllerUrl ?? "")}"></div>
-          <div class="field"><label class="label" for="ssc-client">ScanCentral client on this server</label><input class="input mono" id="ssc-client" name="ssc.client" value="${esc(s.ssc?.client ?? "scancentral")}">
-            <p class="help">The <code>scancentral</code> command, or its full path. It packages the code and sends it.</p></div>
+          <div class="field"><label class="label" for="ssc-client">ScanCentral client on this server</label><input class="input mono" id="ssc-client" value="${esc(s.ssc?.client ?? "scancentral")}" readonly>
+            <p class="help">Set on the server with <code>KOFRA_SCANCENTRAL_CLIENT</code>: the <code>scancentral</code> command, or its full path.</p></div>
         </div>
         ${namingHTML("ssc", "Application", "Version", s.ssc?.application ?? "{app}", s.ssc?.version ?? "kofra", s.ssc ? s.ssc.autoCreate : true)}
         <div class="field"><label class="label" for="ssc-tmpl">Issue template for new versions <span class="optional">(optional)</span></label><input class="input" id="ssc-tmpl" name="ssc.issueTemplate" placeholder="SSC's default" value="${esc(s.ssc?.issueTemplate ?? "")}"></div>
@@ -141,7 +141,7 @@ export async function render(view, ctx) {
       </section>
 
       <div id="scanner-msg" role="alert"></div>
-      <div class="form-bar"><button class="btn btn-secondary" type="button" data-test="scanner">Test connection</button><button class="btn btn-primary" type="submit">Save scanner</button></div>
+      <div class="form-bar"><button class="btn btn-secondary" type="button" data-test="scanner">Save and test</button><button class="btn btn-primary" type="submit">Save scanner</button></div>
     </form>
 
     <form id="mapping-form" class="scan-pane" data-pane="apps" role="tabpanel" aria-labelledby="tab-apps" ${tab === "apps" ? "" : "hidden"} novalidate>
@@ -207,10 +207,12 @@ export async function render(view, ctx) {
     if (!which) return;
     const out = sf.querySelector(`[data-msg=${which}]`);
     const b = sourceBody();
-    msg(out, true, "Testing…");
+    msg(out, true, which === "gitlab" ? "Saving and testing…" : "Testing…");
     try {
       if (which === "gitlab") {
-        const r = await api("/api/v1/admin/source/gitlab/test", { method: "POST", body: { baseUrl: b.gitlab.baseUrl, serviceToken: b.gitlab.serviceToken } });
+        // The server only calls addresses it has checked and saved, so the settings are saved before the test.
+        await api("/api/v1/admin/source", { method: "PUT", body: b });
+        const r = await api("/api/v1/admin/source/gitlab/test", { method: "POST" });
         msg(out, true, `Connected to GitLab${r.version ? ` ${r.version}` : ""}${r.serviceAccount ? ` as @${r.serviceAccount}` : ""}.`);
       } else {
         const r = await api("/api/v1/admin/source/svn/test", { method: "POST", body: { baseUrl: b.svn.baseUrl, username: b.svn.username, password: b.svn.password } });
@@ -250,7 +252,7 @@ export async function render(view, ctx) {
       return [k, mode === "none" ? 0 : mode === "any" ? null : Math.max(1, Number(v(`rule.${k}.n`)) || 1)];
     }));
     const body = { enabled: f.has("enabled"), provider, rule, mappings: s.mappings };
-    if (provider === "ssc") body.ssc = { url: v("ssc.url"), token: v("ssc.token") || undefined, controllerUrl: v("ssc.controllerUrl"), client: v("ssc.client"), application: v("ssc.application") || "{app}", version: v("ssc.version") || "kofra", autoCreate: f.has("ssc.autoCreate"), issueTemplate: v("ssc.issueTemplate") };
+    if (provider === "ssc") body.ssc = { url: v("ssc.url"), token: v("ssc.token") || undefined, controllerUrl: v("ssc.controllerUrl"), application: v("ssc.application") || "{app}", version: v("ssc.version") || "kofra", autoCreate: f.has("ssc.autoCreate"), issueTemplate: v("ssc.issueTemplate") };
     if (provider === "fod") body.fod = {
       apiUrl: v("fod.apiUrl"), portalUrl: v("fod.portalUrl"), clientId: v("fod.clientId"), secret: v("fod.secret") || undefined,
       application: v("fod.application") || "{app}", release: v("fod.version") || "kofra", autoCreate: f.has("fod.autoCreate"),
@@ -260,8 +262,12 @@ export async function render(view, ctx) {
   };
   scf.addEventListener("click", async (e) => {
     if (!e.target.closest("[data-test=scanner]")) return;
-    msg("#scanner-msg", true, "Testing…");
-    try { const r = await api("/api/v1/admin/scanner/test", { method: "POST", body: scannerBody() }); msg("#scanner-msg", true, r.message); }
+    msg("#scanner-msg", true, "Saving and testing…");
+    try {
+      await api("/api/v1/admin/scanner", { method: "PUT", body: scannerBody() });
+      const r = await api("/api/v1/admin/scanner/test", { method: "POST" });
+      msg("#scanner-msg", true, r.message);
+    }
     catch (err) { msg("#scanner-msg", false, errText(err)); }
   });
   scf.addEventListener("submit", async (e) => {

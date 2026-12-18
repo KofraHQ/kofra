@@ -21,6 +21,13 @@ the store's Kofra Desktop page, then uninstall the old one.
 - Pull requests get Rust formatting and lint checks, script and docs build checks, CodeQL, dependency review, and one
   "All checks passed" check to require. Dependabot opens weekly updates for a maintainer to review and merge.
 - Kofra Desktop's installers are unsigned until signing is set up for the Rust app.
+- **The ScanCentral client is now a server setting.** Set `KOFRA_SCANCENTRAL_CLIENT` to its name or full path
+  (default `scancentral`). The console no longer chooses which program code scans run. If you had set a client path
+  in the console, set it on the server before upgrading.
+- **Test buttons save first.** GitLab, the code scanner and the AI assistant now test their saved settings, and the
+  console's **Save and test** saves the form before testing it.
+- The server refuses cloud metadata and link-local addresses (such as `169.254.169.254`), and addresses with a user
+  name or password in them, for GitLab, Fortify and the AI endpoint. Internal hosts and localhost still work.
 
 ## 0.5.0
 

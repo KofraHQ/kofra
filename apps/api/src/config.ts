@@ -137,6 +137,8 @@ export interface Config {
   updateCheck: boolean;
   /** GitHub repository releases are read from, owner/name. */
   updateRepo: string;
+  /** The ScanCentral SAST client command, set on the server so the web console can't choose a program to run. */
+  scancentralClient: string;
   /** With an external PostgreSQL and an old built-in database folder, copy the data across once. */
   importBuiltIn: boolean;
 }
@@ -266,6 +268,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     updateCheck: bool("KOFRA_UPDATE_CHECK", true),
     importBuiltIn: bool("KOFRA_IMPORT_BUILTIN", true),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test(get("KOFRA_UPDATE_REPO") ?? "") ? get("KOFRA_UPDATE_REPO")! : "vineetjk/kofra",
+    scancentralClient: get("KOFRA_SCANCENTRAL_CLIENT")?.trim() || "scancentral",
     s3: s3Bucket && get("KOFRA_S3_ACCESS_KEY") && get("KOFRA_S3_SECRET_KEY")
       ? {
           bucket: s3Bucket,

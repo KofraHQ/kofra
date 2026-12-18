@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { FlowSnapshot } from "./approvals.js";
 import { type Ctx, type CurrentUser, HttpError, can, requireUser } from "./http.js";
 import { Mailer, inBackground } from "./mail.js";
+import { outboundUrl } from "./outbound.js";
 import type { Db } from "./db.js";
 import { type SnapshotView, canSeeSource, fetchSource, latestSnapshot, saveSnapshot, sourceRequestOf } from "./source.js";
 import type { StoredFile } from "./storage.js";
@@ -45,7 +46,7 @@ export interface ScannerSettings {
   enabled: boolean;
   provider: "ssc" | "fod" | "test";
   rule: Rule;
-  ssc?: { url: string; tokenSealed?: string; controllerUrl?: string; client: string; application: string; version: string; autoCreate: boolean; issueTemplate?: string };
+  ssc?: { url: string; tokenSealed?: string; controllerUrl?: string; application: string; version: string; autoCreate: boolean; issueTemplate?: string };
   fod?: {
     apiUrl: string; portalUrl?: string; clientId: string; secretSealed?: string; application: string; release: string; autoCreate: boolean;
     /** What a new application and its static scan need in FoD. Only used when Kofra creates them. */
@@ -90,7 +91,7 @@ const ScannerBody = z.object({
   rule: z.object({ critical: Limit, high: Limit, medium: Limit, low: Limit }).default(DEFAULT_RULE),
   ssc: z.object({
     url: Url, token: z.string().max(4000).optional(), controllerUrl: z.union([Url, z.literal("")]).default(""),
-    client: z.string().trim().max(300).default("scancentral"), application: Template.default("{app}"), version: Template.default("kofra"),
+    application: Template.default("{app}"), version: Template.default("kofra"),
     autoCreate: z.boolean().default(true), issueTemplate: z.string().trim().max(200).default(""),
   }).optional(),
   fod: z.object({
@@ -187,7 +188,7 @@ const testProvider = (ctx: Ctx): Provider => ({
  */
 function fodProvider(ctx: Ctx, cfg: NonNullable<ScannerSettings["fod"]>): Provider {
   const doFetch = ctx.fetch ?? fetch;
-  const api = cfg.apiUrl.replace(/\/+$/, "");
+  const api = outboundUrl(cfg.apiUrl, "Fortify on Demand");
   let token: { value: string; until: number } | undefined;
   const auth = async () => {
     if (token && token.until > Date.now() + 60_000) return token.value;
@@ -325,7 +326,7 @@ const plain = (t: string) => t.replace(/<br\s*\/?>|<\/p>|<\/li>/gi, "\n").replac
  */
 function sscProvider(ctx: Ctx, cfg: NonNullable<ScannerSettings["ssc"]>): Provider {
   const doFetch = ctx.fetch ?? fetch;
-  const ssc = cfg.url.replace(/\/+$/, "");
+  const ssc = outboundUrl(cfg.url, "Fortify SSC");
   const token = () => {
     const t = cfg.tokenSealed && ctx.secrets.decrypt(cfg.tokenSealed);
     if (!t) throw new Error("the SSC token is missing");
@@ -369,12 +370,12 @@ function sscProvider(ctx: Ctx, cfg: NonNullable<ScannerSettings["ssc"]>): Provid
     return { id: await create(app, ver, job), app, ver };
   };
   const run = (args: string[], cwd: string) => new Promise<string>((resolve, reject) => {
-    const p = spawn(cfg.client || "scancentral", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(ctx.config.scancentralClient, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     const timer = setTimeout(() => p.kill("SIGKILL"), 60 * 60_000);
     p.stdout.on("data", (d) => { if (out.length < 200_000) out += d; });
     p.stderr.on("data", (d) => { if (out.length < 200_000) out += d; });
-    p.on("error", (e) => { clearTimeout(timer); reject(new Error((e as NodeJS.ErrnoException).code === "ENOENT" ? `The ScanCentral client (${cfg.client}) isn't installed on the Kofra server` : e.message)); });
+    p.on("error", (e) => { clearTimeout(timer); reject(new Error((e as NodeJS.ErrnoException).code === "ENOENT" ? `The ScanCentral client (${ctx.config.scancentralClient}) isn't installed on the Kofra server. Set KOFRA_SCANCENTRAL_CLIENT to its full path.` : e.message)); });
     p.on("close", (code) => { clearTimeout(timer); code === 0 ? resolve(out) : reject(new Error(`ScanCentral client failed: ${out.trim().split("\n").slice(-3).join(" ").slice(0, 300)}`)); });
   });
   return {
@@ -580,7 +581,7 @@ export const countText = (c: Counts) => SEVERITIES.filter((k) => c[k]).map((k) =
 export function scanRoutes(app: FastifyInstance, ctx: Ctx) {
   const view = (s: ScannerSettings | undefined) => s ? {
     enabled: s.enabled, provider: s.provider, rule: s.rule,
-    ssc: s.ssc ? { url: s.ssc.url, controllerUrl: s.ssc.controllerUrl ?? "", client: s.ssc.client, application: s.ssc.application, version: s.ssc.version, autoCreate: s.ssc.autoCreate !== false, issueTemplate: s.ssc.issueTemplate ?? "", hasToken: !!s.ssc.tokenSealed } : null,
+    ssc: s.ssc ? { url: s.ssc.url, controllerUrl: s.ssc.controllerUrl ?? "", client: ctx.config.scancentralClient, application: s.ssc.application, version: s.ssc.version, autoCreate: s.ssc.autoCreate !== false, issueTemplate: s.ssc.issueTemplate ?? "", hasToken: !!s.ssc.tokenSealed } : null,
     fod: s.fod ? { apiUrl: s.fod.apiUrl, portalUrl: s.fod.portalUrl ?? "", clientId: s.fod.clientId, application: s.fod.application, release: s.fod.release, autoCreate: s.fod.autoCreate !== false, setup: s.fod.setup ?? {}, hasSecret: !!s.fod.secretSealed } : null,
     mappings: s.mappings ?? [],
   } : null;
@@ -590,11 +591,11 @@ export function scanRoutes(app: FastifyInstance, ctx: Ctx) {
     const next: ScannerSettings = {
       enabled: body.enabled, provider: body.provider, rule: body.rule,
       ssc: body.ssc ? {
-        url: body.ssc.url.replace(/\/+$/, ""), tokenSealed: seal(body.ssc.token, prev?.ssc?.tokenSealed), controllerUrl: body.ssc.controllerUrl || undefined, client: body.ssc.client || "scancentral",
+        url: outboundUrl(body.ssc.url, "Fortify SSC"), tokenSealed: seal(body.ssc.token, prev?.ssc?.tokenSealed), controllerUrl: body.ssc.controllerUrl || undefined,
         application: body.ssc.application, version: body.ssc.version, autoCreate: body.ssc.autoCreate, issueTemplate: body.ssc.issueTemplate || undefined,
       } : prev?.ssc,
       fod: body.fod ? {
-        apiUrl: body.fod.apiUrl.replace(/\/+$/, ""), portalUrl: body.fod.portalUrl || undefined, clientId: body.fod.clientId, secretSealed: seal(body.fod.secret, prev?.fod?.secretSealed),
+        apiUrl: outboundUrl(body.fod.apiUrl, "Fortify on Demand"), portalUrl: body.fod.portalUrl || undefined, clientId: body.fod.clientId, secretSealed: seal(body.fod.secret, prev?.fod?.secretSealed),
         application: body.fod.application, release: body.fod.release, autoCreate: body.fod.autoCreate, setup: body.fod.setup,
       } : prev?.fod,
       mappings: body.mappings,
@@ -625,13 +626,13 @@ export function scanRoutes(app: FastifyInstance, ctx: Ctx) {
     return { scanner: view(next) };
   });
 
-  /** Signs in to the scanner with the form's values (or the saved ones), without saving. */
+  /** Signs in to the scanner with the saved settings. The console saves the form first. */
   app.post("/api/v1/admin/scanner/test", async (req) => {
     requireUser(req, "admin");
-    const store = (await ctx.store())!;
-    const next = build(ScannerBody.parse(req.body), scannerOf(store.settings));
+    const saved = scannerOf((await ctx.store())!.settings);
+    if (!saved) throw new HttpError(409, "Save the scanner settings first, then test them");
     try {
-      return { ok: true, message: await providerFor(ctx, next).test() };
+      return { ok: true, message: await providerFor(ctx, saved).test() };
     } catch (err) {
       throw new HttpError(502, String((err as Error).message ?? err).slice(0, 300));
     }
