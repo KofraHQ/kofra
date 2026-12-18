@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { type Agent, freshApp, releaseForm, setupStore, userAgent } from "./helpers.js";
 
-/** The same bucket the server works out in SQL: who is in a percentage rollout. */
-const bucket = (userId: string, releaseId: string) => parseInt(createHash("md5").update(`${userId}:${releaseId}`).digest("hex").slice(0, 8), 16) % 100;
+/** The same bucket the server works out: who is in a percentage rollout. Postgres hashes, the test does the rest. */
+const bucket = async (db: { one: <T>(sql: string, p: unknown[]) => Promise<T | undefined> }, userId: string, releaseId: string) =>
+  parseInt((await db.one<{ h: string }>("SELECT md5($1) AS h", [`${userId}:${releaseId}`]))!.h.slice(0, 8), 16) % 100;
 
 async function setup() {
   const t = await freshApp();
@@ -74,12 +74,13 @@ describe("staged rollouts", () => {
 
     const r = await release("2.0.0", { rolloutPercent: "40%" });
     const seen = async () => Promise.all(people.map(async (p) => (await latestOf(p.agent)) === "2.0.0"));
+    const buckets = await Promise.all(people.map((p) => bucket(db, p.id, r.id)));
     const at40 = await seen();
-    expect(at40).toEqual(people.map((p) => bucket(p.id, r.id) < 40));
+    expect(at40).toEqual(buckets.map((b) => b < 40));
 
     expect((await pub.put(`/api/v1/releases/${r.id}/rollout`, { percent: 70 })).statusCode).toBe(200);
     const at70 = await seen();
-    expect(at70).toEqual(people.map((p) => bucket(p.id, r.id) < 70));
+    expect(at70).toEqual(buckets.map((b) => b < 70));
     // Nobody who had it loses it.
     at40.forEach((had, i) => { if (had) expect(at70[i]).toBe(true); });
   });
