@@ -1133,6 +1133,22 @@ td .select-sm { min-width: 120px; }
 
 .sso-btn { margin-top: 0; text-decoration: none; }
 .sso-btn + .sso-btn { margin-top: var(--s-3); }
+/* Audit log: the details take the room the other columns leave, one line each, so a long browser
+   name or a list of changed settings ends in an ellipsis instead of running off the card. */
+td.audit-details-cell { width: 100%; max-width: 0; min-width: 200px; padding-block: var(--s-2); }
+.audit-details { display: grid; gap: 2px; font-size: var(--fs-xs); color: var(--kofra-color-muted); }
+.audit-details > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-details span { color: var(--kofra-color-text); font-weight: 500; }
+.audit-source { font-size: var(--fs-xs); color: var(--kofra-color-subtle); }
+.audit-toolbar { flex-wrap: wrap; }
+.audit-toolbar .input-icon { flex: 1 1 200px; width: auto; }
+.audit-dates { display: flex; gap: var(--s-2); }
+.audit-target-inline { display: none; }
+/* Narrower windows: the target moves under the action, in place of the action's code name. */
+@media (max-width: 1240px) {
+  .audit-code, th.col-target, td.col-target { display: none; }
+  .audit-target-inline { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); color: var(--kofra-color-muted); }
+}
 .or-line { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-4) 0; color: var(--kofra-color-subtle); font-size: var(--fs-xs); }
 .or-line::before, .or-line::after { content: ""; flex: 1; height: 1px; background: var(--kofra-color-border); }
 

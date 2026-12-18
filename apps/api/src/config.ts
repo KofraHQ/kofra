@@ -339,7 +339,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           idpCerts: splitCerts(get("KOFRA_SAML_IDP_CERT")!),
           idpIssuer: get("KOFRA_SAML_IDP_ISSUER")?.trim() || undefined,
           entityId: get("KOFRA_SAML_ENTITY_ID")?.trim() || undefined,
-          label: get("KOFRA_SAML_LABEL") || "Company sign-in",
+          label: get("KOFRA_SAML_LABEL") || "your company account",
           emailAttribute: get("KOFRA_SAML_EMAIL_ATTRIBUTE")?.trim() || undefined,
           nameAttribute: get("KOFRA_SAML_NAME_ATTRIBUTE")?.trim() || undefined,
           groupsAttribute: get("KOFRA_SAML_GROUPS_ATTRIBUTE")?.trim() || "groups",

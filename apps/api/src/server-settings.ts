@@ -76,7 +76,7 @@ export const FIELDS: Field[] = [
   F("saml", "KOFRA_SAML_IDP_CERT", "Signing certificate", "text", "The provider's token-signing certificate as one line of base64 (the X509Certificate value in its metadata). Separate two with a comma while a certificate is being replaced.", {}),
   F("saml", "KOFRA_SAML_IDP_ISSUER", "Provider entity ID", "text", "Optional. When set, answers from any other provider are refused.", { placeholder: "http://adfs.example.com/adfs/services/trust" }),
   F("saml", "KOFRA_SAML_ENTITY_ID", "This store's entity ID", "text", "Optional. Defaults to the metadata address.", {}),
-  F("saml", "KOFRA_SAML_LABEL", "Button label", "text", "Shown on the sign-in page.", { default: "Company sign-in" }),
+  F("saml", "KOFRA_SAML_LABEL", "Button label", "text", "Follows \"Sign in with\" on the sign-in page, for example \"Acme ADFS\".", { default: "your company account" }),
   F("saml", "KOFRA_SAML_EMAIL_ATTRIBUTE", "Email attribute", "text", "Optional. Common names, and the name ID, are tried when this is empty.", {}),
   F("saml", "KOFRA_SAML_GROUPS_ATTRIBUTE", "Groups attribute", "text", "The attribute that lists the person's groups.", { default: "groups" }),
   F("saml", "KOFRA_SAML_ADMIN_GROUP", "Admin group", "text", "Members of this group become admins. Optional.", {}),

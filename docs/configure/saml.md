@@ -48,7 +48,7 @@ and shows the metadata address to give your provider.
 | `KOFRA_SAML_IDP_CERT` | — | The provider's signing certificate. Required |
 | `KOFRA_SAML_IDP_ISSUER` | — | The provider's entity ID. When set, answers from any other provider are refused |
 | `KOFRA_SAML_ENTITY_ID` | the metadata address | This store's entity ID, if your provider already has another one for it |
-| `KOFRA_SAML_LABEL` | `Company sign-in` | Shown on the button: **Sign in with Example account** |
+| `KOFRA_SAML_LABEL` | `your company account` | Follows "Sign in with" on the button. With `Acme ADFS` it reads **Sign in with Acme ADFS** |
 | `KOFRA_SAML_EMAIL_ATTRIBUTE` | — | The attribute that holds the email address, when it isn't one of the usual names |
 | `KOFRA_SAML_NAME_ATTRIBUTE` | — | The attribute that holds the display name, when it isn't one of the usual names |
 | `KOFRA_SAML_GROUPS_ATTRIBUTE` | `groups` | The attribute that lists a person's groups |
