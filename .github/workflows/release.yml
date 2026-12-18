@@ -325,12 +325,20 @@ jobs:
           sparse-checkout: |
             CHANGELOG.md
             scripts/desktop-update-list.mjs
+            integrations/mcp/kofra-mcp.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           path: out
           pattern: "{deb-*,msi,desktop-*,vscode}"
           merge-multiple: true
+      - name: Kofra MCP server
+        # One file that runs on Node.js 22+, with the release's version written in.
+        run: |
+          V="${{ needs.build.outputs.version }}"
+          sed "s/^const VERSION = \"dev\";/const VERSION = \"$V\";/" integrations/mcp/kofra-mcp.mjs > "out/kofra-mcp-$V.mjs"
+          grep -q "^const VERSION = \"$V\";" "out/kofra-mcp-$V.mjs"
+          node --check "out/kofra-mcp-$V.mjs"
       - name: Download the security scan's reports
         uses: actions/download-artifact@v4
         with:
