@@ -1,8 +1,8 @@
 # Overview and AI insights
 
-**Admin → Overview** shows how the store is used.
+**Console → Overview** shows how the store is used.
 
-![The admin overview with AI insights](../images/admin-overview.png){.shot}
+![The console overview with install figures](../images/admin-overview.png){.shot}
 
 ## Figures
 

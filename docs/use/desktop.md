@@ -90,6 +90,17 @@ In the app's data folder (`%APPDATA%\dev.kofra.desktop` on Windows,
 - **Linux:** install the `.deb` with your configuration management and pre-seed
   `~/.local/share/dev.kofra.desktop/settings.json` in the same way.
 
+## Uninstall
+
+- **Windows:** **Settings → Apps → Kofra Desktop → Uninstall**.
+- **macOS:** quit Kofra Desktop, then drag it from **Applications** to the Bin.
+- **Ubuntu, Debian:** `sudo apt remove kofra-desktop`.
+- **AppImage:** delete the `.AppImage` file.
+
+Apps you installed through Kofra Desktop stay installed; remove them the usual way for your
+system. Your settings and downloaded installers stay in the data folder above; delete it to
+remove them too.
+
 ## Moving from the earlier version
 
 Kofra Desktop used to be an Electron app, which kept its files in a `Kofra` folder (`%APPDATA%\Kofra`,
