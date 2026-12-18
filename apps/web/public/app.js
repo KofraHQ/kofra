@@ -38,6 +38,7 @@ const ROUTES = [
   [/^\/console\/developers$/, "admin-developers", "perm:developers.review"],
   [/^\/console\/teams$/, "admin-teams", "perm:teams.manage"],
   [/^\/console\/access-requests$/, "admin-access-requests", "perm:access.review"],
+  [/^\/console\/code-scanning$/, "admin-scanning", "admin"],
   [/^\/console\/settings$/, "admin-settings", "admin"],
   [/^\/console\/server$/, "admin-server", "admin"],
   [/^\/console\/announcements$/, "admin-announcements", "perm:announcements.manage"],

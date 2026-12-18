@@ -16,6 +16,8 @@ import { profileRoutes } from "./profile.js";
 import { bannerRoutes } from "./banners.js";
 import { developerRoutes } from "./developers.js";
 import { networkRoutes } from "./netcheck.js";
+import { scanRoutes, startScanTimer } from "./scan.js";
+import { sourceRoutes } from "./source.js";
 import { roleRoutes } from "./roles.js";
 import { type Fetch, updateRoutes } from "./updates.js";
 import { type Ctx, type CurrentUser, HttpError, installErrorHandler, type StoreRow } from "./http.js";
@@ -55,7 +57,7 @@ const MIME: Record<string, string> = {
 export const SHELL_ROUTES = ["/", "/browse", "/top", "/new", "/updates", "/downloads", "/category/:type", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/access-requests", "/developer-access", "/guides/vscode", "/guides/chrome", "/account", "/desktop", "/installed", "/connect"];
 
 /** The console: a separate dashboard for admins, reviewers and people with a responsibility. */
-export const CONSOLE_ROUTES = ["/console", "/console/review", "/console/apps", "/console/people", "/console/developers", "/console/teams", "/console/roles", "/console/flows", "/console/access-requests", "/console/settings", "/console/server", "/console/announcements"];
+export const CONSOLE_ROUTES = ["/console", "/console/review", "/console/apps", "/console/people", "/console/developers", "/console/teams", "/console/roles", "/console/flows", "/console/access-requests", "/console/settings", "/console/server", "/console/announcements", "/console/code-scanning"];
 
 /** Old admin addresses, kept working for bookmarks and earlier emails. */
 const ADMIN_MOVED: Record<string, string> = { "/admin": "/console", "/admin/users": "/console/people" };
@@ -126,6 +128,9 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   roleRoutes(app, ctx);
   approvalRoutes(app, ctx);
   networkRoutes(app, ctx);
+  sourceRoutes(app, ctx);
+  scanRoutes(app, ctx);
+  startScanTimer(app, ctx);
 
   /* ---------- web UI ---------- */
   // Files are checked with the browser on every use (no-cache) but only sent again when they changed (ETag),

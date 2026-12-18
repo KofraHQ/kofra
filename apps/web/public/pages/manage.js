@@ -1,4 +1,5 @@
 import { detailsHTML, historyHTML, stepsHTML } from "/assets/pages/admin-review.js";
+import { mountSourcePicker, showScanReport } from "/assets/pages/scan-ui.js";
 import { ApiError, OS, api, appTile, bytes, can, date, esc, icon, platformLabel, storeOrigin, timeAgo, toast, upload } from "/assets/ui.js";
 
 /* Mirrors the server's file-name rules so publishers see the platform before uploading. */
@@ -60,6 +61,7 @@ export async function render(view, ctx, [slug]) {
                 <span>.msi, .exe, .deb, .rpm, .AppImage, .dmg, .apk, .vsix, .whl, firmware images…</span>
               </label>
               <ul class="pending" id="pending"></ul></div>
+            <div class="field" id="source-field" hidden><span class="label">Source code <span class="optional" id="source-optional">(optional)</span></span><div id="source-picker"></div></div>
             <div id="approval-box"></div>
             <div id="release-msg" role="alert"></div>
             <div class="progress" id="progress" hidden><span></span></div>
@@ -154,6 +156,25 @@ export async function render(view, ctx, [slug]) {
     $("approval-help").textContent = "It goes live as soon as it's uploaded.";
   }
 
+  /* ---------- source code: where it comes from, and whether it's scanned before review ---------- */
+  let picker = { collect: () => "" };
+  const params = new URLSearchParams(location.search);
+  try {
+    const opts = await api("/api/v1/source/options");
+    if (opts.gitlab || opts.svn || opts.zip) {
+      $("source-field").hidden = false;
+      $("source-optional").hidden = opts.required;
+      picker = mountSourcePicker($("source-picker"), opts, { next: `/manage/${slug}` });
+      if (opts.scanning?.on) $("approval-help").textContent = `It's scanned first, then ${approval.review ? "goes to review" : "goes live if it passes"}.`;
+    }
+  } catch { /* publishing still works without it */ }
+  const glState = params.get("gitlab");
+  if (glState) {
+    toast({ connected: "GitLab connected. Pick your project below.", denied: "GitLab sign-in was cancelled", expired: "The GitLab sign-in took too long. Try again.", failed: "GitLab sign-in didn't work. Try again." }[glState] ?? "GitLab", glState === "connected" ? "success" : "error");
+    history.replaceState(null, "", location.pathname);
+    if (glState === "connected") $("release-panel").scrollIntoView({ block: "start" });
+  }
+
   /* ---------- release upload ---------- */
   const pending = [];
   const renderPending = () => {
@@ -196,15 +217,17 @@ export async function render(view, ctx, [slug]) {
     fd.append("notes", form.notes.value);
     for (const p of pending) { fd.append(`os:${p.file.name}`, p.os); fd.append(`arch:${p.file.name}`, p.arch); }
     for (const p of pending) fd.append("files", p.file, p.file.name);
+    const sourceProblem = picker.collect(fd);
+    if (sourceProblem) return fail(sourceProblem);
     const bar = $("progress");
     bar.hidden = false;
     $("release-submit").disabled = true;
     try {
       const r = await upload(`/api/v1/apps/${slug}/releases`, fd, (f) => bar.firstElementChild.style.width = `${Math.round(f * 100)}%`);
-      toast(r.state === "published" ? `Version ${r.version} is live` : `Version ${r.version} was sent for approval${r.approval ? ` (${r.approval.flow})` : ""}`);
+      toast(r.state === "published" ? `Version ${r.version} is live` : r.state === "scanning" ? `Version ${r.version} is being scanned. You'll get an email if it needs fixes.` : `Version ${r.version} was sent for approval${r.approval ? ` (${r.approval.flow})` : ""}`);
       ctx.navigate(`/manage/${slug}`, { replace: true });
     } catch (err) {
-      fail(err instanceof ApiError ? err.message : "Upload failed");
+      fail(err instanceof ApiError ? `${err.message} ${err.detailText}`.trim() : "Upload failed");
     } finally {
       bar.hidden = true;
       $("release-submit").disabled = false;
@@ -355,9 +378,17 @@ export async function render(view, ctx, [slug]) {
     }
   });
 
+  const openScan = params.get("scan");
+  if (openScan && app.releases.some((r) => r.id === openScan)) {
+    history.replaceState(null, "", location.pathname);
+    showScanReport(view, openScan, { canFix: true, onChange: () => ctx.navigate(`/manage/${slug}`, { replace: true }) }).catch(() => {});
+  }
+
   $("releases").addEventListener("click", async (e) => {
     const trail = e.target.closest("[data-approvals]")?.dataset.approvals;
     if (trail) return showApprovals(view, trail);
+    const scan = e.target.closest("[data-scan]")?.dataset.scan;
+    if (scan) return showScanReport(view, scan, { canFix: true, onChange: () => ctx.navigate(`/manage/${slug}`, { replace: true }) });
     const id = e.target.closest("[data-yank]")?.dataset.yank;
     if (!id || !confirm("Withdraw this release? People won't be able to download it any more.")) return;
     try {
@@ -387,16 +418,20 @@ async function showApprovals(view, id) {
   dialog.showModal();
 }
 
+const scanFailText = (c) => [["critical", "Critical"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]].filter(([k]) => c[k]).map(([k, l]) => `${c[k]} ${l}`).join(", ");
+
 function releaseList(app, isAdmin) {
   if (!app.releases.length) return `<p class="text-muted">No releases yet.</p>`;
-  const STATE = { published: ["badge-success", "Live"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
+  const STATE = { published: ["badge-success", "Live"], scanning: ["badge-info", "Scanning"], scan_failed: ["badge-danger", "Needs fixes"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
   return `<div class="table-wrap"><table class="compact"><thead><tr><th>Version</th><th>Status</th><th>Files</th><th>Date</th><th></th></tr></thead><tbody>
     ${app.releases.map((r) => `<tr>
       <td><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? ` <span class="badge">${esc(r.channel)}</span>` : ""}</td>
-      <td><span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>${r.reviewNote && r.state === "rejected" ? `<div class="help">${esc(r.reviewNote)}</div>` : ""}</td>
+      <td><span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>${r.reviewNote && r.state === "rejected" ? `<div class="help">${esc(r.reviewNote)}</div>` : ""}
+        ${r.state === "scan_failed" && r.scan?.counts ? `<div class="help">${scanFailText(r.scan.counts)}</div>` : ""}${r.state === "scanning" && r.scan?.status === "error" ? `<div class="help">The scan couldn't run</div>` : ""}</td>
       <td><span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span class="text-muted">${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span></td>
       <td class="text-muted nowrap">${esc(date(r.publishedAt ?? r.createdAt))}</td>
-      <td class="right nowrap">${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}
+      <td class="right nowrap">${r.scan ? `<button class="btn ${r.state === "scan_failed" ? "btn-secondary" : "btn-ghost"} btn-sm" type="button" data-scan="${r.id}">${icon("shield-check", "icon-sm")}<span>${r.state === "scan_failed" ? "Fix" : "Scan"}</span></button>` : ""}
+        ${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}
         ${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</td>
     </tr>`).join("")}</tbody></table></div>`;
 }

@@ -1,3 +1,4 @@
+import * as zlib from "node:zlib";
 import { inflateRawSync } from "node:zlib";
 
 /** A small zip reader (enough for .vsix files): lists the entries and extracts one. Zip64 and encryption aren't supported. */
@@ -39,4 +40,44 @@ export function findZipEntry(entries: Map<string, ZipEntry>, name: string): ZipE
   const want = name.toLowerCase();
   for (const [n, e] of entries) if (n.toLowerCase() === want) return e;
   return undefined;
+}
+
+/** Writes a zip from in-memory files (deflated). Enough for source snapshots; Zip64 isn't written, so keep it under 4 GB. */
+export function writeZip(files: Array<{ name: string; data: Buffer }>): Buffer {
+  const { crc32, deflateRawSync } = zlib;
+  const local: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = Buffer.from(f.name.replace(/\\/g, "/"), "utf8");
+    const packed = deflateRawSync(f.data);
+    const stored = packed.length >= f.data.length;
+    const body = stored ? f.data : packed;
+    const crc = crc32(f.data) >>> 0;
+    const h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(stored ? 0 : 8, 8);
+    h.writeUInt32LE(0, 10); h.writeUInt32LE(crc, 14); h.writeUInt32LE(body.length, 18); h.writeUInt32LE(f.data.length, 22);
+    h.writeUInt16LE(name.length, 26); h.writeUInt16LE(0, 28);
+    local.push(h, name, body);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(stored ? 0 : 8, 10);
+    c.writeUInt32LE(0, 12); c.writeUInt32LE(crc, 16); c.writeUInt32LE(body.length, 20); c.writeUInt32LE(f.data.length, 24);
+    c.writeUInt16LE(name.length, 28); c.writeUInt32LE(offset, 42);
+    central.push(c, name);
+    offset += 30 + name.length + body.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, cd, end]);
+}
+
+/** A zip entry's name as a safe relative path, or undefined for folders and names that would leave the folder. */
+export function safeEntryPath(name: string): string | undefined {
+  const n = name.replace(/\\/g, "/");
+  if (n.endsWith("/") || n.startsWith("/") || /^[a-z]:/i.test(n)) return undefined;
+  const parts = n.split("/").filter((p) => p && p !== ".");
+  if (!parts.length || parts.includes("..")) return undefined;
+  return parts.join("/");
 }
