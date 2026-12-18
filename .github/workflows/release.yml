@@ -204,6 +204,25 @@ jobs:
         run: |
           EXTRA=()
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$KOFRA_UPDATER_PUBKEY" ]; then
+            node <<'NODE'
+          const fs = require("fs");
+          const key = (process.env.KOFRA_UPDATER_PUBKEY || "").replace(/\r/g, "").trim();
+          const lines = key.split("\n");
+          let pubkey = key;
+          if (lines.length === 1 && /^RW[A-Za-z0-9+/]+={0,2}$/.test(lines[0])) {
+            pubkey = "untrusted comment: Kofra Desktop updater public key\n" + lines[0];
+          } else if (lines.length !== 2 ||
+                     !lines[0].startsWith("untrusted comment:") ||
+                     !/^RW[A-Za-z0-9+/]+={0,2}$/.test(lines[1])) {
+            throw new Error("KOFRA_UPDATER_PUBKEY is not a valid Minisign public key (.pub file)");
+          }
+          const path = "tauri.conf.json";
+          const config = JSON.parse(fs.readFileSync(path, "utf8"));
+          config.plugins ??= {};
+          config.plugins.updater ??= {};
+          config.plugins.updater.pubkey = pubkey;
+          fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
+          NODE
             EXTRA=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
           elif [ -n "$TAURI_SIGNING_PRIVATE_KEY$KOFRA_UPDATER_PUBKEY" ]; then
             echo "::error::Self-update needs both the TAURI_SIGNING_PRIVATE_KEY secret and the KOFRA_UPDATER_PUBKEY variable."; exit 1
