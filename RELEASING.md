@@ -38,23 +38,25 @@ and the final release needs that number). Use one before a minor or major releas
 
 1. Make sure `main` is green in CI (the `ci` and `docs` workflows).
 2. Write the release notes in `CHANGELOG.md` under `## X.Y.Z`. Lead with what admins must know before upgrading.
-3. Run `node scripts/release.mjs X.Y.Z`. It sets the version in every `package.json`, in `package-lock.json` and in the extension's changelog.
+3. Run `node scripts/release.mjs X.Y.Z`. It sets the version in every `package.json`, in `package-lock.json`, in Kofra Desktop's
+   `Cargo.toml`, `Cargo.lock` and `tauri.conf.json`, and in the extension's changelog.
 4. Commit it as `release: X.Y.Z`, push `main` and wait for CI to pass.
 5. Tag and push the tag:
    ```sh
    git tag -a vX.Y.Z -m "Kofra X.Y.Z"
    git push origin vX.Y.Z
    ```
-6. Watch the `release` workflow. It refuses to build if the tag and the `package.json` version disagree.
-7. Check the GitHub release: the installers, the `.vsix`, `SHA256SUMS`, and the Docker image `ghcr.io/vineetjk/kofra:X.Y.Z`.
+6. Watch the `release` workflow. It refuses to build if the tag and the `package.json` version disagree, and publishes
+   nothing while its security scan finds something serious (see `docs/contributing/releasing.md`).
+7. Check the GitHub release: the installers, the `.vsix`, the security reports, `SHA256SUMS`, and the Docker image
+   `ghcr.io/vineetjk/kofra:X.Y.Z`.
 
 ## Signing and publishing secrets
 
 Without these the release still happens, unsigned and not published to the marketplaces. The workflow says which were missing.
+Kofra Desktop's installers are unsigned for now; signing them is on the roadmap.
 
 | Secret | For |
 | --- | --- |
-| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Signing Kofra Desktop for Windows |
-| `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Signing and notarising Kofra Desktop for macOS |
 | `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Signing `SHA256SUMS` |
 | `OVSX_PAT` | Publishing the extension to Open VSX (the Visual Studio Marketplace uses trusted publishing, so it needs no secret) |

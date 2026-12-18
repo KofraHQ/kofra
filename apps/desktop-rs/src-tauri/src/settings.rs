@@ -54,7 +54,13 @@ impl Settings {
     /// Remembers a store at the top of the recent list (five at most).
     pub fn remember(&mut self, url: &str, name: &str) {
         self.recent.retain(|r| r.url != url);
-        self.recent.insert(0, Recent { url: url.into(), name: name.into() });
+        self.recent.insert(
+            0,
+            Recent {
+                url: url.into(),
+                name: name.into(),
+            },
+        );
         self.recent.truncate(5);
     }
 }
@@ -66,8 +72,14 @@ pub fn normalise_store_url(input: &str) -> Result<String, String> {
     if trimmed.is_empty() {
         return Err("Type your store's address, for example https://apps.example.com".into());
     }
-    let with_scheme = if trimmed.contains("://") { trimmed.to_string() } else { format!("https://{trimmed}") };
-    let u = url::Url::parse(&with_scheme).map_err(|_| "That doesn't look like a web address. Try https://apps.example.com".to_string())?;
+    let with_scheme = if trimmed.contains("://") {
+        trimmed.to_string()
+    } else {
+        format!("https://{trimmed}")
+    };
+    let u = url::Url::parse(&with_scheme).map_err(|_| {
+        "That doesn't look like a web address. Try https://apps.example.com".to_string()
+    })?;
     if u.scheme() != "http" && u.scheme() != "https" {
         return Err("Use an http:// or https:// address".into());
     }
@@ -96,7 +108,11 @@ pub fn import_legacy(legacy_dir: &Path, data_dir: &Path) {
     if old.store_url.is_none() {
         return;
     }
-    let s = Settings { store_url: old.store_url, recent: old.recent, ..Default::default() };
+    let s = Settings {
+        store_url: old.store_url,
+        recent: old.recent,
+        ..Default::default()
+    };
     let _ = s.save(data_dir);
     let installed = legacy_dir.join("installed.json");
     if installed.exists() {
@@ -110,8 +126,14 @@ mod tests {
 
     #[test]
     fn normalises_addresses() {
-        assert_eq!(normalise_store_url("apps.example.com/").unwrap(), "https://apps.example.com");
-        assert_eq!(normalise_store_url("http://10.0.0.5:8080/store/").unwrap(), "http://10.0.0.5:8080/store");
+        assert_eq!(
+            normalise_store_url("apps.example.com/").unwrap(),
+            "https://apps.example.com"
+        );
+        assert_eq!(
+            normalise_store_url("http://10.0.0.5:8080/store/").unwrap(),
+            "http://10.0.0.5:8080/store"
+        );
         assert!(normalise_store_url("ftp://x").is_err());
         assert!(normalise_store_url("  ").is_err());
     }

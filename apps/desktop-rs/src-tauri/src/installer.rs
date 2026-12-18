@@ -35,7 +35,9 @@ pub struct Installer {
 
 impl Installer {
     pub fn new(data_dir: &Path) -> Self {
-        Installer { data_dir: data_dir.to_path_buf() }
+        Installer {
+            data_dir: data_dir.to_path_buf(),
+        }
     }
 
     fn registry_file(&self) -> PathBuf {
@@ -56,7 +58,11 @@ impl Installer {
     pub fn save(&self, registry: &Registry) -> Result<(), String> {
         std::fs::create_dir_all(&self.data_dir).map_err(|e| e.to_string())?;
         let tmp = self.registry_file().with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(registry).unwrap_or_default()).map_err(|e| e.to_string())?;
+        std::fs::write(
+            &tmp,
+            serde_json::to_vec_pretty(registry).unwrap_or_default(),
+        )
+        .map_err(|e| e.to_string())?;
         std::fs::rename(tmp, self.registry_file()).map_err(|e| e.to_string())
     }
 
@@ -83,16 +89,25 @@ impl Installer {
 
     /// Streams the download to `<file>.part`, hashing as it goes; renames it only when the SHA-256
     /// matches the store's. A file that doesn't match is deleted and never opened.
-    pub async fn download(&self, res: reqwest::Response, job: &Job, on_progress: &(dyn Fn(Progress) + Send + Sync)) -> Result<PathBuf, String> {
+    pub async fn download(
+        &self,
+        res: reqwest::Response,
+        job: &Job,
+        on_progress: &(dyn Fn(Progress) + Send + Sync),
+    ) -> Result<PathBuf, String> {
         if !res.status().is_success() {
             return Err(format!("Download failed (HTTP {})", res.status().as_u16()));
         }
         let dir = self.downloads_dir();
-        tokio::fs::create_dir_all(&dir).await.map_err(|e| e.to_string())?;
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| e.to_string())?;
         let target = dir.join(safe_name(&job.file_name));
         let part = target.with_file_name(format!("{}.part", safe_name(&job.file_name)));
         let total = res.content_length().filter(|n| *n > 0).unwrap_or(job.size);
-        let mut out = tokio::fs::File::create(&part).await.map_err(|e| e.to_string())?;
+        let mut out = tokio::fs::File::create(&part)
+            .await
+            .map_err(|e| e.to_string())?;
         let mut hash = Sha256::new();
         let mut received: u64 = 0;
         let mut stream = res.bytes_stream();
@@ -103,7 +118,9 @@ impl Installer {
                 Err(_) => {
                     drop(out);
                     let _ = tokio::fs::remove_file(&part).await;
-                    return Err("The download was interrupted. Check your connection and try again.".into());
+                    return Err(
+                        "The download was interrupted. Check your connection and try again.".into(),
+                    );
                 }
             };
             received += chunk.len() as u64;
@@ -117,7 +134,10 @@ impl Installer {
                 let p = (received as f64 / total as f64).min(1.0);
                 if p - last >= 0.01 || p >= 1.0 {
                     last = p;
-                    on_progress(Progress { stage: "download", progress: p });
+                    on_progress(Progress {
+                        stage: "download",
+                        progress: p,
+                    });
                 }
             }
         }
@@ -130,23 +150,30 @@ impl Installer {
                 return Err("The downloaded file doesn't match the store's checksum. It was deleted and not opened.".into());
             }
         }
-        tokio::fs::rename(&part, &target).await.map_err(|e| e.to_string())?;
+        tokio::fs::rename(&part, &target)
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(target)
     }
 
     /// Compares what's installed with the latest version each app has in the store.
-    pub fn updates(registry: &Registry, latest: &BTreeMap<String, (String, String, bool)>) -> Vec<Update> {
+    pub fn updates(
+        registry: &Registry,
+        latest: &BTreeMap<String, (String, String, bool)>,
+    ) -> Vec<Update> {
         registry
             .values()
             .filter_map(|item| {
                 let (name, version, has_build) = latest.get(&item.slug)?;
-                (version != &item.version && compare_versions(version, &item.version) == Ordering::Greater).then(|| Update {
-                    slug: item.slug.clone(),
-                    name: name.clone(),
-                    from: item.version.clone(),
-                    to: version.clone(),
-                    has_build: *has_build,
-                })
+                (version != &item.version
+                    && compare_versions(version, &item.version) == Ordering::Greater)
+                    .then(|| Update {
+                        slug: item.slug.clone(),
+                        name: name.clone(),
+                        from: item.version.clone(),
+                        to: version.clone(),
+                        has_build: *has_build,
+                    })
             })
             .collect()
     }
@@ -154,15 +181,30 @@ impl Installer {
 
 /// How an installer was handled: "installed", "installed-restart", "opened" or "saved".
 pub async fn run_installer(file: &Path) -> Result<&'static str, String> {
-    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_ascii_lowercase();
-    let ext = file.extension().and_then(|e| e.to_str()).map(|e| format!(".{}", e.to_ascii_lowercase())).unwrap_or_default();
+    let name = file
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let ext = file
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| format!(".{}", e.to_ascii_lowercase()))
+        .unwrap_or_default();
     let os = std::env::consts::OS;
 
     if ext == ".vsix" {
         if let Some(editor) = find_editors().into_iter().next() {
-            let code = run(&editor.1, &["--install-extension", path_str(file)?, "--force"]).await?;
+            let code = run(
+                &editor.1,
+                &["--install-extension", path_str(file)?, "--force"],
+            )
+            .await?;
             if code != 0 {
-                return Err(format!("{} couldn't install the extension (code {code}). Is it up to date?", editor.0));
+                return Err(format!(
+                    "{} couldn't install the extension (code {code}). Is it up to date?",
+                    editor.0
+                ));
             }
             return Ok("installed");
         }
@@ -170,7 +212,11 @@ pub async fn run_installer(file: &Path) -> Result<&'static str, String> {
         return Ok("opened");
     }
     if os == "windows" && ext == ".msi" {
-        let code = run("msiexec.exe", &["/i", path_str(file)?, "/passive", "/norestart"]).await?;
+        let code = run(
+            "msiexec.exe",
+            &["/i", path_str(file)?, "/passive", "/norestart"],
+        )
+        .await?;
         return match code {
             0 => Ok("installed"),
             3010 => Ok("installed-restart"),
@@ -208,15 +254,23 @@ pub async fn run_installer(file: &Path) -> Result<&'static str, String> {
         return Ok("opened");
     }
     if os == "linux" && name.ends_with(".appimage") {
-        let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("No home folder")?;
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("No home folder")?;
         let dir = home.join("Applications");
-        tokio::fs::create_dir_all(&dir).await.map_err(|e| e.to_string())?;
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| e.to_string())?;
         let dest = dir.join(file.file_name().ok_or("Bad file name")?);
-        tokio::fs::copy(file, &dest).await.map_err(|e| e.to_string())?;
+        tokio::fs::copy(file, &dest)
+            .await
+            .map_err(|e| e.to_string())?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            tokio::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755)).await.map_err(|e| e.to_string())?;
+            tokio::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755))
+                .await
+                .map_err(|e| e.to_string())?;
         }
         return Ok("installed");
     }
@@ -229,7 +283,8 @@ pub async fn run_installer(file: &Path) -> Result<&'static str, String> {
 }
 
 fn path_str(p: &Path) -> Result<&str, String> {
-    p.to_str().ok_or_else(|| "The file's path can't be passed to the installer".into())
+    p.to_str()
+        .ok_or_else(|| "The file's path can't be passed to the installer".into())
 }
 
 async fn run(cmd: &str, args: &[&str]) -> Result<i32, String> {
@@ -258,12 +313,19 @@ pub fn find_editors() -> Vec<(String, String)> {
             out.push((name.to_string(), cmd));
         }
     };
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_default();
     match std::env::consts::OS {
         "macos" => {
             for (name, app, bin) in [
                 ("VS Code", "Visual Studio Code.app", "code"),
-                ("VS Code Insiders", "Visual Studio Code - Insiders.app", "code"),
+                (
+                    "VS Code Insiders",
+                    "Visual Studio Code - Insiders.app",
+                    "code",
+                ),
                 ("VSCodium", "VSCodium.app", "codium"),
                 ("Cursor", "Cursor.app", "cursor"),
             ] {
@@ -276,11 +338,19 @@ pub fn find_editors() -> Vec<(String, String)> {
             }
         }
         "windows" => {
-            let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home.join("AppData/Local"));
-            let programs = std::env::var_os("ProgramFiles").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Program Files"));
+            let local = std::env::var_os("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join("AppData/Local"));
+            let programs = std::env::var_os("ProgramFiles")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("C:\\Program Files"));
             for (name, dir, bin) in [
                 ("VS Code", "Microsoft VS Code", "code.cmd"),
-                ("VS Code Insiders", "Microsoft VS Code Insiders", "code-insiders.cmd"),
+                (
+                    "VS Code Insiders",
+                    "Microsoft VS Code Insiders",
+                    "code-insiders.cmd",
+                ),
                 ("VSCodium", "VSCodium", "codium.cmd"),
             ] {
                 for base in [local.join("Programs"), programs.clone()] {
@@ -294,7 +364,12 @@ pub fn find_editors() -> Vec<(String, String)> {
         _ => {}
     }
     if std::env::consts::OS != "windows" {
-        for (name, bin) in [("VS Code", "code"), ("VS Code Insiders", "code-insiders"), ("VSCodium", "codium"), ("Cursor", "cursor")] {
+        for (name, bin) in [
+            ("VS Code", "code"),
+            ("VS Code Insiders", "code-insiders"),
+            ("VSCodium", "codium"),
+            ("Cursor", "cursor"),
+        ] {
             if which(bin) {
                 add(name, bin.to_string());
             }
@@ -310,15 +385,26 @@ pub fn open_path(file: &Path) -> Result<(), String> {
         "macos" => ("open", vec![file.as_os_str()]),
         _ => ("xdg-open", vec![file.as_os_str()]),
     };
-    std::process::Command::new(cmd).args(args).spawn().map(|_| ()).map_err(|e| format!("Couldn't open the file: {e}"))
+    std::process::Command::new(cmd)
+        .args(args)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Couldn't open the file: {e}"))
 }
 
 /// Shows a file in the system's file manager, selected where the platform allows.
 pub fn show_in_folder(file: &Path) {
     let _ = match std::env::consts::OS {
-        "windows" => std::process::Command::new("explorer").arg(format!("/select,{}", file.display())).spawn(),
-        "macos" => std::process::Command::new("open").arg("-R").arg(file).spawn(),
-        _ => std::process::Command::new("xdg-open").arg(file.parent().unwrap_or(file)).spawn(),
+        "windows" => std::process::Command::new("explorer")
+            .arg(format!("/select,{}", file.display()))
+            .spawn(),
+        "macos" => std::process::Command::new("open")
+            .arg("-R")
+            .arg(file)
+            .spawn(),
+        _ => std::process::Command::new("xdg-open")
+            .arg(file.parent().unwrap_or(file))
+            .spawn(),
     };
 }
 
@@ -326,16 +412,29 @@ pub fn safe_name(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let cleaned: String = base
         .chars()
-        .map(|c| if c.is_alphanumeric() || "._+@ -".contains(c) { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || "._+@ -".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
         .take(200)
         .collect();
     let cleaned = cleaned.trim_start_matches('.').to_string();
-    if cleaned.is_empty() { "file".into() } else { cleaned }
+    if cleaned.is_empty() {
+        "file".into()
+    } else {
+        cleaned
+    }
 }
 
 /// The current time as ISO 8601 in UTC, without pulling in a date library.
 pub fn now_iso() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     iso_from_unix(secs)
 }
 
@@ -352,7 +451,12 @@ pub fn iso_from_unix(secs: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.000Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.000Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 #[cfg(test)]
@@ -377,7 +481,14 @@ mod tests {
     fn registry_round_trips_in_the_electron_format() {
         let dir = tempfile::tempdir().unwrap();
         let inst = Installer::new(dir.path());
-        let job = Job { slug: "a".into(), name: "A".into(), version: "1.0.0".into(), file_name: "a.deb".into(), size: 1, sha256: None };
+        let job = Job {
+            slug: "a".into(),
+            name: "A".into(),
+            version: "1.0.0".into(),
+            file_name: "a.deb".into(),
+            size: 1,
+            sha256: None,
+        };
         inst.record(&job, "installed").unwrap();
         let raw = std::fs::read_to_string(dir.path().join("installed.json")).unwrap();
         assert!(raw.contains("\"fileName\": \"a.deb\""));
@@ -390,11 +501,31 @@ mod tests {
     #[test]
     fn finds_updates() {
         let mut reg = Registry::new();
-        reg.insert("a".into(), Installed { slug: "a".into(), version: "1.9.0".into(), ..Default::default() });
-        reg.insert("b".into(), Installed { slug: "b".into(), version: "2.0.0".into(), ..Default::default() });
+        reg.insert(
+            "a".into(),
+            Installed {
+                slug: "a".into(),
+                version: "1.9.0".into(),
+                ..Default::default()
+            },
+        );
+        reg.insert(
+            "b".into(),
+            Installed {
+                slug: "b".into(),
+                version: "2.0.0".into(),
+                ..Default::default()
+            },
+        );
         let mut latest = BTreeMap::new();
-        latest.insert("a".to_string(), ("A".to_string(), "1.10.0".to_string(), true));
-        latest.insert("b".to_string(), ("B".to_string(), "2.0.0".to_string(), true));
+        latest.insert(
+            "a".to_string(),
+            ("A".to_string(), "1.10.0".to_string(), true),
+        );
+        latest.insert(
+            "b".to_string(),
+            ("B".to_string(), "2.0.0".to_string(), true),
+        );
         let u = Installer::updates(&reg, &latest);
         assert_eq!(u.len(), 1);
         assert_eq!(u[0].to, "1.10.0");

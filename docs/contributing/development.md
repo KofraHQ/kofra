@@ -26,8 +26,8 @@ so refresh the browser after a change.
 | `npm test` | API, sign-in, publishing, catalogue, AI and telemetry tests (Vitest) |
 | `npm run typecheck` | TypeScript checks for every package |
 | `npm run build` | Self-contained server in `dist/kofra` |
-| `npm test -w apps/desktop` | Kofra Desktop unit tests |
-| `npm start -w apps/desktop` | Run Kofra Desktop from source |
+| `cargo test` in `apps/desktop-rs/src-tauri` | Kofra Desktop unit tests |
+| `cargo tauri dev` in `apps/desktop-rs/src-tauri` | Run Kofra Desktop from source (see its README) |
 | `npm run docs:dev` | This documentation site with live reload |
 
 ## Repository layout
@@ -36,7 +36,7 @@ so refresh the browser after a change.
 | --- | --- |
 | `apps/api` | Server: REST API, sign-in, storage, telemetry, AI, CLI |
 | `apps/web/public` | Web UI, plus the telemetry SDKs in `sdk/` |
-| `apps/desktop` | Kofra Desktop (Electron) |
+| `apps/desktop-rs` | Kofra Desktop (Rust and Tauri) |
 | `packages/schema` | Shared data rules (zod) |
 | `packages/theme` | Theme tokens, contrast checks and the dark palette |
 | `db/migrations` | SQL migrations, applied in order on start |

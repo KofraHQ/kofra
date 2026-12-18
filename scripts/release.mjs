@@ -34,6 +34,20 @@ for (const rel of manifests) {
   console.log(`  ${rel}: ${pkg.version}`);
 }
 
+// Kofra Desktop (Rust): Cargo.toml and Cargo.lock carry the release version, tauri.conf.json the plain one
+// (Windows installers only take x.y.z). release.yml sets the same when it builds.
+const desktop = join(root, "apps/desktop-rs/src-tauri");
+const setFirst = (rel, re, line) => {
+  const file = join(desktop, rel);
+  const text = readFileSync(file, "utf8");
+  if (!re.test(text)) fail(`no version found in apps/desktop-rs/src-tauri/${rel}`);
+  writeFileSync(file, text.replace(re, line));
+  console.log(`  apps/desktop-rs/src-tauri/${rel}: updated`);
+};
+setFirst("Cargo.toml", /^version = ".*"$/m, `version = "${version}"`);
+setFirst("Cargo.lock", /(name = "kofra-desktop"\nversion = )".*"/, `$1"${version}"`);
+setFirst("tauri.conf.json", /"version": ".*?"/, `"version": "${plain}"`);
+
 // The extension's own changelog: its "Unreleased" notes become this version's.
 const extLog = join(root, "apps/vscode/CHANGELOG.md");
 const ext = readFileSync(extLog, "utf8");

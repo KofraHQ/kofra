@@ -42,7 +42,8 @@ impl AppState {
     fn update(&self, f: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
         let mut s = self.settings.lock().unwrap();
         f(&mut s);
-        s.save(&self.data_dir).map_err(|e| format!("Couldn't save settings: {e}"))?;
+        s.save(&self.data_dir)
+            .map_err(|e| format!("Couldn't save settings: {e}"))?;
         Ok(s.clone())
     }
 
@@ -95,7 +96,13 @@ fn boot_of(s: &Settings) -> Boot {
         version: env!("CARGO_PKG_VERSION"),
         os: platform::current_os(),
         arch: platform::current_arch(),
-        mode: if s.store_url.is_some() { "store" } else if s.demo { "samples" } else { "connect" },
+        mode: if s.store_url.is_some() {
+            "store"
+        } else if s.demo {
+            "samples"
+        } else {
+            "connect"
+        },
         store_url: s.store_url.clone(),
         user: s.user.clone(),
         recent: s.recent.clone(),
@@ -111,7 +118,11 @@ fn boot(state: State<'_, AppState>) -> Boot {
 #[tauri::command]
 async fn store_info(state: State<'_, AppState>) -> Result<StoreInfo, String> {
     if state.demo() {
-        return Ok(StoreInfo { name: "Kofra".into(), tagline: Some("Sample apps".into()), ..Default::default() });
+        return Ok(StoreInfo {
+            name: "Kofra".into(),
+            tagline: Some("Sample apps".into()),
+            ..Default::default()
+        });
     }
     let client = state.client()?;
     let store = client.store().await?;
@@ -137,9 +148,17 @@ async fn store_info(state: State<'_, AppState>) -> Result<StoreInfo, String> {
 async fn connect(state: State<'_, AppState>, url: String) -> Result<Boot, String> {
     let base = settings::normalise_store_url(&url)?;
     let store = Client::new(&base, None).store().await.map_err(|e| {
-        if e.starts_with("Couldn't reach") { e } else { format!("That address didn't answer like a Kofra store. {e}") }
+        if e.starts_with("Couldn't reach") {
+            e
+        } else {
+            format!("That address didn't answer like a Kofra store. {e}")
+        }
     })?;
-    let name = if store.name.is_empty() { "Kofra".to_string() } else { store.name };
+    let name = if store.name.is_empty() {
+        "Kofra".to_string()
+    } else {
+        store.name
+    };
     let s = state.update(|s| {
         if s.store_url.as_deref() != Some(base.as_str()) {
             s.token = None;
@@ -188,7 +207,11 @@ fn set_appearance(state: State<'_, AppState>, appearance: String) -> Result<(), 
 /* ---------------- signing in ---------------- */
 
 #[tauri::command]
-async fn sign_in(state: State<'_, AppState>, username: String, password: String) -> Result<Boot, String> {
+async fn sign_in(
+    state: State<'_, AppState>,
+    username: String,
+    password: String,
+) -> Result<Boot, String> {
     let grant = state.client()?.sign_in(&username, &password).await?;
     let token = grant.token.ok_or("The store didn't send a sign-in token")?;
     state.update(|s| {
@@ -212,17 +235,38 @@ struct DeviceSignIn {
 
 /// Single sign-on and everything else: the browser approves a short code and this app collects a token.
 #[tauri::command]
-async fn sign_in_browser(app: AppHandle, state: State<'_, AppState>) -> Result<DeviceSignIn, String> {
+async fn sign_in_browser(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<DeviceSignIn, String> {
     let client = state.client()?;
     let d = client.device_start().await?;
-    let path = if d.verification_path.starts_with('/') { d.verification_path.clone() } else { "/connect".into() };
-    let verification_url = format!("{}{}?code={}", client.base, path, api::urlencode(&d.user_code));
+    let path = if d.verification_path.starts_with('/') {
+        d.verification_path.clone()
+    } else {
+        "/connect".into()
+    };
+    let verification_url = format!(
+        "{}{}?code={}",
+        client.base,
+        path,
+        api::urlencode(&d.user_code)
+    );
     let _ = app.opener().open_url(&verification_url, None::<&str>);
-    Ok(DeviceSignIn { device_code: d.device_code, user_code: d.user_code, verification_url, interval: d.interval.max(2), expires_in: d.expires_in })
+    Ok(DeviceSignIn {
+        device_code: d.device_code,
+        user_code: d.user_code,
+        verification_url,
+        interval: d.interval.max(2),
+        expires_in: d.expires_in,
+    })
 }
 
 #[tauri::command]
-async fn sign_in_poll(state: State<'_, AppState>, device_code: String) -> Result<serde_json::Value, String> {
+async fn sign_in_poll(
+    state: State<'_, AppState>,
+    device_code: String,
+) -> Result<serde_json::Value, String> {
     let grant = state.client()?.device_poll(&device_code).await?;
     match (grant.status.as_deref(), grant.token) {
         (Some("approved"), Some(token)) => {
@@ -251,7 +295,11 @@ fn sign_out(state: State<'_, AppState>) -> Result<Boot, String> {
 /* ---------------- the catalogue ---------------- */
 
 #[tauri::command]
-async fn list_apps(state: State<'_, AppState>, q: Option<String>, kind: Option<String>) -> Result<AppList, String> {
+async fn list_apps(
+    state: State<'_, AppState>,
+    q: Option<String>,
+    kind: Option<String>,
+) -> Result<AppList, String> {
     if state.demo() {
         return Ok(mock::apps(q.as_deref(), kind.as_deref()));
     }
@@ -271,7 +319,11 @@ async fn app_detail(state: State<'_, AppState>, slug: String) -> Result<AppDetai
 }
 
 #[tauri::command]
-async fn app_reviews(state: State<'_, AppState>, slug: String, page: Option<u32>) -> Result<ReviewPage, String> {
+async fn app_reviews(
+    state: State<'_, AppState>,
+    slug: String,
+    page: Option<u32>,
+) -> Result<ReviewPage, String> {
     if state.demo() {
         return Ok(mock::reviews(&slug));
     }
@@ -279,14 +331,23 @@ async fn app_reviews(state: State<'_, AppState>, slug: String, page: Option<u32>
 }
 
 #[tauri::command]
-async fn submit_review(state: State<'_, AppState>, slug: String, rating: u8, body: String) -> Result<(), String> {
+async fn submit_review(
+    state: State<'_, AppState>,
+    slug: String,
+    rating: u8,
+    body: String,
+) -> Result<(), String> {
     if !(1..=5).contains(&rating) {
         return Err("Pick one to five stars".into());
     }
     if state.demo() {
         return Err("Connect to your store to write reviews".into());
     }
-    state.client()?.put_review(&slug, rating, body.trim()).await.map(|_| ())
+    state
+        .client()?
+        .put_review(&slug, rating, body.trim())
+        .await
+        .map(|_| ())
 }
 
 #[tauri::command]
@@ -304,14 +365,20 @@ async fn media(state: State<'_, AppState>, path: String) -> Result<String, Strin
         return Ok(hit.clone());
     }
     let url = if let Some(svg) = mock::media(&path) {
-        format!("data:image/svg+xml;base64,{}", base64::engine::general_purpose::STANDARD.encode(svg))
+        format!(
+            "data:image/svg+xml;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(svg)
+        )
     } else {
         let (bytes, kind) = state.client()?.media(&path).await?;
         // SVG from a store could carry script; only raster images are shown from the network.
         if kind.contains("svg") {
             return Err("SVG images from the store aren't shown".into());
         }
-        format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+        format!(
+            "data:{kind};base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        )
     };
     let mut cache = state.media.lock().unwrap();
     if cache.len() > MEDIA_CACHE_MAX {
@@ -350,16 +417,31 @@ impl Drop for Busy<'_> {
 
 /// Installs an app: the file for this computer, or `file_id` when someone picked another build.
 #[tauri::command]
-async fn install(app: AppHandle, state: State<'_, AppState>, slug: String, file_id: Option<String>) -> Result<InstallResult, String> {
+async fn install(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    slug: String,
+    file_id: Option<String>,
+) -> Result<InstallResult, String> {
     if !state.busy.lock().unwrap().insert(slug.clone()) {
         return Err("That app is already being installed".into());
     }
-    let _busy = Busy { state: &*state, slug: slug.clone() };
+    let _busy = Busy {
+        state: &*state,
+        slug: slug.clone(),
+    };
     let emit = {
         let app = app.clone();
         let slug = slug.clone();
         move |p: Progress| {
-            let _ = app.emit("install-progress", ProgressEvent { slug: slug.clone(), stage: p.stage, progress: p.progress });
+            let _ = app.emit(
+                "install-progress",
+                ProgressEvent {
+                    slug: slug.clone(),
+                    stage: p.stage,
+                    progress: p.progress,
+                },
+            );
         }
     };
 
@@ -379,21 +461,43 @@ async fn install(app: AppHandle, state: State<'_, AppState>, slug: String, file_
         // Sample apps aren't real installers: show the steps, record it, run nothing.
         for i in 1..=25 {
             tokio::time::sleep(Duration::from_millis(70)).await;
-            emit(Progress { stage: "download", progress: i as f64 / 25.0 });
+            emit(Progress {
+                stage: "download",
+                progress: i as f64 / 25.0,
+            });
         }
-        emit(Progress { stage: "install", progress: 1.0 });
+        emit(Progress {
+            stage: "install",
+            progress: 1.0,
+        });
         tokio::time::sleep(Duration::from_millis(600)).await;
         let installed = installer.record(&job, "sample")?;
         let _ = app.emit("installed-changed", ());
-        return Ok(InstallResult { result: "installed".into(), installed });
+        return Ok(InstallResult {
+            result: "installed".into(),
+            installed,
+        });
     }
 
     let client = state.client()?;
-    let url = file.url.clone().unwrap_or_else(|| format!("/download/{}", file.id));
-    let res = client.get(&url)?.send().await.map_err(|_| "Couldn't reach the store to download the file".to_string())?;
-    emit(Progress { stage: "download", progress: 0.0 });
+    let url = file
+        .url
+        .clone()
+        .unwrap_or_else(|| format!("/download/{}", file.id));
+    let res = client
+        .get(&url)?
+        .send()
+        .await
+        .map_err(|_| "Couldn't reach the store to download the file".to_string())?;
+    emit(Progress {
+        stage: "download",
+        progress: 0.0,
+    });
     let path = installer.download(res, &job, &emit).await?;
-    emit(Progress { stage: "install", progress: 1.0 });
+    emit(Progress {
+        stage: "install",
+        progress: 1.0,
+    });
     let result = installer::run_installer(&path).await?;
     let installed = installer.record(&job, result)?;
     let _ = app.emit("installed-changed", ());
@@ -401,10 +505,16 @@ async fn install(app: AppHandle, state: State<'_, AppState>, slug: String, file_
     tauri::async_runtime::spawn(async move {
         let _ = refresh_updates(&app2).await;
     });
-    Ok(InstallResult { result: result.into(), installed })
+    Ok(InstallResult {
+        result: result.into(),
+        installed,
+    })
 }
 
-fn choose_file<'a>(d: &'a AppDetail, file_id: Option<&str>) -> Result<(&'a Release, &'a FileRef), String> {
+fn choose_file<'a>(
+    d: &'a AppDetail,
+    file_id: Option<&str>,
+) -> Result<(&'a Release, &'a FileRef), String> {
     if d.locked {
         return Err("You don't have access to this app yet".into());
     }
@@ -416,8 +526,14 @@ fn choose_file<'a>(d: &'a AppDetail, file_id: Option<&str>) -> Result<(&'a Relea
         }
         return Err("That file is no longer in the store".into());
     }
-    let latest = d.latest.as_ref().ok_or("This app has no published release yet")?;
-    let m = d.matched.as_ref().ok_or("There's no build of this app for your computer. Pick one under All downloads.")?;
+    let latest = d
+        .latest
+        .as_ref()
+        .ok_or("This app has no published release yet")?;
+    let m = d
+        .matched
+        .as_ref()
+        .ok_or("There's no build of this app for your computer. Pick one under All downloads.")?;
     let f = latest.files.iter().find(|f| f.id == m.id).unwrap_or(m);
     Ok((latest, f))
 }
@@ -493,7 +609,9 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
     if u.scheme() != "https" && u.scheme() != "http" {
         return Err("Only web pages can be opened".into());
     }
-    app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())
+    app.opener()
+        .open_url(u.as_str(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /* ---------------- window, tray and start-up ---------------- */
@@ -511,8 +629,20 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let library = MenuItem::with_id(app, "library", "Library and updates", true, None::<&str>)?;
     let check = MenuItem::with_id(app, "check", "Check for updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Kofra", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &library, &check, &PredefinedMenuItem::separator(app)?, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("kofra").tooltip("Kofra").menu(&menu).show_menu_on_left_click(false);
+    let menu = Menu::with_items(
+        app,
+        &[
+            &open,
+            &library,
+            &check,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
+    )?;
+    let mut tray = TrayIconBuilder::with_id("kofra")
+        .tooltip("Kofra")
+        .menu(&menu)
+        .show_menu_on_left_click(false);
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
@@ -532,7 +662,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         _ => {}
     })
     .on_tray_icon_event(|tray, event| {
-        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        } = event
+        {
             show_main(tray.app_handle());
         }
     })
@@ -550,10 +685,16 @@ pub fn run() {
                 settings::import_legacy(&config.join("Kofra"), &data_dir);
             }
             let settings = Settings::load(&data_dir);
-            app.manage(AppState { data_dir, settings: Mutex::new(settings), media: Mutex::new(HashMap::new()), busy: Mutex::new(HashSet::new()) });
+            app.manage(AppState {
+                data_dir,
+                settings: Mutex::new(settings),
+                media: Mutex::new(HashMap::new()),
+                busy: Mutex::new(HashSet::new()),
+            });
 
             // Some Linux desktops have no tray; the app then quits when its window closes.
-            let has_tray = build_tray(app.handle()).is_ok() && std::env::var_os("KOFRA_NO_TRAY").is_none();
+            let has_tray =
+                build_tray(app.handle()).is_ok() && std::env::var_os("KOFRA_NO_TRAY").is_none();
             if let Some(w) = app.get_webview_window("main") {
                 let w2 = w.clone();
                 w.on_window_event(move |e| {

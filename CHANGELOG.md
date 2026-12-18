@@ -2,6 +2,19 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+**Kofra Desktop is now the Rust app, and the Electron version is gone.** Release downloads keep the same file
+names, so the store's Kofra Desktop page offers the new installers. The new app reads the earlier version's store
+address and installed apps the first time it starts. It doesn't update itself yet, and the earlier version won't
+update to it: install it once from the store's Kofra Desktop page, then uninstall the old one.
+
+- A security scan runs before every release (secrets in the Git history, the npm and Rust packages that ship, the
+  Docker image and open CodeQL alerts), stops the release on a serious finding, and attaches its reports.
+- Pull requests get Rust formatting and lint checks, script and docs build checks, CodeQL, dependency review, and one
+  "All checks passed" check to require. Dependabot opens weekly updates for a maintainer to review and merge.
+- Kofra Desktop's installers are unsigned until signing is set up for the Rust app.
+
 ## 0.5.0
 
 A network check for every upload: approvers see which internet addresses a file may contact before they approve it,

@@ -1,0 +1,164 @@
+name: security
+# The security scan that runs before a release (release.yml calls it), every Monday, and on demand.
+# Each scan saves its report; a scan that finds something serious fails its job, which stops the release.
+#
+#   Leaked secrets       gitleaks, over the whole Git history
+#   Server and extension npm audit of the packages that ship (not dev tools): High or Critical with a fix
+#   Kofra Desktop        cargo audit of the Rust crates: any known vulnerability
+#   Docker image         Grype on the built image: High or Critical with a fix
+#   Code                 open High or Critical CodeQL alerts on main (codeql.yml finds them)
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 4 * * 1"
+permissions:
+  contents: read
+jobs:
+  secrets:
+    name: Leaked secrets (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Install gitleaks
+        run: go install github.com/zricethezav/gitleaks/v8@v8.24.0
+      - name: Scan the history
+        run: |
+          mkdir -p reports
+          ~/go/bin/gitleaks git --redact --no-banner --report-format sarif --report-path reports/gitleaks.sarif .
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('reports/gitleaks.sarif') != ''
+        with:
+          sarif_file: reports/gitleaks.sarif
+          category: gitleaks
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-gitleaks
+          path: reports/
+          if-no-files-found: ignore
+
+  npm:
+    name: Server and extension packages (npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Audit the packages that ship
+        run: |
+          mkdir -p reports
+          npm audit --omit=dev --json > reports/npm-audit.json || true
+          node -e '
+            const r = require("./reports/npm-audit.json");
+            const bad = Object.values(r.vulnerabilities ?? {}).filter((v) => ["high", "critical"].includes(v.severity) && v.fixAvailable !== false);
+            console.log("npm audit:", JSON.stringify(r.metadata?.vulnerabilities ?? {}));
+            for (const v of bad) console.log(`::error::${v.name} (${v.severity}) has a known vulnerability with a fix available`);
+            process.exit(bad.length ? 1 : 0);
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-npm
+          path: reports/
+
+  cargo:
+    name: Kofra Desktop crates (cargo audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop-rs/src-tauri
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Audit Cargo.lock
+        run: |
+          mkdir -p ../../../reports
+          cargo audit --json > ../../../reports/cargo-audit.json || failed=1
+          cargo audit || true
+          exit ${failed:-0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-cargo
+          path: reports/
+
+  image:
+    name: Docker image (Grype)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image without publishing it
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          load: true
+          push: false
+          tags: kofra:scan
+      - name: Scan
+        id: scan
+        uses: anchore/scan-action@v6
+        with:
+          image: kofra:scan
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+          output-format: sarif
+      - name: Keep the report
+        if: always()
+        run: mkdir -p reports && cp "${{ steps.scan.outputs.sarif }}" reports/image-grype.sarif || true
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('reports/image-grype.sarif') != ''
+        with:
+          sarif_file: reports/image-grype.sarif
+          category: docker-image
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-image
+          path: reports/
+          if-no-files-found: ignore
+
+  code:
+    name: Open code scanning alerts (CodeQL)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: read
+    steps:
+      - name: No High or Critical CodeQL alert is open on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p reports
+          if ! gh api "repos/$REPO/code-scanning/alerts?state=open&tool_name=CodeQL&per_page=100" > reports/codeql-alerts.json; then
+            echo "::warning::Couldn't read code scanning alerts. Has codeql.yml run on main yet?"
+            echo "[]" > reports/codeql-alerts.json
+          fi
+          jq -r '.[] | "\(.rule.security_severity_level // .rule.severity)\t\(.rule.id)\t\(.most_recent_instance.location.path):\(.most_recent_instance.location.start_line)\t\(.html_url)"' reports/codeql-alerts.json
+          n=$(jq '[.[] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical")] | length' reports/codeql-alerts.json)
+          if [ "$n" -gt 0 ]; then echo "::error::$n High or Critical CodeQL alert(s) are open. Fix or dismiss them under Security > Code scanning."; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-codeql
+          path: reports/

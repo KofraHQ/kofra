@@ -119,8 +119,8 @@ Kofra gives you an app store of your own:
 | <img src="docs/images/app-page.png" alt="App page with the download for Windows, ratings, installs and screenshots" width="440"> | <img src="docs/images/insights.png" alt="Insights for an app: active devices, sessions, crash-free rate and activity over 24 hours" width="440"> |
 | **Publishing a release** | **Admin overview with AI insights** |
 | <img src="docs/images/publish-release.png" alt="Release upload with the detected platform and CPU for each file" width="440"> | <img src="docs/images/admin-overview.png" alt="Store insights written by the AI assistant above install statistics" width="440"> |
-| **Dark mode, as a Linux visitor sees it** | **Kofra Desktop: installed apps and updates** |
-| <img src="docs/images/app-page-dark.png" alt="App page in dark mode offering the .deb to a Linux visitor" width="440"> | <img src="docs/images/desktop.png" alt="Kofra Desktop listing an installed app with an update available" width="440"> |
+| **Dark mode, as a Linux visitor sees it** | **Kofra Desktop** |
+| <img src="docs/images/app-page-dark.png" alt="App page in dark mode offering the .deb to a Linux visitor" width="440"> | <img src="docs/images/desktop-rs-home.png" alt="Kofra Desktop showing the store with a featured app and shelves of apps" width="440"> |
 
 <p align="center"><img src="docs/images/mobile.png" alt="An app page on an Android phone" width="260"><br><sub>On a phone</sub></p>
 
@@ -248,7 +248,7 @@ npm run build       # self-contained server in dist/kofra
 | --- | --- |
 | `apps/api` | Server: REST API, sign-in, storage, CLI |
 | `apps/web/public` | Web UI: HTML, CSS and ES modules, no build step; telemetry SDKs in `sdk/` |
-| `apps/desktop` | Kofra Desktop (Electron): installs and updates apps from the store |
+| `apps/desktop-rs` | Kofra Desktop (Rust and Tauri): installs and updates apps from the store |
 | `packages/schema` | Shared data rules and the `kofra.yaml` format |
 | `packages/theme` | Theme tokens, contrast checks, dark palette |
 | `db/migrations` | SQL migrations, applied on start |
@@ -257,9 +257,9 @@ npm run build       # self-contained server in dist/kofra
 | `integrations/github-action` | Action for publishing from CI |
 
 **Releasing Kofra:** push a version tag (`git tag v0.2.0 && git push origin v0.2.0`). The
-[release workflow](.github/workflows/release.yml) tests, builds the `.deb` (x64 and ARM64), the
-`.msi` and the container image, test-installs them, and publishes a GitHub Release with
-`SHA256SUMS`.
+[release workflow](.github/workflows/release.yml) runs a security scan, tests, builds the `.deb` (x64 and
+ARM64), the `.msi`, Kofra Desktop and the container image, test-installs them, and publishes a GitHub
+Release with `SHA256SUMS` and the scan's reports.
 
 ## Contributing
 
