@@ -10,6 +10,7 @@ import { type Ctx, type CurrentUser, HttpError, PERMISSION_KEYS, type Permission
 import { hashPassword, newToken, verifyPassword } from "./passwords.js";
 import { resetAvailable } from "./password.js";
 import { domainFor, type LdapIdentity, ldapSignIn, parseLogin, roleFromGroups } from "./ldap.js";
+import { recordAudit } from "./audit.js";
 import { limiterOptions } from "./rate-limit.js";
 
 export const SESSION_COOKIE = "kofra_session";
@@ -17,7 +18,10 @@ const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /* ---------------- sessions ---------------- */
 
-export async function createSession(ctx: Ctx, reply: FastifyReply, req: FastifyRequest, user: { id: string; store_id: string }) {
+/** How someone signed in, for the audit log. */
+export type SignInMethod = "password" | "ldap" | "oidc" | "saml" | "setup";
+
+export async function createSession(ctx: Ctx, reply: FastifyReply, req: FastifyRequest, user: { id: string; store_id: string; email?: string }, method: SignInMethod) {
   const token = newToken(32);
   const expires = new Date(Date.now() + ctx.config.sessionDays * 86_400_000);
   await ctx.db.query(
@@ -26,8 +30,25 @@ export async function createSession(ctx: Ctx, reply: FastifyReply, req: FastifyR
   );
   await ctx.db.query("UPDATE users SET last_login_at = now() WHERE id = $1", [user.id]);
   await ensureUsername(ctx.db, user.store_id, user.id);
+  await auditSignIn(ctx, req, user, method);
   const secure = ctx.config.publicUrl?.startsWith("https://") || req.protocol === "https";
   reply.setCookie(SESSION_COOKIE, token, { path: ctx.config.basePath || "/", httpOnly: true, sameSite: "lax", secure, expires });
+}
+
+/** Records a sign-in. Never blocks one: a failed write is only logged. */
+export async function auditSignIn(ctx: Ctx, req: FastifyRequest, user: { id: string; store_id: string; email?: string }, method: string, client?: string) {
+  try {
+    await recordAudit(ctx.db, { storeId: user.store_id, actorId: user.id, source: client ? "app" : "web", action: "auth.sign_in", target: user.email ?? null,
+      details: { method, client, ip: req.ip, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || undefined } });
+  } catch (err) { req.log.warn({ err: String(err) }, "could not record a sign-in"); }
+}
+
+/** Records a failed sign-in: the name that was tried and why, never the password. */
+export async function auditSignInFailure(ctx: Ctx, req: FastifyRequest, f: { storeId: string; userId?: string | null; name: string; method: string; reason: string }) {
+  try {
+    await recordAudit(ctx.db, { storeId: f.storeId, actorId: f.userId ?? null, source: "web", action: "auth.sign_in_failed", target: f.name.slice(0, 254),
+      details: { method: f.method, reason: f.reason, ip: req.ip } });
+  } catch (err) { req.log.warn({ err: String(err) }, "could not record a failed sign-in"); }
 }
 
 export interface UserRow {
@@ -166,12 +187,15 @@ export async function verifyLogin(ctx: Ctx, req: FastifyRequest, username: strin
       if (r.userMessage) {
         // Locked or expired: saying so helps the person and tells an attacker nothing they couldn't guess.
         recordFailure(key, name);
+        await auditSignInFailure(ctx, req, { storeId: store.id, userId: local?.id, name: username, method: "ldap", reason: r.reason });
         throw new HttpError(401, r.userMessage);
       }
     }
   }
   if (!user || user.status !== "active") {
     recordFailure(key, name);
+    await auditSignInFailure(ctx, req, { storeId: store.id, userId: (user ?? local)?.id, name: username, method: ctx.config.ldap && local?.auth_source !== "local" ? "ldap" : "password",
+      reason: user ? "disabled" : local ? "wrong-password" : "unknown-name" });
     throw new HttpError(401, "Wrong username or password");
   }
   attempts.delete(key);
@@ -211,6 +235,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     passwordReset: await resetAvailable(ctx),
     ldap: ctx.config.ldap ? { label: ctx.config.ldap.label } : null,
     oidc: ctx.config.oidc ? { label: ctx.config.oidc.label } : null,
+    saml: ctx.config.saml ? { label: ctx.config.saml.label } : null,
   }));
 
   app.register(async (scope) => {
@@ -219,7 +244,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     scope.post("/api/v1/auth/login", limit, async (req, reply) => {
       const { username, password } = Login.parse(req.body);
       const user = await verifyLogin(ctx, req, username, password);
-      await createSession(ctx, reply, req, user);
+      await createSession(ctx, reply, req, user, user.auth_source === "ldap" ? "ldap" : "password");
       return { user: publicUser(user) };
     });
   });

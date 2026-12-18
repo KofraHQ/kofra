@@ -9,10 +9,11 @@ import { api, esc, icon } from "/assets/ui.js";
 const SOURCE = {
   ldap: "From your company directory account.",
   oidc: "From your company sign-in.",
+  saml: "From your company sign-in.",
   local: "From the email you sign in with.",
 };
-const USERNAME_NOTE = { ldap: "Your directory account ID.", oidc: "Your company sign-in name.", local: "Made from your email." };
-const EMAIL_NOTE = { ldap: "From your company directory.", oidc: "From your company sign-in.", local: "The address you sign in with." };
+const USERNAME_NOTE = { ldap: "Your directory account ID.", oidc: "Your company sign-in name.", saml: "Your company sign-in name.", local: "Made from your email." };
+const EMAIL_NOTE = { ldap: "From your company directory.", oidc: "From your company sign-in.", saml: "From your company sign-in.", local: "The address you sign in with." };
 
 /** The two details that come from the account, as a line: shown on the first sign-in screen. */
 export function identityLine(p) {

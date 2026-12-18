@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +16,44 @@ export interface OidcConfig {
   publisherGroup?: string;
   /** Only these email domains may sign in; empty allows any the provider vouches for. */
   allowedDomains: string[];
+}
+
+/** Single sign-on through a SAML 2.0 identity provider (Entra ID, Okta, ADFS, Keycloak, Shibboleth...). */
+export interface SamlConfig {
+  /** Where people are sent to sign in: the provider's single sign-on address (HTTP-Redirect binding). */
+  entryPoint: string;
+  /** The provider's signing certificates, base64 or PEM. More than one lets a certificate be replaced without a break. */
+  idpCerts: string[];
+  /** The provider's entity ID; when set, responses from any other issuer are refused. */
+  idpIssuer?: string;
+  /** This store's entity ID; defaults to its metadata address. */
+  entityId?: string;
+  label: string;
+  /** Attribute holding the email address; the NameID is used when it's missing and looks like one. */
+  emailAttribute?: string;
+  nameAttribute?: string;
+  groupsAttribute: string;
+  adminGroup?: string;
+  publisherGroup?: string;
+  allowedDomains: string[];
+}
+
+/** Splits a list of certificates: PEM blocks, or base64 bodies separated by commas or spaces. */
+export function splitCerts(raw: string): string[] {
+  const pem = raw.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g);
+  if (pem) return pem.map((c) => c.trim());
+  return raw.split(/[\s,]+/).map((c) => c.trim()).filter(Boolean);
+}
+
+/** The subject and expiry of a certificate given as PEM or bare base64, or nothing if it isn't one. */
+export function certInfo(cert: string): { subject: string; validTo: number } | undefined {
+  const body = cert.replace(/-----(BEGIN|END) CERTIFICATE-----/g, "").replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(body)) return undefined;
+  try {
+    const x = new X509Certificate(Buffer.from(body, "base64"));
+    const cn = /(?:^|\n)CN=([^\n]+)/.exec(x.subject)?.[1];
+    return { subject: cn ?? x.subject.replace(/\n/g, ", "), validTo: Date.parse(x.validTo) };
+  } catch { return undefined; }
 }
 
 export interface S3Settings {
@@ -120,6 +159,7 @@ export interface Config {
   demo: boolean;
   ldap?: LdapConfig;
   oidc?: OidcConfig;
+  saml?: SamlConfig;
   /** Set to keep release files in an S3-compatible bucket instead of on the local disk. */
   s3?: S3Settings;
   logLevel: string;
@@ -291,6 +331,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           adminGroup: get("KOFRA_OIDC_ADMIN_GROUP") || undefined,
           publisherGroup: get("KOFRA_OIDC_PUBLISHER_GROUP") || undefined,
           allowedDomains: (get("KOFRA_OIDC_ALLOWED_DOMAINS") ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean),
+        }
+      : undefined,
+    saml: get("KOFRA_SAML_ENTRY_POINT") && get("KOFRA_SAML_IDP_CERT")
+      ? {
+          entryPoint: get("KOFRA_SAML_ENTRY_POINT")!.trim(),
+          idpCerts: splitCerts(get("KOFRA_SAML_IDP_CERT")!),
+          idpIssuer: get("KOFRA_SAML_IDP_ISSUER")?.trim() || undefined,
+          entityId: get("KOFRA_SAML_ENTITY_ID")?.trim() || undefined,
+          label: get("KOFRA_SAML_LABEL") || "your company account",
+          emailAttribute: get("KOFRA_SAML_EMAIL_ATTRIBUTE")?.trim() || undefined,
+          nameAttribute: get("KOFRA_SAML_NAME_ATTRIBUTE")?.trim() || undefined,
+          groupsAttribute: get("KOFRA_SAML_GROUPS_ATTRIBUTE")?.trim() || "groups",
+          adminGroup: get("KOFRA_SAML_ADMIN_GROUP") || undefined,
+          publisherGroup: get("KOFRA_SAML_PUBLISHER_GROUP") || undefined,
+          allowedDomains: (get("KOFRA_SAML_ALLOWED_DOMAINS") ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean),
         }
       : undefined,
     ldap: ldapFromSettings(get),

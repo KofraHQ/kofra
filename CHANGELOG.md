@@ -55,6 +55,18 @@ the store's Kofra Desktop page, then uninstall the old one.
   `/api/v1/apps/:slug/installs`, `/api/v1/apps/:slug/installs.csv` and `/api/v1/stats.csv`; `/api/v1/stats`
   takes `?range=`.
 
+- **Single sign-on with SAML 2.0.** People can sign in through ADFS, Entra ID, Okta, Keycloak, Shibboleth and other
+  SAML providers, with group → role mapping and allowed email domains, the same as OpenID Connect. Give the provider
+  `/api/v1/auth/saml/metadata`, and set `KOFRA_SAML_ENTRY_POINT` and `KOFRA_SAML_IDP_CERT` (or use the settings
+  console, whose **Test provider** checks the certificate). Both kinds can be on at once. Uses the new
+  `@node-saml/node-saml` package. See [Single sign-on (SAML)](docs/configure/saml.md).
+- **Audit log in the console.** Admins, and people given the new **See the audit log** responsibility, open
+  **Admin → Audit log** to see sign-ins (with how, and failed ones with the reason) and changes across the store:
+  people, teams, apps, releases, access requests, settings (key names only, never values), tokens and announcements.
+  Filter by action, person, text and date, and export to CSV. Many of these changes weren't recorded before.
+- One database migration (`0020_saml_and_audit`), applied automatically at start: it allows SAML accounts, adds a
+  table for SAML replay protection and speeds up audit log queries.
+
 ## 0.5.0
 
 A network check for every upload: approvers see which internet addresses a file may contact before they approve it,

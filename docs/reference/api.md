@@ -49,11 +49,14 @@ app's owner or an admin.
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/v1/auth/methods` | anyone | `{ password: true, ldap: { label } \| null }` |
+| GET | `/api/v1/auth/methods` | anyone | `{ password: true, ldap: { label } \| null, oidc: { label } \| null, saml: { label } \| null }` |
 | POST | `/api/v1/auth/login` | anyone | `{ username, password }`. Local accounts first, then LDAP. 10 failures in 15 minutes → `429` |
 | POST | `/api/v1/auth/logout` | signed in | |
 | GET | `/api/v1/me` | signed in | `401` when signed out |
 | GET | `/api/v1/auth/session` | anyone | `{ user }`, or `{ user: null }` when signed out |
+| GET | `/api/v1/auth/saml/metadata` | anyone | This store's SAML service provider metadata (XML), when SAML is set up |
+| GET | `/api/v1/auth/saml/start` | anyone | `?next=/path`. Sends the browser to the SAML provider |
+| POST | `/api/v1/auth/saml/acs` | the provider | Where the provider posts its answer (form-encoded). Signs the person in and returns to `next` |
 | GET | `/api/v1/tokens` | publisher | Your tokens (never the token values) |
 | POST | `/api/v1/tokens` | publisher, session | `{ name, scopes?: ["publish"], expiresInDays?: 30 \| 90 \| 365 }` → `201 { id, token }`. The token is shown once. Scopes: `publish`, `read`, or (admins only) `sandbox`, which reaches only the sandbox endpoints and downloads |
 | DELETE | `/api/v1/tokens/:id` | publisher | Revoke |
@@ -133,6 +136,16 @@ Admins only, signed in (not with API tokens), except the preview.
 | GET | `/api/v1/stats.csv` | admin | Same `range`. One row per day, app, version and platform: `date,app,name,version,platform,installs,people` |
 | GET | `/api/v1/apps/:slug/installs` | owner | `?range=24h \| 7d \| 30d \| 90d \| 1y` (default `30d`; per hour for `24h`, per week for `1y`) → `totals` (`installs`, `people`, `allTime`), `series`, `versions` (installs and people per version), `platforms` |
 | GET | `/api/v1/apps/:slug/installs.csv` | owner | Same `range`. One row per day, version and platform: `date,version,platform,installs,people` |
+
+## Audit log
+
+People with the **See the audit log** responsibility, and admins.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/v1/audit` | Newest first: `{ items: [{ id, at, source: "web" \| "api", action, target, details, actor: { id, email, name } \| null }], next }`. Filters: `action` (end it with `.` for a whole area, such as `auth.`), `actor` (part of a name or email), `q` (part of the target, action or details), `from` and `to` (dates, `YYYY-MM-DD`), `limit` (up to 200, default 50). Pass `next` back as `before` for older events |
+| GET | `/api/v1/audit/actions` | `{ items: [{ action, count }] }`: every action recorded, with how many times |
+| GET | `/api/v1/audit.csv` | The same filters, as CSV, up to 100,000 rows. Recorded as `audit.export` |
 
 ## Announcements
 

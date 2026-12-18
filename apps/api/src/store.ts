@@ -141,7 +141,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
     ctx.invalidateStore();
     await ctx.afterSetup?.();
     const store = (await ctx.store())!;
-    await createSession(ctx, reply, req, admin!);
+    await createSession(ctx, reply, req, admin!, "setup");
     req.log.info({ storeId: store.id }, "store setup complete");
     return reply.code(201).send({ store: publicStore(store), user: publicUser(admin!), contrastWarnings: checkTheme(theme) });
   });

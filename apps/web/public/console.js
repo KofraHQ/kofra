@@ -6,8 +6,10 @@ import { esc, icon } from "/assets/ui.js";
  */
 
 const SOURCE = { env: "Environment variable", console: "Saved here", file: "Settings file", default: "Default" };
-const SECTION_ICON = { server: "globe", database: "box", storage: "archive", oidc: "key-round", ldap: "users" };
-const TESTS = { database: "database", storage: "s3", oidc: "oidc", ldap: "ldap" };
+const SECTION_ICON = { server: "globe", database: "box", storage: "archive", oidc: "key-round", saml: "shield-check", ldap: "users" };
+// Short names for the section list. The two single sign-on sections would otherwise both read "Single sign-on".
+const SECTION_NAV = { oidc: "OpenID Connect", saml: "SAML" };
+const TESTS = { database: "database", storage: "s3", oidc: "oidc", saml: "saml", ldap: "ldap" };
 const AD_FILTER = "(|(userPrincipalName={{upn}})(sAMAccountName={{username}})(mail={{upn}}))";
 
 /** Above the directory settings: fills them in for Active Directory without a service account. */
@@ -94,7 +96,7 @@ export async function renderConsole(root, { token } = {}) {
 
   const status = (g) => {
     const get = (k) => snap.fields.find((f) => f.key === k);
-    const on = { database: get("DATABASE_URL")?.isSet, storage: get("KOFRA_S3_BUCKET")?.isSet, oidc: get("KOFRA_OIDC_ISSUER")?.isSet, ldap: get("KOFRA_LDAP_URL")?.isSet }[g];
+    const on = { database: get("DATABASE_URL")?.isSet, storage: get("KOFRA_S3_BUCKET")?.isSet, oidc: get("KOFRA_OIDC_ISSUER")?.isSet, saml: get("KOFRA_SAML_ENTRY_POINT")?.isSet && get("KOFRA_SAML_IDP_CERT")?.isSet, ldap: get("KOFRA_LDAP_URL")?.isSet }[g];
     if (g === "server") return get("KOFRA_PUBLIC_URL").isSet ? `<span class="badge badge-dot badge-success">Address set</span>` : `<span class="badge badge-dot badge-warning">Address not set</span>`;
     if (g === "database") return `<span class="badge badge-dot ${on ? "badge-success" : ""}">${on ? "External PostgreSQL" : "Built-in"}</span>`;
     if (g === "storage") return `<span class="badge badge-dot ${on ? "badge-success" : ""}">${on ? "S3 bucket" : "This server's disk"}</span>`;
@@ -111,7 +113,7 @@ export async function renderConsole(root, { token } = {}) {
     root.innerHTML = `
       <div class="console">
         <nav class="console-nav" aria-label="Settings sections">
-          ${snap.groups.map((g) => `<a href="#sec-${g.id}" data-nav="${g.id}">${icon(SECTION_ICON[g.id] ?? "settings")}<span>${esc(g.title.replace(/ \(.*\)/, ""))}</span></a>`).join("")}
+          ${snap.groups.map((g) => `<a href="#sec-${g.id}" data-nav="${g.id}">${icon(SECTION_ICON[g.id] ?? "settings")}<span>${esc(SECTION_NAV[g.id] ?? g.title.replace(/ \(.*\)/, ""))}</span></a>`).join("")}
           <a href="#sec-email" data-nav="email">${icon("mail")}<span>Email</span></a>
         </nav>
         <form class="console-body" id="console-form" novalidate>
@@ -123,7 +125,7 @@ export async function renderConsole(root, { token } = {}) {
             ${g.id === "ldap" ? LDAP_PRESET : ""}
             <div class="grid-fields">${snap.fields.filter((f) => f.group === g.id).map(fieldHTML).join("")}</div>
             ${g.id === "ldap" ? LDAP_TEST_SIGNIN : ""}
-            ${TESTS[g.id] ? `<div class="test-row"><button type="button" class="btn btn-secondary btn-sm" data-test="${TESTS[g.id]}">Test ${g.id === "oidc" ? "provider" : g.id === "ldap" ? "directory" : g.id === "storage" ? "bucket" : "connection"}</button><span class="test-result" id="test-${TESTS[g.id]}" role="status"></span></div>` : ""}
+            ${TESTS[g.id] ? `<div class="test-row"><button type="button" class="btn btn-secondary btn-sm" data-test="${TESTS[g.id]}">Test ${g.id === "oidc" || g.id === "saml" ? "provider" : g.id === "ldap" ? "directory" : g.id === "storage" ? "bucket" : "connection"}</button><span class="test-result" id="test-${TESTS[g.id]}" role="status"></span></div>` : ""}
           </section>`).join("")}
           ${emailCard}
           <div class="save-bar" id="save-bar" hidden>
