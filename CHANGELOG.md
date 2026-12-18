@@ -2,12 +2,35 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
-## Unreleased
+## 0.6.0
 
-**Kofra Desktop is now the Rust app, and the Electron version is gone.** Release downloads keep the same file
-names, so the store's Kofra Desktop page offers the new installers. The new app reads the earlier version's store
-address and installed apps the first time it starts. The earlier version won't update to it: install it once from
-the store's Kofra Desktop page, then uninstall the old one.
+Kofra Desktop is now a native Rust app, every release can carry its source code and pass a code scan before review,
+admins and reviewers get their own console, and stores gain SAML sign-in, an audit log, staged rollouts, SBOMs,
+install stats and an MCP server for publishing from the editor.
+
+**Before upgrading:**
+
+- **Five database migrations** (`0016_profiles_and_application_forms`, `0017_source_scans`, `0018_release_sboms`,
+  `0019_staged_rollouts`, `0020_saml_and_audit`), applied automatically at start. Back up the database first: going
+  back to 0.5.x after they have run is not supported. Versions released before the upgrade stay out to everyone, and
+  have no SBOM until one is added.
+- **Kofra Desktop is now the Rust app, and the Electron version is gone.** Release downloads keep the same file names,
+  so the store's Kofra Desktop page offers the new installers. The new app reads the earlier version's store address
+  and installed apps the first time it starts. The earlier version won't update to it: install it once from the
+  store's Kofra Desktop page, then uninstall the old one.
+- **The ScanCentral client is now a server setting.** Set `KOFRA_SCANCENTRAL_CLIENT` to its name or full path (default
+  `scancentral`). The console no longer chooses which program code scans run. If you had set a client path in the
+  console, set it on the server before upgrading.
+- **`reset-password` asks for the new password.** It no longer makes one up and prints it to the terminal. Type it
+  twice when asked, or pipe it in on standard input; it needs at least 12 characters.
+- **New limits per address.** Sign-in, token and single sign-on return requests are limited to 30 a minute, password
+  changes to 10, server updates to 6, Kofra Desktop update files to 30, and the APT, RPM and Python package
+  repositories to 600. Going over returns 429.
+- **The Docker image no longer ships npm, npx, corepack or yarn.** In the container, run commands as `docker exec -it
+  kofra node /opt/kofra/server.mjs <command>`.
+- **Admin pages moved to `/console`.** Old `/admin` links redirect to the matching console page.
+
+### Added
 
 - **Kofra Desktop updates itself through your store.** The app asks the store it's connected to, and the store
   fetches each new version once and passes it on, so computers without internet access still get updates. Updates
@@ -15,6 +38,25 @@ the store's Kofra Desktop page, then uninstall the old one.
   `KOFRA_DESKTOP_UPDATE_URL` (an internal copy of the update files). One address can fetch up to 30 update files a
   minute.
 - Kofra Desktop is on WinGet as `Kofra.KofraDesktop`, and each release sends the new version there.
+- **Source code and a code scan before review.** Publishers send the source with each release: from GitLab (sign in
+  with GitLab, or a read-only service token), from SVN at a revision, or as a zip. Kofra keeps a snapshot of exactly
+  what was sent. When scanning is on, each release is scanned with Fortify SSC and ScanCentral SAST, Fortify on
+  Demand, or a built-in test scanner. A release that breaks the store's pass rule goes back to its publisher with the
+  report and an email, and they send fixed code without filling in the form again. A release that passes goes to
+  review, where reviewers see the scan summary, the source and the report. Set it up in **Console → Code scanning**;
+  its secrets are stored encrypted.
+- **A separate console for admins and reviewers.** The store gets a sidebar everyone shares (Home, Top charts, New
+  releases, Updates, All apps, categories, My downloads), filter chips for platform, category, team and rating, and
+  sorting by popular, newest and top rated. Admin and review work moves to `/console`, opened from **Open console** in
+  the account menu; reviewers see only the review queue and the app list. Kofra Desktop stays a store with no admin
+  screens, and opens the console in the browser.
+- **Profiles.** On first sign-in people give their full name and team. The username comes from the account: the
+  directory account ID for LDAP and Active Directory, the sign-in name for single sign-on, and the part of the email
+  before the @ for store accounts.
+- **Publisher application form** that admins can change: switch questions on or off, mark them required, reorder them
+  and add their own. The source code can be a link or an uploaded archive.
+- **Automatic banners and logos.** Discover shows banners designed for featured, popular and new apps, and admins can
+  add their own. Apps without an icon get a logo drawn from their name, in the store and in Kofra Desktop.
 - **Staged rollouts and rollback.** A new version can go to a share of people or chosen teams first (**Who gets
   it** on the release form, or the `rollout-percent` and `rollout-teams` inputs of the GitHub Action), then be
   widened or released to everyone from **Manage → Releases**. The same people keep it as it widens. **Roll back to
@@ -22,39 +64,12 @@ the store's Kofra Desktop page, then uninstall the old one.
   that. The app page, Kofra Desktop, the extension gallery and the pip, APT and RPM indexes all follow the rollout.
   Each change goes in the audit log. A migration (`0019_staged_rollouts`) adds the rollout columns; existing versions
   stay out to everyone.
-
-- A security scan runs before every release (secrets in the Git history, the npm and Rust packages that ship, the
-  Docker image and open CodeQL alerts), stops the release on a serious finding, and attaches its reports.
-- Pull requests get Rust formatting and lint checks, script and docs build checks, CodeQL, dependency review, and one
-  "All checks passed" check to require. Dependabot opens weekly updates for a maintainer to review and merge.
-- Kofra Desktop's installers are unsigned until signing is set up for the Rust app.
-- **The ScanCentral client is now a server setting.** Set `KOFRA_SCANCENTRAL_CLIENT` to its name or full path
-  (default `scancentral`). The console no longer chooses which program code scans run. If you had set a client path
-  in the console, set it on the server before upgrading.
-- **Test buttons save first.** GitLab, the code scanner and the AI assistant now test their saved settings, and the
-  console's **Save and test** saves the form before testing it.
-- The server refuses cloud metadata and link-local addresses (such as `169.254.169.254`), and addresses with a user
-  name or password in them, for GitLab, Fortify and the AI endpoint. Internal hosts and localhost still work.
-- **Kofra MCP server.** An AI assistant in VS Code, Cursor or another MCP client can search your store, create apps
-  and publish releases from files on your computer, with an API token. It's one file that runs on Node.js 22 or
-  later, attached to each release as `kofra-mcp-<version>.mjs`. See *Publishing → MCP server* in the docs.
-- **`reset-password` asks for the new password.** It no longer makes one up and prints it to the terminal. Type it
-  twice when asked, or pipe it in on standard input; it needs at least 12 characters.
-- Sign-in, token, single sign-on return, password change and server update requests are limited per address (30, 30,
-  30, 10 and 6 a minute), and the APT, RPM and Python package repositories to 600 a minute. Going over returns 429.
-- The Docker image installs Debian's security updates when it's built and no longer ships npm, npx, corepack or
-  yarn, which the server doesn't use. In the container, run commands as
-  `docker exec -it kofra node /opt/kofra/server.mjs <command>`.
-- Fixed the high CodeQL findings: files outside the web folder can't be served, the secrets key and console settings
-  are created and read without a gap between check and use, settings names from a request are checked against the
-  known list, a few text checks no longer slow down on long input, and IDs come from a secure random source.
-- **Install stats for 90 days and a year, per version, with CSV export.** The console overview's install chart
-  offers 30 days, 90 days or 1 year (weekly bars). Each app's Insights page has one time switch, from 24 hours to
-  1 year, for its usage, errors and a new **Installs** panel with installs and people per version and per
-  platform, counted from store downloads, so it works without telemetry. **Export CSV** downloads either one, with spreadsheet formulas escaped. New API routes:
-  `/api/v1/apps/:slug/installs`, `/api/v1/apps/:slug/installs.csv` and `/api/v1/stats.csv`; `/api/v1/stats`
-  takes `?range=`.
-
+- **An SBOM for every version.** Publishers send a CycloneDX or SPDX JSON file with the release (the `sbom` input
+  of the GitHub Action, `KOFRA_SBOM` for the publish script, or the new field on the release form), or add one later.
+  Without one, Kofra makes a CycloneDX list from the lock files in the source snapshot and the packages inside
+  `.vsix` and `.zip` files. The app page shows the latest version's list under **What's inside**, with search and a
+  **Download SBOM** button, and each version links its own file. A migration (`0018_release_sboms`) adds the table;
+  versions released before the upgrade have no SBOM until one is added.
 - **Single sign-on with SAML 2.0.** People can sign in through ADFS, Entra ID, Okta, Keycloak, Shibboleth and other
   SAML providers, with group → role mapping and allowed email domains, the same as OpenID Connect. Give the provider
   `/api/v1/auth/saml/metadata`, and set `KOFRA_SAML_ENTRY_POINT` and `KOFRA_SAML_IDP_CERT` (or use the settings
@@ -64,14 +79,44 @@ the store's Kofra Desktop page, then uninstall the old one.
   **Admin → Audit log** to see sign-ins (with how, and failed ones with the reason) and changes across the store:
   people, teams, apps, releases, access requests, settings (key names only, never values), tokens and announcements.
   Filter by action, person, text and date, and export to CSV. Many of these changes weren't recorded before.
-- One database migration (`0020_saml_and_audit`), applied automatically at start: it allows SAML accounts, adds a
-  table for SAML replay protection and speeds up audit log queries.
-- **An SBOM for every version.** Publishers send a CycloneDX or SPDX JSON file with the release (the `sbom` input
-  of the GitHub Action, `KOFRA_SBOM` for the publish script, or the new field on the release form), or add one later.
-  Without one, Kofra makes a CycloneDX list from the lock files in the source snapshot and the packages inside
-  `.vsix` and `.zip` files. The app page shows the latest version's list under **What's inside**, with search and a
-  **Download SBOM** button, and each version links its own file. A migration (`0018_release_sboms`) adds the table;
-  versions released before the upgrade have no SBOM until one is added.
+- **Install stats for 90 days and a year, per version, with CSV export.** The console overview's install chart
+  offers 30 days, 90 days or 1 year (weekly bars). Each app's Insights page has one time switch, from 24 hours to
+  1 year, for its usage, errors and a new **Installs** panel with installs and people per version and per
+  platform, counted from store downloads, so it works without telemetry. **Export CSV** downloads either one, with spreadsheet formulas escaped. New API routes:
+  `/api/v1/apps/:slug/installs`, `/api/v1/apps/:slug/installs.csv` and `/api/v1/stats.csv`; `/api/v1/stats`
+  takes `?range=`.
+- **Kofra MCP server.** An AI assistant in VS Code, Cursor or another MCP client can search your store, create apps
+  and publish releases from files on your computer, with an API token. It's one file that runs on Node.js 22 or
+  later, attached to each release as `kofra-mcp-<version>.mjs`. See *Publishing → MCP server* in the docs.
+
+### Changed
+
+- Fewer, clearer theme presets that pass contrast checks, thin themed scrollbars, branded Windows installer screens,
+  an **Add to Chrome** guide for the browser extension, and Ctrl or ⌘ shown in the search shortcut to match the
+  computer.
+- Pages fit narrow and wide screens better: wider pages on large screens, tables and settings forms that reflow on
+  small ones, and Kofra Desktop's app shelves fade at the edge instead of cutting a card in half.
+- Kofra for VS Code has a new theme-aware sidebar and extension page.
+- **Test buttons save first.** GitLab, the code scanner and the AI assistant now test their saved settings, and the
+  console's **Save and test** saves the form before testing it.
+- Pull requests get Rust formatting and lint checks, script and docs build checks, CodeQL, dependency review, and one
+  "All checks passed" check to require. Dependabot opens weekly updates for a maintainer to review and merge.
+
+### Security
+
+- A security scan runs before every release (secrets in the Git history, the npm and Rust packages that ship, the
+  Docker image and open CodeQL alerts), stops the release on a serious finding, and attaches its reports.
+- The server refuses cloud metadata and link-local addresses (such as `169.254.169.254`), and addresses with a user
+  name or password in them, for GitLab, Fortify and the AI endpoint. Internal hosts and localhost still work.
+- Fixed the high CodeQL findings: files outside the web folder can't be served, the secrets key and console settings
+  are created and read without a gap between check and use, settings names from a request are checked against the
+  known list, a few text checks no longer slow down on long input, and IDs come from a secure random source.
+- The Docker image installs Debian's security updates when it's built.
+
+### Known issues
+
+- Kofra Desktop's installers are unsigned until code signing is set up for the Rust app, so Windows SmartScreen warns
+  on the first install.
 
 ## 0.5.0
 

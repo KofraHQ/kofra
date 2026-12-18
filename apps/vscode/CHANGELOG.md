@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- A new theme-aware sidebar and extension page, with thin line icons and a clear connection dot.
+
 ## 0.5.0
 
 - A new README for the Marketplace page: features, getting started, commands, settings, privacy and troubleshooting.
