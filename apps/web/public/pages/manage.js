@@ -456,17 +456,15 @@ const scanFailText = (c) => [["critical", "Critical"], ["high", "High"], ["mediu
 function releaseList(app, isAdmin) {
   if (!app.releases.length) return `<p class="text-muted">No releases yet.</p>`;
   const STATE = { published: ["badge-success", "Live"], scanning: ["badge-info", "Scanning"], scan_failed: ["badge-danger", "Needs fixes"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
-  return `<div class="table-wrap"><table class="compact"><thead><tr><th>Version</th><th>Status</th><th>Files</th><th>SBOM</th><th>Date</th><th></th></tr></thead><tbody>
-    ${app.releases.map((r) => `<tr>
-      <td><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? ` <span class="badge">${esc(r.channel)}</span>` : ""}</td>
-      <td><span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>${r.reviewNote && r.state === "rejected" ? `<div class="help">${esc(r.reviewNote)}</div>` : ""}
-        ${r.state === "scan_failed" && r.scan?.counts ? `<div class="help">${scanFailText(r.scan.counts)}</div>` : ""}${r.state === "scanning" && r.scan?.status === "error" ? `<div class="help">The scan couldn't run</div>` : ""}</td>
-      <td><span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span class="text-muted">${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span></td>
-      <td class="nowrap">${r.sbom ? `<a href="${esc(sbomHref(app, r))}" download title="${r.sbom.origin === "publisher" ? "From your build" : "Made by Kofra"}">${r.sbom.components} ${r.sbom.components === 1 ? "component" : "components"}</a>` : `<span class="text-muted">–</span>`}
-        ${["yanked", "rejected"].includes(r.state) ? "" : `<button class="link-btn" type="button" data-sbom-add="${esc(r.version)}">${r.sbom ? "Replace" : "Add"}</button>`}</td>
-      <td class="text-muted nowrap">${esc(date(r.publishedAt ?? r.createdAt))}</td>
-      <td class="right nowrap">${r.scan ? `<button class="btn ${r.state === "scan_failed" ? "btn-secondary" : "btn-ghost"} btn-sm" type="button" data-scan="${r.id}">${icon("shield-check", "icon-sm")}<span>${r.state === "scan_failed" ? "Fix" : "Scan"}</span></button>` : ""}
-        ${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}
-        ${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</td>
-    </tr>`).join("")}</tbody></table></div>`;
+  const files = (r) => `<span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span>${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span>`;
+  const sbom = (r) => `<span>${r.sbom ? `SBOM <a href="${esc(sbomHref(app, r))}" download title="${r.sbom.origin === "publisher" ? "From your build" : "Made by Kofra"}">${r.sbom.components} ${r.sbom.components === 1 ? "component" : "components"}</a>` : "No SBOM"}${["yanked", "rejected"].includes(r.state) ? "" : ` <button class="link-btn" type="button" data-sbom-add="${esc(r.version)}">${r.sbom ? "Replace" : "Add"}</button>`}</span>`;
+  return `<ul class="rel-list">
+    ${app.releases.map((r) => `<li class="rel-row">
+      <div class="rel-main">
+        <div class="rel-title"><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? `<span class="badge">${esc(r.channel)}</span>` : ""}<span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span></div>
+        <div class="rel-meta"><span>${esc(date(r.publishedAt ?? r.createdAt))}</span>${files(r)}${sbom(r)}</div>
+        ${r.reviewNote && r.state === "rejected" ? `<p class="help">${esc(r.reviewNote)}</p>` : ""}${r.state === "scan_failed" && r.scan?.counts ? `<p class="help">${scanFailText(r.scan.counts)}</p>` : ""}${r.state === "scanning" && r.scan?.status === "error" ? `<p class="help">The scan couldn't run</p>` : ""}
+      </div>
+      <div class="rel-actions">${r.scan ? `<button class="btn ${r.state === "scan_failed" ? "btn-secondary" : "btn-ghost"} btn-sm" type="button" data-scan="${r.id}">${icon("shield-check", "icon-sm")}<span>${r.state === "scan_failed" ? "Fix" : "Scan"}</span></button>` : ""}${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</div>
+    </li>`).join("")}</ul>`;
 }

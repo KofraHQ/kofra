@@ -623,6 +623,19 @@ tr[data-href] { cursor: pointer; }
 .manage-head { display: flex; gap: var(--s-4); align-items: center; }
 .manage-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-6); align-items: start; }
 .manage-grid > :first-child { grid-row: span 2; }
+/* Manage: each version is one row. Its status, date and files sit under the number and its actions
+   on the right, so the list fits the half-width panel at any window size. */
+.rel-list { list-style: none; margin: 0; padding: 0; }
+.rel-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--kofra-color-border); }
+.rel-row:first-child { border-top: 0; padding-top: 0; }
+.rel-row:last-child { padding-bottom: 0; }
+.rel-main { min-width: 0; display: grid; gap: 4px; }
+.rel-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.rel-title .ver { font-weight: 600; }
+.rel-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-4); font-size: var(--fs-xs); color: var(--kofra-color-muted); }
+.rel-meta a { font-weight: 500; }
+.rel-main .help { margin: 0; }
+.rel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); flex: none; max-width: 60%; }
 .dropzone {
   position: relative; display: grid; justify-items: center; gap: 4px; padding: var(--s-8) var(--s-4); text-align: center; cursor: pointer;
   border: 1.5px dashed var(--kofra-color-border-strong); border-radius: var(--kofra-radius-lg); background: var(--kofra-color-surface); transition: border-color .12s, background .12s;
