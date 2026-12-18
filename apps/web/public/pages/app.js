@@ -13,6 +13,8 @@ export async function render(view, ctx, [slug]) {
   const otherFiles = (latest?.files ?? []).filter((f) => f.id !== app.match?.id);
 
   const forOs = esc(osLabel(app.match?.os === "any" ? app.client.os : app.match?.os));
+  // A file that runs anywhere (a .vsix, a script, a PDF) isn't "for" this computer, so its button just says Download.
+  const anyOs = app.match?.os === "any";
   // A browser extension with a .crx gets "Add to Chrome" (or Edge). The file is opened, not saved, so Chrome shows
   // its own "Add extension" prompt where the company's browser policy allows this store; elsewhere the guide explains.
   const crx = !desktop && app.type === "browser-extension" ? (latest?.files ?? []).find((f) => /\.crx$/i.test(f.fileName)) : null;
@@ -23,9 +25,9 @@ export async function render(view, ctx, [slug]) {
     : crx
     ? `<a class="btn btn-secondary btn-lg" href="/guides/chrome" data-link>${icon("puzzle")}<span>Open in Chrome or Edge to add</span></a>`
     : app.match && desktop
-    ? `<button class="btn btn-primary btn-lg" type="button" data-install="${esc(app.slug)}">${icon("download")}<span>Install on this ${forOs} device</span></button>`
+    ? `<button class="btn btn-primary btn-lg" type="button" data-install="${esc(app.slug)}">${icon("download")}<span>${anyOs ? "Install" : `Install on this ${forOs} device`}</span></button>`
     : app.match
-    ? `<a class="btn btn-primary btn-lg" href="${esc(app.match.url)}" download data-download data-file="${esc(app.match.fileName)}">${icon("download")}<span>Download for ${forOs}</span></a>`
+    ? `<a class="btn btn-primary btn-lg" href="${esc(app.match.url)}" download data-download data-file="${esc(app.match.fileName)}">${icon("download")}<span>${anyOs ? "Download" : `Download for ${forOs}`}</span></a>`
     : latest
       ? `<a class="btn btn-secondary btn-lg" href="#versions">${icon("download")}<span>See downloads</span></a>`
       : "";

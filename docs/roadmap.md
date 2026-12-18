@@ -8,7 +8,7 @@
 - [x] App pages: icon, screenshot gallery, about, what's new, versions with files and SHA-256,
       download button for the visitor's OS and CPU, other downloads
 - [x] Ratings with histogram, reviews (one per person, editable, admin moderation), likes
-- [x] Install statistics per app (30 days) and store-wide (per day, per platform, top apps)
+- [x] Install statistics per app and store-wide for 30 days, 90 days or a year: per day or week, per version, per platform, top apps, with CSV export
 
 **Publishing**
 - [x] Create apps; upload releases with per-file platform detection and override; screenshots and icon
@@ -16,7 +16,9 @@
 - [x] Approval flows per app type: ordered steps approved by reviewers, teams or roles, required approvals, questions for the publisher, full history
 - [x] Network check in review: the internet addresses and analytics SDKs in every uploaded file, against an allowed list, with sandbox results through the API
 - [x] Immutable versions
+- [x] Staged rollouts to a share of people or chosen teams, widened later, and rollback to an earlier version
 - [x] API tokens; GitHub Action and a portable publish script for any CI
+- [x] MCP server: browse the store and publish releases from an AI assistant in the editor, with an API token
 - [x] SBOM for every version: sent from the build (CycloneDX or SPDX JSON) or made by Kofra from lock files, shown on the app page and downloadable
 
 **Accounts**
@@ -39,6 +41,8 @@
 - [x] APT and RPM repositories: `apt install` and `dnf install` from the store (unsigned for now)
 - [x] pip index: `pip install` from the store with a token (PEP 503), plus read-only tokens for members
 - [x] Single sign-on with OpenID Connect (Entra ID, Google, Okta, Keycloak), with group → role mapping
+- [x] Single sign-on with SAML 2.0 (Entra ID, ADFS, Okta, Keycloak, Shibboleth), with group → role mapping
+- [x] Audit log in the console: sign-ins (and failed ones, with the reason) and changes across the store, with filters and CSV export
 - [x] Session cookies with cross-site protection, sign-in throttling, password reset from the command line
 
 **Telemetry and AI**
@@ -76,8 +80,7 @@
 | Area | Items |
 | --- | --- |
 | Trust | Virus scanning (ClamAV), signature checks for MSI/APK/VSIX, two-factor sign-in |
-| Publishing | MCP server for publishing from a laptop, `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
-| Sign-in | SAML single sign-on |
+| Publishing | `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
 | Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |
 | Native installs | winget source, `twine` uploads for the pip index, the Open VSX REST API and `ovsx publish`, signed APT/RPM repositories, F-Droid |
 | Scale | Multi-store mode, search with typo tolerance |

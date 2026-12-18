@@ -14,9 +14,10 @@ import { z } from "zod";
 import { createSession, newLocalUser, publicUser } from "./auth.js";
 import { type Ctx, HttpError, type StoreRow, requirePermission, requireUser } from "./http.js";
 import { hashPassword, safeEqual } from "./passwords.js";
+import { trimChar } from "./text.js";
 
 function slugify(name: string): string {
-  const s = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  const s = trimChar(name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-"), "-").slice(0, 40);
   return s.length >= 2 ? s : "store";
 }
 
@@ -140,7 +141,7 @@ export function storeRoutes(app: FastifyInstance, ctx: Ctx, setupToken: string) 
     ctx.invalidateStore();
     await ctx.afterSetup?.();
     const store = (await ctx.store())!;
-    await createSession(ctx, reply, req, admin!);
+    await createSession(ctx, reply, req, admin!, "setup");
     req.log.info({ storeId: store.id }, "store setup complete");
     return reply.code(201).send({ store: publicStore(store), user: publicUser(admin!), contrastWarnings: checkTheme(theme) });
   });

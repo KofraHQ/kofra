@@ -49,11 +49,14 @@ app's owner or an admin.
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/v1/auth/methods` | anyone | `{ password: true, ldap: { label } \| null }` |
+| GET | `/api/v1/auth/methods` | anyone | `{ password: true, ldap: { label } \| null, oidc: { label } \| null, saml: { label } \| null }` |
 | POST | `/api/v1/auth/login` | anyone | `{ username, password }`. Local accounts first, then LDAP. 10 failures in 15 minutes → `429` |
 | POST | `/api/v1/auth/logout` | signed in | |
 | GET | `/api/v1/me` | signed in | `401` when signed out |
 | GET | `/api/v1/auth/session` | anyone | `{ user }`, or `{ user: null }` when signed out |
+| GET | `/api/v1/auth/saml/metadata` | anyone | This store's SAML service provider metadata (XML), when SAML is set up |
+| GET | `/api/v1/auth/saml/start` | anyone | `?next=/path`. Sends the browser to the SAML provider |
+| POST | `/api/v1/auth/saml/acs` | the provider | Where the provider posts its answer (form-encoded). Signs the person in and returns to `next` |
 | GET | `/api/v1/tokens` | publisher | Your tokens (never the token values) |
 | POST | `/api/v1/tokens` | publisher, session | `{ name, scopes?: ["publish"], expiresInDays?: 30 \| 90 \| 365 }` → `201 { id, token }`. The token is shown once. Scopes: `publish`, `read`, or (admins only) `sandbox`, which reaches only the sandbox endpoints and downloads |
 | DELETE | `/api/v1/tokens/:id` | publisher | Revoke |
@@ -84,7 +87,7 @@ App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`, `detail:<key>` for each [approval question](/admin/review#questions-for-the-publisher); `sbom?` (one CycloneDX or SPDX JSON file); then one or more `files`. → `{ id, version, state, approval?, sbom }` |
+| POST | `/api/v1/apps/:slug/releases` | owner | Multipart. Fields first: `version`, `channel?`, `notes?`, `os?`, `arch?`, `os:<file name>?`, `arch:<file name>?`, `detail:<key>` for each [approval question](/admin/review#questions-for-the-publisher), `rolloutPercent?` (0–100) and `rolloutTeams?` (team names or IDs, comma separated) for a [staged rollout](/publish/rollouts); `sbom?` (one CycloneDX or SPDX JSON file); then one or more `files`. → `{ id, version, state, approval?, rollout: { percent, teams }, sbom }` |
 | GET | `/api/v1/releases?state=in_review` | Review releases | Releases in a state |
 | GET | `/api/v1/approvals` | signed in | Releases waiting, with `flow`, `stage`, `details`, `decisions`, `canDecide`, and each file's `network` report. Approvers see the ones at their step; reviewers see all. Admins also get `allowedHosts` |
 | GET | `/api/v1/approvals/summary` | signed in | `{ waiting, approver }` |
@@ -92,6 +95,10 @@ App `type` is one of `generic` (shown as *File*), `windows`, `macos`, `linux`, `
 | POST | `/api/v1/releases/:id/reject` | step's approvers | `{ note }`, shown to the publisher |
 | GET | `/api/v1/releases/:id/approvals` | owner, approvers | The flow, current step, the publisher's answers and every decision |
 | POST | `/api/v1/releases/:id/yank` | Withdraw releases | Withdraw a published release |
+| PUT | `/api/v1/releases/:id/rollout` | owner, Manage apps | `{ percent, teams? }` (team names or IDs). Widen, narrow or finish a [staged rollout](/publish/rollouts); `percent: 0` needs a team → `{ percent, teams }` |
+| GET | `/api/v1/apps/:slug/rollout-teams` | owner, Manage apps | The teams a rollout can name: `{ items: [{ id, name }] }` |
+| POST | `/api/v1/apps/:slug/rollback` | owner, Manage apps | `{ version, reason? }`. Every newer live version becomes `rolled_back` and `version` is out to everyone → `{ version, rolledBack: [versions] }`. `409` if it's already the newest, or was never released |
+| POST | `/api/v1/releases/:id/restore` | owner, Manage apps | Release a rolled-back version again, to the people it was out to before → `{ state, percent }` |
 | GET | `/api/v1/releases/:id/network` | owner, Review releases | Each file's network report: `{ items: [{ id, fileName, static, sandbox, unlisted }] }` |
 | GET | `/api/v1/network-checks/queue` | admin, sandbox token | Files of releases waiting for approval with no sandbox report yet: `{ items: [{ id, fileName, sha256, size, os, arch, app, version, download, report }] }` |
 | PUT | `/api/v1/artifacts/:id/network-report` | admin, sandbox token | `{ tool, connections: [{ host?, ip?, port?, protocol? }], notes? }`. Records what a sandbox saw the file contact, replacing an earlier sandbox report → the report |
@@ -135,7 +142,20 @@ Admins only, signed in (not with API tokens), except the preview.
 | DELETE | `/api/v1/apps/:slug/review` | signed in | Delete your review |
 | DELETE | `/api/v1/reviews/:id` | admin | Moderation |
 | PUT / DELETE | `/api/v1/apps/:slug/like` | signed in | Like / unlike |
-| GET | `/api/v1/stats` | admin | Totals, installs per day (30 days), by platform, top apps |
+| GET | `/api/v1/stats` | admin | `?range=30d \| 90d \| 1y` (default `30d`) → `totals` (with `downloadsInRange`), `daily` (per day, or per week for `1y`), `byOs`, `topApps` |
+| GET | `/api/v1/stats.csv` | admin | Same `range`. One row per day, app, version and platform: `date,app,name,version,platform,installs,people` |
+| GET | `/api/v1/apps/:slug/installs` | owner | `?range=24h \| 7d \| 30d \| 90d \| 1y` (default `30d`; per hour for `24h`, per week for `1y`) → `totals` (`installs`, `people`, `allTime`), `series`, `versions` (installs and people per version), `platforms` |
+| GET | `/api/v1/apps/:slug/installs.csv` | owner | Same `range`. One row per day, version and platform: `date,version,platform,installs,people` |
+
+## Audit log
+
+People with the **See the audit log** responsibility, and admins.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/v1/audit` | Newest first: `{ items: [{ id, at, source: "web" \| "api", action, target, details, actor: { id, email, name } \| null }], next }`. Filters: `action` (end it with `.` for a whole area, such as `auth.`), `actor` (part of a name or email), `q` (part of the target, action or details), `from` and `to` (dates, `YYYY-MM-DD`), `limit` (up to 200, default 50). Pass `next` back as `before` for older events |
+| GET | `/api/v1/audit/actions` | `{ items: [{ action, count }] }`: every action recorded, with how many times |
+| GET | `/api/v1/audit.csv` | The same filters, as CSV, up to 100,000 rows. Recorded as `audit.export` |
 
 ## Announcements
 
@@ -171,7 +191,7 @@ All return `409` when the assistant isn't connected. See [AI assistant](/configu
 | POST | `/ingest/v1/events` | ingest key | See [event format](./events) |
 | GET | `/api/v1/apps/:slug/telemetry/key` | owner | `{ key }` (or `null`) |
 | POST | `/api/v1/apps/:slug/telemetry/key` | owner | Create or replace the key → `{ key }` |
-| GET | `/api/v1/apps/:slug/telemetry/summary` | owner | `?range=24h \| 7d \| 30d` → `totals`, `crashFreeSessions`, `series`, `byVersion`, `byOs`, `topEvents` |
+| GET | `/api/v1/apps/:slug/telemetry/summary` | owner | `?range=24h \| 7d \| 30d \| 90d \| 1y` → `totals`, `crashFreeSessions`, `series`, `byVersion`, `byOs`, `topEvents` |
 | GET | `/api/v1/apps/:slug/issues` | owner | `?status=open \| resolved \| ignored` (100 most recent) |
 | GET | `/api/v1/apps/:slug/issues/:id` | owner | Stack, counts by version, 20 recent reports |
 | PATCH | `/api/v1/apps/:slug/issues/:id` | owner | `{ status: "open" \| "resolved" \| "ignored" }` |

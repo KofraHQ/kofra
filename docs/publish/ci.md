@@ -36,6 +36,8 @@ app once in the browser first (see [Publish from the browser](./)).
 | `channel` | | `stable` (default), `beta`, `nightly` |
 | `notes` | | What's new |
 | `notes-file` | | Read what's new from a file instead |
+| `rollout-percent` | | Give the version to this share of people first (0–100). See [Staged rollouts](./rollouts) |
+| `rollout-teams` | | Teams that get the version first, by name, comma separated |
 | `os` | | Platform for every file, when names don't show it: `windows`, `linux`, `macos`, `android`, `ios`, `firmware`, `any` |
 | `arch` | | CPU for every file: `x64`, `arm64`, `x86`, `armv7`, `universal`, `any` |
 | `sbom` | | The build's [SBOM](./sbom) (CycloneDX or SPDX JSON). Without one, Kofra lists what your lock files name |

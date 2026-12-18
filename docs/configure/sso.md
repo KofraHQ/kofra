@@ -2,7 +2,7 @@
 
 Kofra can sign people in through your identity provider with **OpenID Connect**. It works with Microsoft Entra ID, Google Workspace, Okta, Keycloak, Authentik and anything else that publishes a `/.well-known/openid-configuration` page. A Kofra account is created the first time someone signs in.
 
-SAML isn't supported yet. Most providers offer OpenID Connect alongside SAML.
+If your provider only offers SAML, see [Single sign-on (SAML)](/configure/saml). You can turn on both.
 
 ## Set it up
 
@@ -80,3 +80,5 @@ The sign-in page shows a short message when something goes wrong, and the server
 | Couldn't sign you in | A wrong client ID or secret, a redirect URI that doesn't match exactly, or a clock that's far out |
 | That email domain isn't allowed | `KOFRA_OIDC_ALLOWED_DOMAINS` doesn't list it |
 | Your email address isn't verified | The provider says the email isn't verified |
+
+Sign-ins and failed attempts, with the reason, are also recorded in the [audit log](/admin/audit).

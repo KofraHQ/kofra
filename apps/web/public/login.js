@@ -42,13 +42,16 @@ if (methods.passwordReset && !dir) $("foot").innerHTML = `<a class="link-btn" hr
 if (dir) { $("switch").hidden = false; $("switch").addEventListener("click", () => setMode(mode === "directory" ? "local" : "directory")); setMode("directory"); }
 
 // Single sign-on: the provider's button leads. With only SSO and local accounts, the password form sits behind a link.
-const SSO_ERRORS = { expired: "That sign-in took too long. Try again.", denied: "Sign-in was cancelled.", failed: "Couldn't sign you in. Try again, or ask an admin.", unreachable: "The sign-in provider can't be reached right now.", unverified: "Your email address isn't verified with the provider.", domain: "That email domain isn't allowed to sign in here.", disabled: "This account is disabled. Ask a store admin." };
+const SSO_ERRORS = { expired: "That sign-in took too long. Try again.", denied: "Sign-in was cancelled.", failed: "Couldn't sign you in. Try again, or ask an admin.", unreachable: "The sign-in provider can't be reached right now.", unverified: "Your email address isn't verified with the provider.", domain: "That email domain isn't allowed to sign in here.", disabled: "This account is disabled. Ask a store admin.", noemail: "The sign-in provider didn't send an email address. Ask an admin to check its settings." };
 const ssoError = new URLSearchParams(location.search).get("sso_error");
 const ssoErrorHTML = ssoError ? `<div class="alert alert-danger" role="alert" style="margin-bottom:var(--s-4)">${icon("triangle-alert")}<span>${esc(SSO_ERRORS[ssoError] ?? SSO_ERRORS.failed)}</span></div>` : "";
-if (methods.oidc) {
-  const label = methods.oidc.label;
+// OpenID Connect and SAML can both be set up; each gets its own button, the first one leading.
+const providers = [["oidc", methods.oidc], ["saml", methods.saml]].filter(([, m]) => m);
+if (providers.length) {
+  const label = providers.length === 1 ? providers[0][1].label : "single sign-on";
   $("sso").hidden = false;
-  $("sso").innerHTML = `${ssoErrorHTML}<a class="btn btn-primary btn-lg auth-submit sso-btn" href="/api/v1/auth/oidc/start?next=${encodeURIComponent(next)}">${icon("shield-check")}<span>Sign in with ${esc(label)}</span></a>`;
+  $("sso").innerHTML = ssoErrorHTML + providers.map(([kind, m], i) =>
+    `<a class="btn ${i === 0 ? "btn-primary" : "btn-secondary"} btn-lg auth-submit sso-btn" href="/api/v1/auth/${kind}/start?next=${encodeURIComponent(next)}">${icon("shield-check")}<span>Sign in with ${esc(m.label)}</span></a>`).join("");
   $("title").textContent = "Sign in";
   $("lead").textContent = `Sign in to ${store.name}.`;
   if (dir) {

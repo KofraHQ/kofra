@@ -36,6 +36,7 @@ export const PERMISSIONS = [
   { key: "developers.review", label: "Decide developer requests", help: "Approves or declines requests to become a publisher." },
   { key: "access.review", label: "Decide access requests", help: "Approves or declines requests to see private apps, for every app." },
   { key: "announcements.manage", label: "Send announcements", help: "Writes announcements and sends them to everyone." },
+  { key: "audit.view", label: "See the audit log", help: "Reads and exports the record of sign-ins and changes made in the store." },
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number]["key"];
 export const PERMISSION_KEYS: string[] = PERMISSIONS.map((p) => p.key);

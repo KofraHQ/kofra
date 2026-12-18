@@ -33,6 +33,14 @@ const Event = z.object({
 const Batch = z.object({ events: z.array(Event).min(1).max(MAX_BATCH) });
 
 /** Groups errors that share a type, a message without numbers and ids, and the first stack frame. */
+/** A stack frame line: "at ...", "File \"...", "#3 ...", or "name(... :line". Written without a regular expression
+ * that backtracks, since the stack comes from the client. */
+function isFrame(l: string): boolean {
+  if (l.startsWith("at ") || l.startsWith('File "') || /^#\d/.test(l)) return true;
+  const open = l.indexOf("(");
+  return /^\w/.test(l) && open > 0 && /:\d/.test(l.slice(open));
+}
+
 export function fingerprint(e: { type: string; name?: string; message?: string; stack?: string }): { fp: string; title: string; culprit?: string } {
   const message = (e.message ?? "").split("\n")[0]!.slice(0, 300);
   const normalized = message
@@ -42,7 +50,7 @@ export function fingerprint(e: { type: string; name?: string; message?: string; 
   const frame = (e.stack ?? "")
     .split("\n")
     .map((l) => l.trim())
-    .find((l) => /^(at |File "|\w.*\(.*:\d+|#\d+)/.test(l) && !l.includes("node:internal"));
+    .find((l) => isFrame(l) && !l.includes("node:internal"));
   const culprit = frame?.replace(/:\d+(:\d+)?\)?$/, "").replace(/, line \d+/, "").slice(0, 200);
   const fp = createHash("sha1").update(`${e.type}|${e.name ?? ""}|${normalized}|${culprit ?? ""}`).digest("hex");
   const title = [e.name, message].filter(Boolean).join(": ").slice(0, 300) || "Unknown error";
@@ -122,6 +130,8 @@ const RANGES: Record<string, { interval: string; step: string; points: number }>
   "24h": { interval: "24 hours", step: "1 hour", points: 24 },
   "7d": { interval: "7 days", step: "1 day", points: 7 },
   "30d": { interval: "30 days", step: "1 day", points: 30 },
+  "90d": { interval: "90 days", step: "1 day", points: 90 },
+  "1y": { interval: "365 days", step: "1 week", points: 53 },
 };
 
 export function telemetryRoutes(app: FastifyInstance, ctx: Ctx) {

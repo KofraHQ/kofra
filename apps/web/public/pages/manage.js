@@ -61,6 +61,10 @@ export async function render(view, ctx, [slug]) {
                 <span>.msi, .exe, .deb, .rpm, .AppImage, .dmg, .apk, .vsix, .whl, firmware images…</span>
               </label>
               <ul class="pending" id="pending"></ul></div>
+            <div class="field" id="rollout-field"><span class="label">Who gets it</span>
+              <label class="switch-row"><input type="radio" name="rollout" value="all" checked><span><b>Everyone</b></span></label>
+              <label class="switch-row"><input type="radio" name="rollout" value="staged"><span><b>Some people first</b><span class="help">Start with a share of people or chosen teams, then widen it from the release list. The app's owner always gets it.</span></span></label>
+              <div id="rollout-picks" class="rollout-picks" hidden></div></div>
             <div class="field"><span class="label">SBOM <span class="optional">(optional)</span></span>
               <label class="dropzone dropzone-sm" id="sbom-drop">
                 <input type="file" id="sbom-file" accept=".json,application/json">
@@ -181,6 +185,16 @@ export async function render(view, ctx, [slug]) {
     if (glState === "connected") $("release-panel").scrollIntoView({ block: "start" });
   }
 
+  /* ---------- staged rollout ---------- */
+  let rolloutTeams;
+  const teamsForRollout = async () => rolloutTeams ??= (await api(`/api/v1/apps/${slug}/rollout-teams`)).items;
+  $("release-form").addEventListener("change", async (e) => {
+    if (e.target.name !== "rollout") return;
+    const box = $("rollout-picks");
+    box.hidden = e.target.value !== "staged";
+    if (!box.hidden && !box.childElementCount) box.innerHTML = rolloutPicks(await teamsForRollout(), { percent: 10, teams: [] }, "new");
+  });
+
   /* ---------- release upload ---------- */
   const pending = [];
   const renderPending = () => {
@@ -227,6 +241,12 @@ export async function render(view, ctx, [slug]) {
     fd.append("notes", form.notes.value);
     for (const p of pending) { fd.append(`os:${p.file.name}`, p.os); fd.append(`arch:${p.file.name}`, p.arch); }
     for (const p of pending) fd.append("files", p.file, p.file.name);
+    if (form.elements.rollout.value === "staged") {
+      const r = readPicks($("rollout-picks"));
+      if (r.problem) return fail(r.problem);
+      fd.append("rolloutPercent", String(r.percent));
+      fd.append("rolloutTeams", r.teams.join(","));
+    }
     const sbomFile = $("sbom-file").files[0];
     if (sbomFile) fd.append("sbom", sbomFile, sbomFile.name);
     const sourceProblem = picker.collect(fd);
@@ -236,7 +256,8 @@ export async function render(view, ctx, [slug]) {
     $("release-submit").disabled = true;
     try {
       const r = await upload(`/api/v1/apps/${slug}/releases`, fd, (f) => bar.firstElementChild.style.width = `${Math.round(f * 100)}%`);
-      toast(r.state === "published" ? `Version ${r.version} is live` : r.state === "scanning" ? `Version ${r.version} is being scanned. You'll get an email if it needs fixes.` : `Version ${r.version} was sent for approval${r.approval ? ` (${r.approval.flow})` : ""}`);
+      const staged = r.rollout && (r.rollout.percent < 100 || r.rollout.teams.length);
+      toast(r.state === "published" ? (staged ? `Version ${r.version} is out to ${rolloutText(r.rollout.percent, r.rollout.teams.length)}` : `Version ${r.version} is live`) : r.state === "scanning" ? `Version ${r.version} is being scanned. You'll get an email if it needs fixes.` : `Version ${r.version} was sent for approval${r.approval ? ` (${r.approval.flow})` : ""}`);
       ctx.navigate(`/manage/${slug}`, { replace: true });
     } catch (err) {
       fail(err instanceof ApiError ? `${err.message} ${err.detailText}`.trim() : "Upload failed");
@@ -403,6 +424,21 @@ export async function render(view, ctx, [slug]) {
     if (addSbom) return pickSbom(slug, addSbom, () => ctx.navigate(`/manage/${slug}`, { replace: true }));
     const scan = e.target.closest("[data-scan]")?.dataset.scan;
     if (scan) return showScanReport(view, scan, { canFix: true, onChange: () => ctx.navigate(`/manage/${slug}`, { replace: true }) });
+    const widen = e.target.closest("[data-widen]")?.dataset.widen;
+    if (widen) return showWiden(view, app.releases.find((r) => r.id === widen), await teamsForRollout(), () => ctx.navigate(`/manage/${slug}`, { replace: true }));
+    const back = e.target.closest("[data-rollback]")?.dataset.rollback;
+    if (back) return showRollback(view, app, back, () => ctx.navigate(`/manage/${slug}`, { replace: true }));
+    const again = e.target.closest("[data-restore]")?.dataset.restore;
+    if (again) {
+      const r = app.releases.find((x) => x.id === again);
+      if (!confirm(`Release version ${r.version} again? It goes back to the people it was out to before.`)) return;
+      try {
+        await api(`/api/v1/releases/${again}/restore`, { method: "POST" });
+        toast(`Version ${r.version} is out again`);
+        ctx.navigate(`/manage/${slug}`, { replace: true });
+      } catch (err) { toast(err.message, "error"); }
+      return;
+    }
     const id = e.target.closest("[data-yank]")?.dataset.yank;
     if (!id || !confirm("Withdraw this release? People won't be able to download it any more.")) return;
     try {
@@ -437,6 +473,96 @@ function suggestVersion(v) {
   return m ? `${m[1]}.${m[2]}.${+m[3] + 1}` : "";
 }
 
+/** "10% of people and 2 teams", "2 teams", "everyone". */
+function rolloutText(percent, teamCount) {
+  if (percent >= 100) return "everyone";
+  const teams = teamCount ? `${teamCount} ${teamCount === 1 ? "team" : "teams"}` : "";
+  return percent > 0 ? `${percent}% of people${teams ? ` and ${teams}` : ""}` : teams;
+}
+
+const isStaged = (r) => r.state === "published" && r.rollout && (r.rollout.percent < 100 || r.rollout.teams.length > 0);
+
+/** The share and team choices, used on the release form and in the widen dialog. */
+function rolloutPicks(teams, current, key) {
+  const chosen = new Set(current.teams.map((t) => t.id ?? t));
+  return `<div class="field"><label class="label" for="rp-percent-${key}">Share of people</label>
+      <div class="input-group rp-percent"><input class="input num" type="number" inputmode="numeric" min="0" max="100" step="1" id="rp-percent-${key}" value="${current.percent}"><span class="addon addon-end">%</span></div>
+      <p class="help">Each person is picked by a fixed draw, so the same people keep it as you widen it. Use 0% to give it only to the teams below.</p></div>
+    <div class="field"><span class="label">Teams that get it now <span class="optional">(optional)</span></span>
+      ${teams.length ? `<div class="chip-row">${teams.map((t) => `<label class="check-pill"><input type="checkbox" value="${esc(t.id)}" ${chosen.has(t.id) ? "checked" : ""}><span>${esc(t.name)}</span></label>`).join("")}</div>`
+        : `<p class="help">This store has no teams yet, so only the share above applies.</p>`}</div>`;
+}
+
+function readPicks(root) {
+  const el = root.querySelector('input[type="number"]');
+  const percent = Number(el.value);
+  const teams = [...root.querySelectorAll('input[type="checkbox"]:checked')].map((i) => i.value);
+  if (el.value === "" || !Number.isInteger(percent) || percent < 0 || percent > 100) return { problem: "Share of people: use a whole number from 0 to 100" };
+  if (percent === 0 && !teams.length) return { problem: "Pick a share above 0% or at least one team" };
+  return { percent, teams };
+}
+
+function dialogIn(view, id) {
+  let d = view.querySelector(`#${id}`);
+  if (!d) { d = document.createElement("dialog"); d.className = "modal"; d.id = id; view.append(d); }
+  return d;
+}
+
+/** Widen (or narrow) a staged version, or release it to everyone. */
+function showWiden(view, rel, teams, done) {
+  const d = dialogIn(view, "widen-dialog");
+  d.innerHTML = `<form novalidate><h2>Roll out version ${esc(rel.version)}</h2>
+    <p>It's out to ${esc(rolloutText(rel.rollout.percent, rel.rollout.teams.length))} now.</p>
+    <div class="rollout-picks">${rolloutPicks(teams, rel.rollout, "widen")}</div>
+    <div role="alert" class="rollout-msg"></div>
+    <div class="form-actions"><button class="btn btn-secondary rp-everyone" type="button" data-everyone>Release to everyone</button>
+      <button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save</button></div></form>`;
+  const form = d.querySelector("form"), msg = d.querySelector(".rollout-msg");
+  const save = async (body) => {
+    try {
+      await api(`/api/v1/releases/${rel.id}/rollout`, { method: "PUT", body });
+      d.close();
+      toast(body.percent >= 100 ? `Version ${rel.version} is out to everyone` : `Version ${rel.version} is out to ${rolloutText(body.percent, body.teams.length)}`);
+      done();
+    } catch (err) { msg.innerHTML = `<p class="check-line bad">${icon("triangle-alert")}<span></span></p>`; msg.querySelector("span").textContent = `${err.message} ${err.detailText ?? ""}`.trim(); }
+  };
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const r = readPicks(form);
+    if (r.problem) { msg.innerHTML = `<p class="check-line bad">${icon("triangle-alert")}<span></span></p>`; msg.querySelector("span").textContent = r.problem; return; }
+    save({ percent: r.percent, teams: r.teams });
+  });
+  d.querySelector("[data-everyone]").addEventListener("click", () => save({ percent: 100, teams: [] }));
+  d.querySelector("[data-close]").addEventListener("click", () => d.close());
+  d.showModal();
+}
+
+/** Make an earlier version the newest again. Every newer live version is taken out of use. */
+function showRollback(view, app, version, done) {
+  const target = app.releases.find((r) => r.version === version);
+  const newer = app.releases.filter((r) => r.state === "published" && r.publishedAt > target.publishedAt).map((r) => r.version);
+  const d = dialogIn(view, "rollback-dialog");
+  d.innerHTML = `<form novalidate><h2>Roll back to version ${esc(version)}?</h2>
+    <p>${newer.length === 1 ? `Version ${esc(newer[0])} is` : `Versions ${newer.map(esc).join(", ")} are`} taken out of use, and everyone gets ${esc(version)} again. You can release ${newer.length === 1 ? "it" : "them"} again later from this list.</p>
+    <div class="field"><label class="label" for="rollback-reason">Reason <span class="optional">(optional)</span></label>
+      <textarea class="input textarea" id="rollback-reason" rows="2" maxlength="500" placeholder="For example: crashes on start for some people"></textarea>
+      <p class="help">Kept in the audit log and shown beside the rolled-back version.</p></div>
+    <div role="alert" class="rollout-msg"></div>
+    <div class="form-actions"><button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit">Roll back</button></div></form>`;
+  const form = d.querySelector("form"), msg = d.querySelector(".rollout-msg");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/v1/apps/${app.slug}/rollback`, { method: "POST", body: { version, reason: form.querySelector("textarea").value.trim() || undefined } });
+      d.close();
+      toast(`Rolled back to version ${version}`);
+      done();
+    } catch (err) { msg.innerHTML = `<p class="check-line bad">${icon("triangle-alert")}<span></span></p>`; msg.querySelector("span").textContent = `${err.message} ${err.detailText ?? ""}`.trim(); }
+  });
+  d.querySelector("[data-close]").addEventListener("click", () => d.close());
+  d.showModal();
+}
+
 /** A release's approval record: its steps, the publisher's answers and every decision. */
 async function showApprovals(view, id) {
   const a = await api(`/api/v1/releases/${id}/approvals`);
@@ -455,16 +581,19 @@ const scanFailText = (c) => [["critical", "Critical"], ["high", "High"], ["mediu
 
 function releaseList(app, isAdmin) {
   if (!app.releases.length) return `<p class="text-muted">No releases yet.</p>`;
-  const STATE = { published: ["badge-success", "Live"], scanning: ["badge-info", "Scanning"], scan_failed: ["badge-danger", "Needs fixes"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"] };
+  const STATE = { published: ["badge-success", "Live"], scanning: ["badge-info", "Scanning"], scan_failed: ["badge-danger", "Needs fixes"], in_review: ["badge-warning", "In review"], rejected: ["badge-danger", "Rejected"], yanked: ["badge-danger", "Withdrawn"], deprecated: ["", "Deprecated"], rolled_back: ["badge-warning", "Rolled back"] };
+  const live = app.releases.filter((r) => r.state === "published" && r.publishedAt);
+  const hasNewerLive = (r) => r.publishedAt && live.some((x) => x.id !== r.id && x.publishedAt > r.publishedAt);
+  const teamNames = (r) => r.rollout.teams.map((t) => t.name).join(", ");
   const files = (r) => `<span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span>${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span>`;
   const sbom = (r) => `<span>${r.sbom ? `SBOM <a href="${esc(sbomHref(app, r))}" download title="${r.sbom.origin === "publisher" ? "From your build" : "Made by Kofra"}">${r.sbom.components} ${r.sbom.components === 1 ? "component" : "components"}</a>` : "No SBOM"}${["yanked", "rejected"].includes(r.state) ? "" : ` <button class="link-btn" type="button" data-sbom-add="${esc(r.version)}">${r.sbom ? "Replace" : "Add"}</button>`}</span>`;
   return `<ul class="rel-list">
     ${app.releases.map((r) => `<li class="rel-row">
       <div class="rel-main">
-        <div class="rel-title"><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? `<span class="badge">${esc(r.channel)}</span>` : ""}<span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span></div>
-        <div class="rel-meta"><span>${esc(date(r.publishedAt ?? r.createdAt))}</span>${files(r)}${sbom(r)}</div>
-        ${r.reviewNote && r.state === "rejected" ? `<p class="help">${esc(r.reviewNote)}</p>` : ""}${r.state === "scan_failed" && r.scan?.counts ? `<p class="help">${scanFailText(r.scan.counts)}</p>` : ""}${r.state === "scanning" && r.scan?.status === "error" ? `<p class="help">The scan couldn't run</p>` : ""}
+        <div class="rel-title"><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? `<span class="badge">${esc(r.channel)}</span>` : ""}${isStaged(r) ? `<span class="badge badge-dot badge-info">Rolling out</span>` : `<span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>`}</div>
+        <div class="rel-meta"><span>${esc(date(r.publishedAt ?? r.createdAt))}</span>${files(r)}${sbom(r)}${isStaged(r) ? `<span>To ${r.rollout.percent > 0 ? `${r.rollout.percent}% of people` : "only"}${r.rollout.teams.length ? `${r.rollout.percent > 0 ? " and " : " "}${esc(teamNames(r))}` : ""}</span>` : ""}</div>
+        ${r.state === "rolled_back" ? `<p class="help">Rolled back ${esc(date(r.rolledBackAt))}${r.rollbackNote ? `: ${esc(r.rollbackNote)}` : ""}</p>` : ""}${r.reviewNote && r.state === "rejected" ? `<p class="help">${esc(r.reviewNote)}</p>` : ""}${r.state === "scan_failed" && r.scan?.counts ? `<p class="help">${scanFailText(r.scan.counts)}</p>` : ""}${r.state === "scanning" && r.scan?.status === "error" ? `<p class="help">The scan couldn't run</p>` : ""}
       </div>
-      <div class="rel-actions">${r.scan ? `<button class="btn ${r.state === "scan_failed" ? "btn-secondary" : "btn-ghost"} btn-sm" type="button" data-scan="${r.id}">${icon("shield-check", "icon-sm")}<span>${r.state === "scan_failed" ? "Fix" : "Scan"}</span></button>` : ""}${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</div>
+      <div class="rel-actions">${r.scan ? `<button class="btn ${r.state === "scan_failed" ? "btn-secondary" : "btn-ghost"} btn-sm" type="button" data-scan="${r.id}">${icon("shield-check", "icon-sm")}<span>${r.state === "scan_failed" ? "Fix" : "Scan"}</span></button>` : ""}${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}${isStaged(r) ? `<button class="btn btn-secondary btn-sm" type="button" data-widen="${r.id}">${icon("users", "icon-sm")}<span>Widen</span></button>` : ""}${["published", "deprecated"].includes(r.state) && hasNewerLive(r) ? `<button class="btn btn-ghost btn-sm" type="button" data-rollback="${esc(r.version)}">${icon("history", "icon-sm")}<span>Roll back to this</span></button>` : ""}${r.state === "rolled_back" ? `<button class="btn btn-ghost btn-sm" type="button" data-restore="${r.id}">${icon("refresh-cw", "icon-sm")}<span>Release again</span></button>` : ""}${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</div>
     </li>`).join("")}</ul>`;
 }

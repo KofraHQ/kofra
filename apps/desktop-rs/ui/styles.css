@@ -396,6 +396,11 @@ textarea.input { height: auto; min-height: 90px; padding: 10px 12px; resize: ver
   padding: 6px 4px 16px; margin: -6px -4px -10px; scrollbar-width: none;
 }
 .shelf-track::-webkit-scrollbar { display: none; }
+/* A card cut by the edge fades out, so the row reads as "scroll for more" and not as clipped. */
+.shelf.more-right .shelf-track { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 72px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 72px), transparent); }
+.shelf.more-left .shelf-track { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 72px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 72px), transparent); }
+.shelf.more-left.more-right .shelf-track { -webkit-mask-image: linear-gradient(to right, transparent, #000 72px, #000 calc(100% - 72px), transparent); mask-image: linear-gradient(to right, transparent, #000 72px, #000 calc(100% - 72px), transparent); }
+.shelf:not(.more-right) .shelf-btn.next, .shelf:not(.more-left) .shelf-btn.prev { visibility: hidden; }
 .shelf-btn {
   position: absolute; top: 50%; z-index: 2; width: 36px; height: 36px; margin-top: -22px; border-radius: 50%;
   border: 1px solid var(--card-stroke); background: var(--card); box-shadow: var(--shadow-2); cursor: pointer;
