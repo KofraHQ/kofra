@@ -10,9 +10,18 @@
 const state = { cfg: null, queue: [], timer: null, sessionId: null, deviceId: null };
 const isNode = typeof process !== "undefined" && !!process.versions?.node && typeof window === "undefined";
 
+let uuidCount = 0;
 function uuid() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => ((Math.random() * 16) | (c === "x" ? 0 : 8)).toString(16));
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  // Older runtimes: a version 4 UUID from the platform's secure random numbers.
+  const b = new Uint8Array(16);
+  if (c?.getRandomValues) c.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = (Date.now() / 2 ** (i % 6) + ++uuidCount * 131 + i * 17) & 255; // no secure source at all: unique, not secret
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 /** A random ID per installation, kept so returning users count once. Never personal data. */

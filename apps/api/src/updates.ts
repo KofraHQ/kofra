@@ -2,11 +2,13 @@ import { execFile as execFileCb } from "node:child_process";
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Config } from "./config.js";
 import { type Ctx, HttpError, requireUser } from "./http.js";
 import { VERSION } from "./version.js";
+import { limiterOptions } from "./rate-limit.js";
 
 /*
  * Updating Kofra from its GitHub releases. The server only *looks* (latest release) and
@@ -219,33 +221,37 @@ export function updateRoutes(app: FastifyInstance, ctx: Ctx, opts: { fetch?: Fet
     };
   });
 
-  app.post("/api/v1/admin/update", async (req, reply) => {
-    const user = requireUser(req, "admin");
-    const { version } = z.object({ version: z.string().regex(RELEASE_VERSION) }).parse(req.body);
-    const reason = blocker();
-    if (reason) throw new HttpError(409, reason);
-    const { latest } = await check(false);
-    if (!latest || latest.version !== version) throw new HttpError(409, "That isn't the latest version. Reload the page to see what's current.");
-    if (compareVersions(version, VERSION) <= 0) throw new HttpError(409, "Kofra is already up to date.");
-    const running = effective(await readStatus(config));
-    if (running && ACTIVE.includes(running.state)) throw new HttpError(409, "An update is already in progress.");
+  app.register(async (scope) => {
+    await scope.register(rateLimit, limiterOptions());
+    const limit = { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } };
+    scope.post("/api/v1/admin/update", limit, async (req, reply) => {
+      const user = requireUser(req, "admin");
+      const { version } = z.object({ version: z.string().regex(RELEASE_VERSION) }).parse(req.body);
+      const reason = blocker();
+      if (reason) throw new HttpError(409, reason);
+      const { latest } = await check(false);
+      if (!latest || latest.version !== version) throw new HttpError(409, "That isn't the latest version. Reload the page to see what's current.");
+      if (compareVersions(version, VERSION) <= 0) throw new HttpError(409, "Kofra is already up to date.");
+      const running = effective(await readStatus(config));
+      if (running && ACTIVE.includes(running.state)) throw new HttpError(409, "An update is already in progress.");
 
-    await writeStatus(config, { state: "queued", version, message: "Waiting for the updater to start" });
-    const file = requestFile(config);
-    await writeFile(`${file}.tmp`, JSON.stringify({ version, requestedAt: new Date().toISOString() }), { mode: 0o644 });
-    await rename(`${file}.tmp`, file); // on Linux a systemd path unit starts the updater when this appears
-    try {
-      if (config.installMethod === "msi") await startWindowsUpdater(config);
-    } catch (err) {
-      await writeStatus(config, { state: "failed", version, message: "The updater couldn't be started. Your data is unchanged." });
-      req.log.error({ err }, "starting the updater failed");
-      throw new HttpError(500, "The updater couldn't be started");
-    }
-    await ctx.db.query(
-      "INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, $2, 'web', 'update.request', $3, $4, md5($3 || now()::text))",
-      [user.storeId, user.id, `kofra@${version}`, { from: VERSION }],
-    );
-    return reply.code(202).send({ ok: true });
+      await writeStatus(config, { state: "queued", version, message: "Waiting for the updater to start" });
+      const file = requestFile(config);
+      await writeFile(`${file}.tmp`, JSON.stringify({ version, requestedAt: new Date().toISOString() }), { mode: 0o644 });
+      await rename(`${file}.tmp`, file); // on Linux a systemd path unit starts the updater when this appears
+      try {
+        if (config.installMethod === "msi") await startWindowsUpdater(config);
+      } catch (err) {
+        await writeStatus(config, { state: "failed", version, message: "The updater couldn't be started. Your data is unchanged." });
+        req.log.error({ err }, "starting the updater failed");
+        throw new HttpError(500, "The updater couldn't be started");
+      }
+      await ctx.db.query(
+        "INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, $2, 'web', 'update.request', $3, $4, md5($3 || now()::text))",
+        [user.storeId, user.id, `kofra@${version}`, { from: VERSION }],
+      );
+      return reply.code(202).send({ ok: true });
+    });
   });
 }
 

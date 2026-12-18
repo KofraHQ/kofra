@@ -5,11 +5,12 @@ import { loadConfig, setupTokenFile } from "./config.js";
 import { migrate, openDb } from "./db.js";
 import { cleanImportWork, importBuiltIn } from "./import-builtin.js";
 import { seedDemo } from "./demo.js";
-import { hashPassword, newToken } from "./passwords.js";
+import { hashPassword } from "./passwords.js";
 import { S3Storage } from "./s3.js";
 import { LocalStorage } from "./storage.js";
 import { applyUpdate } from "./updater.js";
 import { VERSION } from "./version.js";
+import { askNewPassword } from "./prompt.js";
 
 
 const HELP = `Kofra ${VERSION} — self-hosted app store
@@ -18,7 +19,7 @@ Usage: kofra [command]
 
   serve                       Start the server (default)
   migrate                     Apply database migrations and exit
-  reset-password <email>      Set a new random password for a local account
+  reset-password <email>      Set a new password for a local account (typed in, or read from standard input)
   copy-files-to-s3            Upload the files stored on this server to the S3 bucket
   apply-update                Install the update an admin requested (run by the system updater)
   apply-update --package F    Install a local Kofra .deb the same way (as root)
@@ -72,9 +73,10 @@ async function main() {
   if (command === "reset-password") {
     const email = args[0];
     if (!email) throw new Error("Usage: kofra reset-password <email>");
-    const password = newToken(12);
+    // The new password is typed in (or piped in), never printed, so it stays out of terminal logs.
+    const password = await askNewPassword();
     const rows = await db.query("UPDATE users SET password_hash = $2 WHERE lower(email) = lower($1) AND auth_source = 'local' RETURNING id", [email, await hashPassword(password)]);
-    console.log(rows.length ? `New password for ${email}: ${password}` : `No local account with email ${email}`);
+    console.log(rows.length ? `Password changed for ${email}. They are signed out everywhere.` : `No local account with email ${email}`);
     if (rows.length) await db.query("DELETE FROM sessions WHERE user_id = $1", [(rows[0] as { id: string }).id]);
     return db.close();
   }
