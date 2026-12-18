@@ -1137,6 +1137,13 @@ td .select-sm { min-width: 120px; }
 
 .team-picks { display: grid; gap: var(--s-2); margin: var(--s-3) 0 0 var(--s-6); }
 .team-picks[hidden] { display: none; }
+/* Staged rollout: share of people and teams, on the release form and in the widen dialog */
+.rollout-picks { margin: var(--s-3) 0 0 var(--s-6); padding-left: var(--s-4); border-left: 2px solid var(--kofra-color-border); }
+.rollout-picks[hidden] { display: none; }
+.modal .rollout-picks { margin-left: 0; padding-left: 0; border-left: 0; }
+.rollout-picks .field + .field { margin-top: var(--s-4); }
+.rp-percent { max-width: 140px; }
+.rp-everyone { margin-right: auto; }
 .private-note { display: flex; align-items: center; gap: 6px; margin-top: var(--s-1); font-size: var(--fs-sm); color: var(--kofra-color-muted); }
 .team-row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
 .team-row + .team-row { border-top: 1px solid var(--kofra-color-border); }

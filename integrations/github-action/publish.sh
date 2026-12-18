@@ -23,6 +23,9 @@ notes="${KOFRA_NOTES:-}"
 if [ -n "${KOFRA_NOTES_FILE:-}" ]; then notes="$(cat "$KOFRA_NOTES_FILE")"; fi
 
 args=(-F "version=$version" -F "channel=${KOFRA_CHANNEL:-stable}" -F "source=${KOFRA_SOURCE:-ci}" --form-string "notes=$notes")
+# Staged rollout (optional): KOFRA_ROLLOUT_PERCENT (0-100) and KOFRA_ROLLOUT_TEAMS (team names, comma separated).
+[ -n "${KOFRA_ROLLOUT_PERCENT:-}" ] && args+=(--form-string "rolloutPercent=$KOFRA_ROLLOUT_PERCENT")
+[ -n "${KOFRA_ROLLOUT_TEAMS:-}" ] && args+=(--form-string "rolloutTeams=$KOFRA_ROLLOUT_TEAMS")
 [ -n "${KOFRA_OS:-}" ] && args+=(-F "os=$KOFRA_OS")
 [ -n "${KOFRA_ARCH:-}" ] && args+=(-F "arch=$KOFRA_ARCH")
 for f in "${files[@]}"; do

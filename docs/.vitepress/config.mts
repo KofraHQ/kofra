@@ -104,6 +104,7 @@ export default defineConfig({
           { text: "Publish from the browser", link: "/publish/" },
           { text: "Platform detection", link: "/publish/platforms" },
           { text: "Publish from CI", link: "/publish/ci" },
+          { text: "Staged rollouts and rollback", link: "/publish/rollouts" },
           { text: "API tokens", link: "/publish/tokens" },
           { text: "AI writing help", link: "/publish/ai" },
         ],

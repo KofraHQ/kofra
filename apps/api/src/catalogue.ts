@@ -9,6 +9,7 @@ import { queueScan, runScans, scanSummaries, scanningOn } from "./scan.js";
 import { fetchSource, saveSnapshot, sourceRequestOf, sourceSettingsOf } from "./source.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
 import { mustSignIn, policyOf, publicStore } from "./store.js";
+import { offeredSql, rolloutOfUpload } from "./rollout.js";
 import { accessSql, canSeeApp, hasAccess, visibleSql } from "./teams.js";
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
@@ -150,7 +151,7 @@ const LIST_SQL = `
     JOIN listings l ON l.app_id = a.id AND l.locale = 'en'
     LEFT JOIN users u ON u.id = a.owner_id
     LEFT JOIN LATERAL (
-      SELECT * FROM releases r WHERE r.app_id = a.id AND r.state = 'published'
+      SELECT * FROM releases r WHERE r.app_id = a.id AND r.state = 'published' AND /*offered*/true
        ORDER BY r.published_at DESC LIMIT 1) r ON true
     LEFT JOIN LATERAL (
       SELECT json_agg(json_build_object('id', f.id, 'fileName', f.file_name, 'os', f.os, 'arch', f.arch, 'size', f.size, 'sha256', f.sha256, 'signed', f.signer_fingerprint IS NOT NULL) ORDER BY f.file_name) AS files
@@ -204,7 +205,8 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     const client = clientOf(req);
     const params: unknown[] = [store.id];
     // "locked" marks requestable apps this person can't use yet.
-    let sql = LIST_SQL.replace("l.description, a.visibility", `l.description, a.visibility, (NOT ${accessSql(user, params)}) AS locked`);
+    let sql = LIST_SQL.replace("l.description, a.visibility", `l.description, a.visibility, (NOT ${accessSql(user, params)}) AS locked`)
+      .replace("/*offered*/true", offeredSql(user, params));
     sql += visibleSql(user, params);
     if (req.query.mine === "1") {
       const u = requirePublisherOr(req, "apps.manage");
@@ -293,22 +295,30 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       [a.id],
     );
     const owner = a.owner_id ? await ctx.db.one<{ name: string | null; email: string }>("SELECT name, email FROM users WHERE id = $1", [a.owner_id]) : undefined;
-    const states = manage ? ["published", "scanning", "scan_failed", "in_review", "rejected", "deprecated", "yanked"] : ["published", "deprecated"];
-    const releases = await ctx.db.query<{ id: string; files: ListRow["files"]; state: string }>(
+    const states = manage ? ["published", "scanning", "scan_failed", "in_review", "rejected", "deprecated", "yanked", "rolled_back"] : ["published", "deprecated"];
+    const params: unknown[] = [a.id, states];
+    let offered = offeredSql(user, params, "r", "$OWNER");
+    if (offered.includes("$OWNER")) { params.push(a.owner_id); offered = offered.replaceAll("$OWNER", `$${params.length}::uuid`); }
+    const all = await ctx.db.query<{ id: string; files: ListRow["files"]; state: string; offered: boolean; rollout?: unknown }>(
       `SELECT r.id, r.version, r.channel, r.state, r.notes, r.source, r.review_note AS "reviewNote", r.approval_flow IS NOT NULL AS approved,
-              r.published_at AS "publishedAt", r.created_at AS "createdAt",
+              r.published_at AS "publishedAt", r.created_at AS "createdAt", ${offered} AS offered,
+              json_build_object('percent', r.rollout_percent, 'teams', coalesce((SELECT json_agg(json_build_object('id', t.id, 'name', t.name) ORDER BY lower(t.name))
+                FROM teams t WHERE t.id = ANY(r.rollout_teams)), '[]'::json)) AS rollout,
+              r.rolled_back_at AS "rolledBackAt", r.rollback_note AS "rollbackNote",
               coalesce((SELECT json_agg(json_build_object('id', f.id, 'fileName', f.file_name, 'os', f.os, 'arch', f.arch,
                          'size', f.size, 'sha256', f.sha256, 'signed', f.signer_fingerprint IS NOT NULL) ORDER BY f.os, f.arch)
                          FROM artifacts f WHERE f.release_id = r.id), '[]'::json) AS files
          FROM releases r WHERE r.app_id = $1 AND r.state = ANY($2)
         ORDER BY coalesce(r.published_at, r.created_at) DESC`,
-      [a.id, states],
+      params,
     );
+    // A staged version is listed only for the people it's out to; the people who look after the app see every one, with its rollout.
+    const releases = manage ? all : all.filter((r) => r.state !== "published" || r.offered).map(({ rollout: _rollout, ...r }) => r);
     if (manage) {
       const scans = await scanSummaries(ctx, releases.map((r) => r.id));
       for (const r of releases) (r as Record<string, unknown>).scan = scans.get(r.id) ?? null;
     }
-    const latest = releases.find((r) => r.state === "published");
+    const latest = releases.find((r) => r.state === "published" && r.offered);
     const client = clientOf(req);
     const match = latest ? pickArtifact(latest.files, client) : undefined;
     const screenshots = await ctx.db.query<{ id: string; caption: string | null }>(
@@ -543,6 +553,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     if (await ctx.db.one("SELECT 1 FROM releases WHERE app_id = $1 AND version = $2", [a.id, version])) {
       throw new HttpError(409, `Version ${version} already exists. Published versions can't be replaced; use a new version number.`);
     }
+    const rollout = await rolloutOfUpload(ctx, a.store_id, fields);
     const source = sourceReq ? await fetchSource(ctx, u, sourceReq) : undefined;
     const state = scanner ? "scanning" : flow ? "in_review" : "published";
 
@@ -551,10 +562,11 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
         throw new HttpError(409, `Version ${version} already exists. Published versions can't be replaced; use a new version number.`);
       }
       const r = await db.one<{ id: string }>(
-        `INSERT INTO releases (store_id, app_id, version, channel, state, notes, source, created_by, published_at, approval_flow, approval_stage, details)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5 = 'published' THEN now() END, $9, $10, $11) RETURNING id`,
+        `INSERT INTO releases (store_id, app_id, version, channel, state, notes, source, created_by, published_at, approval_flow, approval_stage, details,
+                               rollout_percent, rollout_teams)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5 = 'published' THEN now() END, $9, $10, $11, $12, $13) RETURNING id`,
         [a.store_id, a.id, version, channel, state, fields.notes?.trim() || null, via, u.id,
-          flow ? JSON.stringify(flow) : null, flow ? 0 : null, details ? JSON.stringify(details) : null],
+          flow ? JSON.stringify(flow) : null, flow ? 0 : null, details ? JSON.stringify(details) : null, rollout.percent, rollout.teams],
       );
       const artifactIds: string[] = [];
       for (const f of files) {
@@ -577,7 +589,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       }
       await db.query(
         "INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, $2, $3, 'release.create', $4, $5, md5($4 || now()::text))",
-        [a.store_id, u.id, via, `${a.slug}@${version}`, { state, files: files.length, flow: flow?.name, source: source ? { kind: source.kind, revision: source.revision } : undefined }],
+        [a.store_id, u.id, via, `${a.slug}@${version}`, { state, files: files.length, flow: flow?.name, rollout: rollout.percent < 100 ? { percent: rollout.percent, teams: rollout.teams.length } : undefined, source: source ? { kind: source.kind, revision: source.revision } : undefined }],
       );
       return r!;
     });
@@ -588,7 +600,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       notifyStage(ctx, a.store_id, { id: release.id, version, app_name: name, slug: a.slug, flow, stage: 0, created_by: u.id });
     }
     return reply.code(201).send({
-      id: release.id, version, state, url: `/apps/${a.slug}`,
+      id: release.id, version, state, url: `/apps/${a.slug}`, rollout: { percent: rollout.percent, teams: rollout.teams },
       ...(source ? { source: { kind: source.kind, repo: source.repo, ref: source.ref, revision: source.revision } } : {}),
       ...(flow ? { approval: { flow: flow.name, stages: flow.stages.map((s) => s.name) } } : {}),
     });
@@ -640,9 +652,13 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = await loadApp(ctx, req.params.slug, req);
     if (u.id === a.owner_id) throw new HttpError(403, "You can't review your own app");
     const body = ReviewBody.parse(req.body);
+    // The version this person is offered, so a review of a staged version is tied to it only for the people who have it.
+    const vparams: unknown[] = [a.id];
+    let offered = offeredSql(u, vparams, "r", "$OWNER");
+    if (offered.includes("$OWNER")) { vparams.push(a.owner_id); offered = offered.replaceAll("$OWNER", `$${vparams.length}::uuid`); }
     const latest = await ctx.db.one<{ version: string }>(
-      "SELECT version FROM releases WHERE app_id = $1 AND state = 'published' ORDER BY published_at DESC LIMIT 1",
-      [a.id],
+      `SELECT r.version FROM releases r WHERE r.app_id = $1 AND r.state = 'published' AND ${offered} ORDER BY r.published_at DESC LIMIT 1`,
+      vparams,
     );
     await ctx.db.query(
       `INSERT INTO reviews (store_id, app_id, user_id, rating, body, version) VALUES ($1, $2, $3, $4, $5, $6)

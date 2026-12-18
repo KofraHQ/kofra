@@ -8,6 +8,7 @@ import { announcementRoutes } from "./announcements.js";
 import { authRoutes, installAuth } from "./auth.js";
 import { clientSignInRoutes } from "./client-sign-in.js";
 import { catalogueRoutes } from "./catalogue.js";
+import { rolloutRoutes } from "./rollout.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import { mailRoutes } from "./mail.js";
@@ -116,6 +117,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   repoRoutes(app, ctx);
   vscodeGalleryRoutes(app, ctx);
   catalogueRoutes(app, ctx);
+  rolloutRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);
   startRetention(app, ctx);
