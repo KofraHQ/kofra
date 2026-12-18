@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { type LdapConfig, ldapFromSettings, readLayers, resolveBase } from "./config.js";
+import { type LdapConfig, certInfo, ldapFromSettings, readLayers, resolveBase, splitCerts } from "./config.js";
 import { ldapProbe } from "./ldap.js";
 import { type Ctx, HttpError, requireUser } from "./http.js";
 import { safeEqual } from "./passwords.js";
@@ -38,6 +38,7 @@ export const GROUPS: Array<{ id: string; title: string; blurb: string }> = [
   { id: "database", title: "Database", blurb: "Built-in database, or your own PostgreSQL for larger teams." },
   { id: "storage", title: "File storage", blurb: "Where release files are kept: this server's disk, or an S3-compatible bucket." },
   { id: "oidc", title: "Single sign-on (OpenID Connect)", blurb: "Let people sign in with Microsoft Entra ID, Google, Okta, Keycloak and similar." },
+  { id: "saml", title: "Single sign-on (SAML 2.0)", blurb: "Let people sign in with ADFS, Shibboleth, Okta, Entra ID, PingFederate and other SAML providers. Give your provider this store's metadata: the public address followed by /api/v1/auth/saml/metadata." },
   { id: "ldap", title: "Directory sign-in (LDAP / Active Directory)", blurb: "Let people sign in with their company directory account." },
 ];
 
@@ -71,6 +72,16 @@ export const FIELDS: Field[] = [
   F("oidc", "KOFRA_OIDC_ADMIN_GROUP", "Admin group", "text", "Members of this group become admins. Optional.", {}),
   F("oidc", "KOFRA_OIDC_PUBLISHER_GROUP", "Publisher group", "text", "Members of this group can publish. Optional.", {}),
   F("oidc", "KOFRA_OIDC_ALLOWED_DOMAINS", "Allowed email domains", "text", "Comma separated, for example acme.com,acme.org. Empty allows any.", {}),
+  F("saml", "KOFRA_SAML_ENTRY_POINT", "Sign-in address", "url", "The provider's single sign-on address for the HTTP-Redirect binding, from its metadata.", { placeholder: "https://idp.example.com/adfs/ls/" }),
+  F("saml", "KOFRA_SAML_IDP_CERT", "Signing certificate", "text", "The provider's token-signing certificate as one line of base64 (the X509Certificate value in its metadata). Separate two with a comma while a certificate is being replaced.", {}),
+  F("saml", "KOFRA_SAML_IDP_ISSUER", "Provider entity ID", "text", "Optional. When set, answers from any other provider are refused.", { placeholder: "http://adfs.example.com/adfs/services/trust" }),
+  F("saml", "KOFRA_SAML_ENTITY_ID", "This store's entity ID", "text", "Optional. Defaults to the metadata address.", {}),
+  F("saml", "KOFRA_SAML_LABEL", "Button label", "text", "Shown on the sign-in page.", { default: "Company sign-in" }),
+  F("saml", "KOFRA_SAML_EMAIL_ATTRIBUTE", "Email attribute", "text", "Optional. Common names, and the name ID, are tried when this is empty.", {}),
+  F("saml", "KOFRA_SAML_GROUPS_ATTRIBUTE", "Groups attribute", "text", "The attribute that lists the person's groups.", { default: "groups" }),
+  F("saml", "KOFRA_SAML_ADMIN_GROUP", "Admin group", "text", "Members of this group become admins. Optional.", {}),
+  F("saml", "KOFRA_SAML_PUBLISHER_GROUP", "Publisher group", "text", "Members of this group can publish. Optional.", {}),
+  F("saml", "KOFRA_SAML_ALLOWED_DOMAINS", "Allowed email domains", "text", "Comma separated, for example acme.com,acme.org. Empty allows any.", {}),
   F("ldap", "KOFRA_LDAP_URL", "Server address", "text", "ldap://dc.example.com (389), ldaps://dc.example.com:636, or an Active Directory Global Catalog on 3268 (ldap) or 3269 (ldaps), which can find people in every domain of the forest.", { placeholder: "ldaps://dc.example.com" }),
   F("ldap", "KOFRA_LDAP_MODE", "How passwords are checked", "select", "search: a service account (or an anonymous search) finds the person, then their password is checked. direct: Kofra signs in as the person straight away, so no service account is needed; usual for Active Directory.", { options: ["search", "direct"], default: "search" }),
   F("ldap", "KOFRA_LDAP_BIND_TEMPLATE", "Sign-in name format (direct)", "text", "How what people type becomes the name the directory checks. {{username}} is the bare name (jdoe, from jdoe, jdoe@corp.example.com or CORP\\jdoe); {{upn}} is jdoe@ plus the typed or default domain. Examples: {{upn}}, {{username}}@corp.example.com, CORP\\{{username}}, uid={{username}},ou=people,dc=example,dc=com. Needed in direct mode.", { placeholder: "{{username}}@corp.example.com" }),
@@ -122,6 +133,11 @@ export function validate(values: Record<string, string>): Record<string, string>
   url("KOFRA_PUBLIC_URL", ["http:", "https:"], "an address starting with http:// or https://");
   url("KOFRA_S3_ENDPOINT", ["http:", "https:"], "an address starting with http:// or https://");
   url("KOFRA_OIDC_ISSUER", ["http:", "https:"], "an address starting with https://");
+  url("KOFRA_SAML_ENTRY_POINT", ["http:", "https:"], "an address starting with https://");
+  if (v("KOFRA_SAML_IDP_CERT")) {
+    const bad = splitCerts(v("KOFRA_SAML_IDP_CERT")).find((c) => !certInfo(c));
+    if (bad !== undefined) err.KOFRA_SAML_IDP_CERT = "That isn't a certificate. Paste the base64 text between BEGIN CERTIFICATE and END CERTIFICATE, on one line.";
+  }
   if (!err.KOFRA_PUBLIC_URL) {
     try { resolveBase(v("KOFRA_PUBLIC_URL") || undefined, v("KOFRA_BASE_PATH") || undefined); }
     catch (e) { err[v("KOFRA_BASE_PATH") ? "KOFRA_BASE_PATH" : "KOFRA_PUBLIC_URL"] = (e as Error).message.replace(/^KOFRA_(BASE_PATH|PUBLIC_URL)/, "The path"); }
@@ -155,6 +171,8 @@ export function validate(values: Record<string, string>): Record<string, string>
   if (s3.some((k) => v(k))) for (const k of s3) if (!v(k) && !err[k]) err[k] = "Needed for S3 storage: set the bucket and both keys, or clear them all.";
   const oidc = ["KOFRA_OIDC_ISSUER", "KOFRA_OIDC_CLIENT_ID", "KOFRA_OIDC_CLIENT_SECRET"];
   if (oidc.some((k) => v(k))) for (const k of oidc) if (!v(k) && !err[k]) err[k] = "Needed for single sign-on: set the issuer, client ID and secret, or clear them all.";
+  const saml = ["KOFRA_SAML_ENTRY_POINT", "KOFRA_SAML_IDP_CERT"];
+  if (saml.some((k) => v(k))) for (const k of saml) if (!v(k) && !err[k]) err[k] = "Needed for SAML sign-in: set the sign-in address and the signing certificate, or clear them both.";
   if (v("KOFRA_LDAP_URL") && mode === "direct" && !v("KOFRA_LDAP_BIND_TEMPLATE") && !err.KOFRA_LDAP_BIND_TEMPLATE) err.KOFRA_LDAP_BIND_TEMPLATE = "Needed in direct mode, for example {{username}}@corp.example.com.";
   if (!v("KOFRA_LDAP_URL") && (v("KOFRA_LDAP_BASE_DN") || v("KOFRA_LDAP_BIND_DN"))) err.KOFRA_LDAP_URL = "Enter the directory server's address, or clear the other directory settings.";
   return err;
@@ -396,6 +414,19 @@ export function serverSettingsRoutes(app: FastifyInstance, ctx: Ctx, opts: Serve
         if (bad) return { ok: false, message: bad };
         if (!v("KOFRA_OIDC_ISSUER")) return { ok: false, message: "Enter the issuer address first." };
         return run(() => probes.oidc(v("KOFRA_OIDC_ISSUER"), ctx.fetch ?? fetch));
+      }
+      case "saml": {
+        const bad = validate(effective);
+        const firstBad = ["KOFRA_SAML_ENTRY_POINT", "KOFRA_SAML_IDP_CERT"].map((k) => bad[k]).find(Boolean);
+        if (firstBad) return { ok: false, message: firstBad };
+        if (!v("KOFRA_SAML_ENTRY_POINT") || !v("KOFRA_SAML_IDP_CERT")) return { ok: false, message: "Enter the sign-in address and the signing certificate first." };
+        const certs = splitCerts(v("KOFRA_SAML_IDP_CERT")).map((c) => certInfo(c)!);
+        const now = Date.now();
+        if (certs.every((c) => c.validTo < now)) return { ok: false, message: `The signing certificate expired on ${new Date(certs[0]!.validTo).toISOString().slice(0, 10)}. Copy the current one from the provider.` };
+        if (!effective.KOFRA_PUBLIC_URL?.trim()) return { ok: false, message: "Set the public address first: the provider sends people back to it." };
+        const soon = certs.filter((c) => c.validTo >= now).sort((a, b) => b.validTo - a.validTo)[0]!;
+        const left = Math.floor((soon.validTo - now) / 86_400_000);
+        return { ok: true, message: `Certificate for ${soon.subject} is valid for ${left} more days. Give the provider ${effective.KOFRA_PUBLIC_URL.trim().replace(/\/+$/, "")}/api/v1/auth/saml/metadata, then try signing in.` };
       }
       case "ldap": {
         const bad = validate(effective);

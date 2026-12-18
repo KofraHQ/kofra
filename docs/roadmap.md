@@ -38,6 +38,8 @@
 - [x] APT and RPM repositories: `apt install` and `dnf install` from the store (unsigned for now)
 - [x] pip index: `pip install` from the store with a token (PEP 503), plus read-only tokens for members
 - [x] Single sign-on with OpenID Connect (Entra ID, Google, Okta, Keycloak), with group → role mapping
+- [x] Single sign-on with SAML 2.0 (Entra ID, ADFS, Okta, Keycloak, Shibboleth), with group → role mapping
+- [x] Audit log in the console: sign-ins (and failed ones, with the reason) and changes across the store, with filters and CSV export
 - [x] Session cookies with cross-site protection, sign-in throttling, password reset from the command line
 
 **Telemetry and AI**
@@ -76,7 +78,6 @@
 | --- | --- |
 | Trust | Virus scanning (ClamAV), signature checks for MSI/APK/VSIX, SBOM, two-factor sign-in |
 | Publishing | MCP server for publishing from a laptop, `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
-| Sign-in | SAML single sign-on |
 | Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |
 | Native installs | winget source, `twine` uploads for the pip index, the Open VSX REST API and `ovsx publish`, signed APT/RPM repositories, F-Droid |
 | Scale | Multi-store mode, search with typo tolerance |

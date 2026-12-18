@@ -49,11 +49,14 @@ app's owner or an admin.
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/v1/auth/methods` | anyone | `{ password: true, ldap: { label } \| null }` |
+| GET | `/api/v1/auth/methods` | anyone | `{ password: true, ldap: { label } \| null, oidc: { label } \| null, saml: { label } \| null }` |
 | POST | `/api/v1/auth/login` | anyone | `{ username, password }`. Local accounts first, then LDAP. 10 failures in 15 minutes → `429` |
 | POST | `/api/v1/auth/logout` | signed in | |
 | GET | `/api/v1/me` | signed in | `401` when signed out |
 | GET | `/api/v1/auth/session` | anyone | `{ user }`, or `{ user: null }` when signed out |
+| GET | `/api/v1/auth/saml/metadata` | anyone | This store's SAML service provider metadata (XML), when SAML is set up |
+| GET | `/api/v1/auth/saml/start` | anyone | `?next=/path`. Sends the browser to the SAML provider |
+| POST | `/api/v1/auth/saml/acs` | the provider | Where the provider posts its answer (form-encoded). Signs the person in and returns to `next` |
 | GET | `/api/v1/tokens` | publisher | Your tokens (never the token values) |
 | POST | `/api/v1/tokens` | publisher, session | `{ name, scopes?: ["publish"], expiresInDays?: 30 \| 90 \| 365 }` → `201 { id, token }`. The token is shown once. Scopes: `publish`, `read`, or (admins only) `sandbox`, which reaches only the sandbox endpoints and downloads |
 | DELETE | `/api/v1/tokens/:id` | publisher | Revoke |
@@ -126,6 +129,16 @@ Admins only, signed in (not with API tokens), except the preview.
 | DELETE | `/api/v1/reviews/:id` | admin | Moderation |
 | PUT / DELETE | `/api/v1/apps/:slug/like` | signed in | Like / unlike |
 | GET | `/api/v1/stats` | admin | Totals, installs per day (30 days), by platform, top apps |
+
+## Audit log
+
+People with the **See the audit log** responsibility, and admins.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/v1/audit` | Newest first: `{ items: [{ id, at, source: "web" \| "api", action, target, details, actor: { id, email, name } \| null }], next }`. Filters: `action` (end it with `.` for a whole area, such as `auth.`), `actor` (part of a name or email), `q` (part of the target, action or details), `from` and `to` (dates, `YYYY-MM-DD`), `limit` (up to 200, default 50). Pass `next` back as `before` for older events |
+| GET | `/api/v1/audit/actions` | `{ items: [{ action, count }] }`: every action recorded, with how many times |
+| GET | `/api/v1/audit.csv` | The same filters, as CSV, up to 100,000 rows. Recorded as `audit.export` |
 
 ## Announcements
 

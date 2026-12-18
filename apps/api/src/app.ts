@@ -5,6 +5,7 @@ import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { aiRoutes } from "./ai.js";
 import { announcementRoutes } from "./announcements.js";
+import { auditRoutes, installAuditHooks } from "./audit.js";
 import { authRoutes, installAuth } from "./auth.js";
 import { clientSignInRoutes } from "./client-sign-in.js";
 import { catalogueRoutes } from "./catalogue.js";
@@ -27,6 +28,7 @@ import { Secrets } from "./secrets.js";
 import { S3Storage } from "./s3.js";
 import { LocalStorage } from "./storage.js";
 import { oidcRoutes } from "./oidc.js";
+import { samlRoutes } from "./saml.js";
 import { passwordRoutes } from "./password.js";
 import { accessRequestRoutes } from "./access-requests.js";
 import { baseCss, baseHtml, installBasePath, stripBase } from "./base.js";
@@ -58,7 +60,7 @@ const MIME: Record<string, string> = {
 export const SHELL_ROUTES = ["/", "/browse", "/top", "/new", "/updates", "/downloads", "/category/:type", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/access-requests", "/developer-access", "/guides/vscode", "/guides/chrome", "/account", "/desktop", "/installed", "/connect"];
 
 /** The console: a separate dashboard for admins, reviewers and people with a responsibility. */
-export const CONSOLE_ROUTES = ["/console", "/console/review", "/console/apps", "/console/people", "/console/developers", "/console/teams", "/console/roles", "/console/flows", "/console/access-requests", "/console/settings", "/console/server", "/console/announcements", "/console/code-scanning"];
+export const CONSOLE_ROUTES = ["/console", "/console/review", "/console/apps", "/console/people", "/console/developers", "/console/teams", "/console/roles", "/console/flows", "/console/access-requests", "/console/settings", "/console/server", "/console/announcements", "/console/code-scanning", "/console/audit"];
 
 /** Old admin addresses, kept working for bookmarks and earlier emails. */
 const ADMIN_MOVED: Record<string, string> = { "/admin": "/console", "/admin/users": "/console/people" };
@@ -99,6 +101,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   installErrorHandler(app);
   installBasePath(app, config);
   installAuth(app, ctx);
+  installAuditHooks(app, ctx);
 
   app.addHook("onSend", async (_req, reply) => {
     reply.header("x-frame-options", "DENY");
@@ -111,6 +114,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   clientSignInRoutes(app, ctx);
   passwordRoutes(app, ctx);
   oidcRoutes(app, ctx);
+  samlRoutes(app, ctx);
   teamRoutes(app, ctx);
   accessRequestRoutes(app, ctx);
   repoRoutes(app, ctx);
@@ -132,6 +136,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   networkRoutes(app, ctx);
   sourceRoutes(app, ctx);
   scanRoutes(app, ctx);
+  auditRoutes(app, ctx);
   startScanTimer(app, ctx);
 
   /* ---------- web UI ---------- */

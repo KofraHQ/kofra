@@ -290,6 +290,7 @@ export function consoleLinks(user, counts = {}) {
     isAdmin && ["/console/flows", "Approval flows", "route"],
     isAdmin && ["/console/code-scanning", "Code scanning", "shield-check"],
     can(user, "announcements.manage") && ["/console/announcements", "Announcements", "bell"],
+    can(user, "audit.view") && ["/console/audit", "Audit log", "history"],
     isAdmin && ["/console/settings", "Settings", "settings"],
     isAdmin && ["/console/server", "Server", "box"],
   ].filter(Boolean);

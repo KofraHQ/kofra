@@ -22,7 +22,7 @@ export async function render(view, ctx) {
         <div class="profile"><span class="avatar avatar-lg">${esc(initials(u.name || u.email))}</span>
           <div><b data-profile-name>${esc(u.name || u.email)}</b><span class="profile-meta" data-profile-meta>${profileMeta(profile)}</span><span class="badge">${esc(u.role[0].toUpperCase() + u.role.slice(1))}</span></div>
           <button class="btn btn-secondary" type="button" data-action="logout">${icon("log-out")}<span>Sign out</span></button></div>
-        <p class="help" style="margin-top:var(--s-4)">${ROLE_TEXT[u.role]} ${u.authSource === "ldap" ? "You sign in with your company directory account." : u.authSource === "oidc" ? "You sign in with your company's single sign-on." : ""}</p>
+        <p class="help" style="margin-top:var(--s-4)">${ROLE_TEXT[u.role]} ${u.authSource === "ldap" ? "You sign in with your company directory account." : u.authSource === "oidc" || u.authSource === "saml" ? "You sign in with your company's single sign-on." : ""}</p>
       </section>
       <form class="card panel" id="profile-form" style="margin-top:var(--s-6)" novalidate>
         <div class="panel-head"><h2>Your details</h2><p>Admins and publishers see these when you request access or apply to publish.</p></div>

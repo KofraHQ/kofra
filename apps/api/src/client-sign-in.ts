@@ -1,7 +1,7 @@
 import { createHash, randomInt } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { issueToken, publicUser, verifyLogin } from "./auth.js";
+import { auditSignIn, issueToken, publicUser, verifyLogin } from "./auth.js";
 import { type Ctx, HttpError, requireUser } from "./http.js";
 import { newToken } from "./passwords.js";
 
@@ -52,6 +52,7 @@ export function clientSignInRoutes(app: FastifyInstance, ctx: Ctx) {
     const user = await verifyLogin(ctx, req, username, password);
     await ctx.db.query("UPDATE users SET last_login_at = now() WHERE id = $1", [user.id]);
     const t = await issueToken(ctx.db, { id: user.id, storeId: user.store_id }, client, ["read"], TOKEN_DAYS);
+    await auditSignIn(ctx, req, user, user.auth_source === "ldap" ? "ldap" : "password", client);
     return reply.code(201).send({ token: t.token, tokenId: t.id, expiresAt: t.expiresAt, user: publicUser(user) });
   });
 

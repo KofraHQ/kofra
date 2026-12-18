@@ -7,7 +7,7 @@ import { esc, icon } from "/assets/ui.js";
 
 const SOURCE = { env: "Environment variable", console: "Saved here", file: "Settings file", default: "Default" };
 const SECTION_ICON = { server: "globe", database: "box", storage: "archive", oidc: "key-round", ldap: "users" };
-const TESTS = { database: "database", storage: "s3", oidc: "oidc", ldap: "ldap" };
+const TESTS = { database: "database", storage: "s3", oidc: "oidc", saml: "saml", ldap: "ldap" };
 const AD_FILTER = "(|(userPrincipalName={{upn}})(sAMAccountName={{username}})(mail={{upn}}))";
 
 /** Above the directory settings: fills them in for Active Directory without a service account. */
@@ -123,7 +123,7 @@ export async function renderConsole(root, { token } = {}) {
             ${g.id === "ldap" ? LDAP_PRESET : ""}
             <div class="grid-fields">${snap.fields.filter((f) => f.group === g.id).map(fieldHTML).join("")}</div>
             ${g.id === "ldap" ? LDAP_TEST_SIGNIN : ""}
-            ${TESTS[g.id] ? `<div class="test-row"><button type="button" class="btn btn-secondary btn-sm" data-test="${TESTS[g.id]}">Test ${g.id === "oidc" ? "provider" : g.id === "ldap" ? "directory" : g.id === "storage" ? "bucket" : "connection"}</button><span class="test-result" id="test-${TESTS[g.id]}" role="status"></span></div>` : ""}
+            ${TESTS[g.id] ? `<div class="test-row"><button type="button" class="btn btn-secondary btn-sm" data-test="${TESTS[g.id]}">Test ${g.id === "oidc" || g.id === "saml" ? "provider" : g.id === "ldap" ? "directory" : g.id === "storage" ? "bucket" : "connection"}</button><span class="test-result" id="test-${TESTS[g.id]}" role="status"></span></div>` : ""}
           </section>`).join("")}
           ${emailCard}
           <div class="save-bar" id="save-bar" hidden>
