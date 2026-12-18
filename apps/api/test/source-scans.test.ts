@@ -184,8 +184,9 @@ describe("GitLab", () => {
   it("snapshots a branch at its exact commit with the service account", async () => {
     const gl = fakeGitlab("glpat-service");
     const { admin, dev } = await store({}, { fetch: gl.fetch });
+    expect((await admin.put("/api/v1/admin/source", { requireSource: true, allowZip: true, gitlab: { baseUrl: "http://169.254.169.254", serviceToken: "t" } })).statusCode).toBe(422);
     await admin.put("/api/v1/admin/source", { requireSource: true, allowZip: true, gitlab: { baseUrl: "https://gitlab.example.com", serviceToken: "glpat-service" } });
-    expect((await admin.post("/api/v1/admin/source/gitlab/test", { baseUrl: "https://gitlab.example.com" })).statusCode).toBe(404); // /version missing on the fake
+    expect((await admin.post("/api/v1/admin/source/gitlab/test", { baseUrl: "http://169.254.169.254" })).statusCode).toBe(404); // tests the saved address; /version missing on the fake
     const opts = (await dev.get("/api/v1/source/options")).json();
     expect(opts).toMatchObject({ required: true, gitlab: { service: true, connected: false, canSignIn: false } });
     expect((await dev.get("/api/v1/scm/gitlab/projects")).json()).toMatchObject({ as: "service", items: [{ id: 5, path: "firmware/flash-tool" }] });
@@ -329,8 +330,9 @@ describe("Fortify on Demand", () => {
     }) as typeof globalThis.fetch;
     const { admin, dev, ctx, db } = await store({}, { fetch });
     const fod = { apiUrl: "https://api.fod.example", clientId: "key", secret: "fod-secret", setup: { ownerId: 1, assessmentTypeId: 2, entitlementId: 3, technologyStackId: 4 } };
-    expect((await admin.post("/api/v1/admin/scanner/test", { enabled: true, provider: "fod", fod })).json()).toMatchObject({ ok: true });
+    expect((await admin.post("/api/v1/admin/scanner/test")).statusCode).toBe(409); // nothing saved yet
     await admin.put("/api/v1/admin/scanner", { enabled: true, provider: "fod", fod });
+    expect((await admin.post("/api/v1/admin/scanner/test")).json()).toMatchObject({ ok: true });
 
     const big = writeZip([{ name: "src/blob.bin", data: randomBytes(2_600_000) }]);
     const r = await dev.post("/api/v1/apps/tool/releases", release("1.0.0", big));
@@ -395,8 +397,10 @@ describe("Fortify SSC with ScanCentral SAST", () => {
       if (url === "/issueDetails/900") return json({ data: { recommendation: "Encode output for the context it's written into." } });
       return new Response("", { status: 404 });
     }) as typeof globalThis.fetch;
-    const { admin, dev, ctx, db } = await store({}, { fetch });
-    await admin.put("/api/v1/admin/scanner", { enabled: true, provider: "ssc", ssc: { url: "https://ssc.example/ssc/", token: "ci-token", client } });
+    const { admin, dev, ctx, db } = await store({ scancentralClient: client }, { fetch });
+    const saved = await admin.put("/api/v1/admin/scanner", { enabled: true, provider: "ssc", ssc: { url: "https://ssc.example/ssc/", token: "ci-token", client: "/bin/sh" } });
+    // The client comes from the server's settings; the console can't choose another program.
+    expect(saved.json().scanner.ssc.client).toBe(client);
     const r = await dev.post("/api/v1/apps/tool/releases", release("1.0.0", { "web/index.php": "<?php echo $_GET['q']; ?>\n" }));
     const id = r.json().id;
     await waitFor(dev, id, ctx, db, () => calls.some((c) => c.url.startsWith("/cloudjobs/")));

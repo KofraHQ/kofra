@@ -37,9 +37,12 @@ describe("AI assistant", () => {
     expect((await pub.post("/api/v1/ai/listing", { name: "X", type: "windows" })).statusCode).toBe(409);
     expect((await pub.req("PUT", "/api/v1/ai/settings", { baseUrl: llmUrl, model: "m" })).statusCode).toBe(403);
 
-    const test = await admin.post("/api/v1/ai/test", { baseUrl: llmUrl, model: "small-model", apiKey: "sk-secret" });
-    expect(test.json()).toMatchObject({ ok: true, reply: "ready" });
+    expect((await admin.post("/api/v1/ai/test")).statusCode).toBe(409); // nothing saved yet
+    const metadata = await admin.req("PUT", "/api/v1/ai/settings", { baseUrl: "http://169.254.169.254/latest", model: "m" });
+    expect(metadata.statusCode).toBe(422);
     await admin.req("PUT", "/api/v1/ai/settings", { baseUrl: llmUrl, model: "small-model", visionModel: "vision-model", apiKey: "sk-secret" });
+    const test = await admin.post("/api/v1/ai/test");
+    expect(test.json()).toMatchObject({ ok: true, reply: "ready" });
     const settings = (await admin.get("/api/v1/ai/settings")).json();
     expect(settings).toEqual({ baseUrl: llmUrl, model: "small-model", visionModel: "vision-model", hasApiKey: true });
     expect(JSON.stringify((await admin.get("/api/v1/store/settings")).json())).not.toContain("sk-secret");

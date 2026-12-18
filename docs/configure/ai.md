@@ -28,8 +28,10 @@ assistant**:
 | Vision model (optional) | A model that accepts images, for alt text. Empty means use the main model |
 | API key (optional) | Sent as `Authorization: Bearer …` |
 
-Choose **Test connection** to send a one-word request and see the reply and response time,
-then **Save AI settings**.
+Choose **Save and test** to save the settings, send a one-word request and see the reply and response time.
+
+Kofra calls internal and local addresses, such as Ollama on `localhost`. It refuses cloud metadata and link-local
+addresses (such as `169.254.169.254`), and addresses with a user name or password in them.
 
 ### Examples
 

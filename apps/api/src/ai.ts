@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { type Ctx, HttpError, requireUser } from "./http.js";
+import { outboundUrl } from "./outbound.js";
 
 /*
  * AI assistant over any OpenAI-compatible chat completions endpoint (OpenAI, Azure OpenAI,
@@ -25,7 +26,7 @@ export class AiClient {
   constructor(private readonly s: AiSettings, private readonly apiKey?: string, private readonly timeoutMs = 60_000) {}
 
   async chat(messages: Message[], opts: { vision?: boolean; maxTokens?: number; temperature?: number } = {}): Promise<string> {
-    const url = `${this.s.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+    const url = `${outboundUrl(this.s.baseUrl, "AI endpoint")}/chat/completions`;
     const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) },
@@ -140,7 +141,7 @@ export function aiRoutes(app: FastifyInstance, ctx: Ctx) {
     const previous = aiSettingsOf(store.settings);
     // An omitted key keeps the saved one; an empty string removes it.
     const sealed = body.apiKey === undefined ? previous?.apiKeySealed : body.apiKey ? ctx.secrets.encrypt(body.apiKey) : undefined;
-    const next: AiSettings = { baseUrl: body.baseUrl, model: body.model, visionModel: body.visionModel, apiKeySealed: sealed };
+    const next: AiSettings = { baseUrl: outboundUrl(body.baseUrl, "AI endpoint"), model: body.model, visionModel: body.visionModel, apiKeySealed: sealed };
     await ctx.db.query("UPDATE stores SET settings = $2 WHERE id = $1", [store.id, { ...store.settings, ai: next }]);
     ctx.invalidateStore();
     return { ok: true };
@@ -155,14 +156,12 @@ export function aiRoutes(app: FastifyInstance, ctx: Ctx) {
     return { ok: true };
   });
 
-  /** Checks an endpoint before (or after) saving it. */
+  /** Checks the saved endpoint. The console saves the form first. */
   app.post("/api/v1/ai/test", async (req) => {
     requireUser(req, "admin");
-    const body = Settings.partial().parse(req.body ?? {});
-    const saved = aiSettingsOf((await ctx.store())!.settings);
-    const s = body.baseUrl && body.model ? { baseUrl: body.baseUrl, model: body.model, visionModel: body.visionModel } : saved;
-    if (!s) throw new HttpError(422, "Enter the endpoint address and model");
-    const key = body.apiKey ?? (saved?.apiKeySealed ? ctx.secrets.decrypt(saved.apiKeySealed) : undefined);
+    const s = aiSettingsOf((await ctx.store())!.settings);
+    if (!s) throw new HttpError(409, "Save the AI settings first, then test them");
+    const key = s.apiKeySealed ? ctx.secrets.decrypt(s.apiKeySealed) : undefined;
     const started = Date.now();
     const reply = await new AiClient(s, key, 30_000).chat([{ role: "user", content: "Reply with the single word: ready" }], { maxTokens: 10, temperature: 0 });
     return { ok: true, reply: reply.slice(0, 80), ms: Date.now() - started };
