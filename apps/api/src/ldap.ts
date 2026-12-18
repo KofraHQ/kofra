@@ -3,6 +3,7 @@ import type { ConnectionOptions } from "node:tls";
 import { Client, SASL_MECHANISMS } from "ldapts";
 import type { LdapConfig } from "./config.js";
 import type { Role } from "./http.js";
+import { looksLikeEmail } from "./text.js";
 
 /*
  * Directory sign-in (LDAP, Active Directory).
@@ -307,7 +308,6 @@ async function direct(cfg: LdapConfig, username: string, password: string, deps:
     }
     const entry = searchEntries[0]!;
     const groups = await groupsOf(cfg, client, entry, first(entry.sAMAccountName) ?? login.name);
-    const looksLikeEmail = (v?: string) => !!v && /^[^\s@=,]+@[^\s@=,]+\.[^\s@=,]+$/.test(v);
     const email = [first(entry[cfg.emailAttribute]), first(entry.mail), first(entry.userPrincipalName), login.upn, bindName].find(looksLikeEmail);
     if (!email) return { ok: false, reason: "config", message: "Signed in, but the directory has no email address for this person (no mail or userPrincipalName). Set a default domain." };
     const accountId = first(entry.sAMAccountName) ?? first(entry.uid) ?? login.name;

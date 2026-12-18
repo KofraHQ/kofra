@@ -61,7 +61,8 @@ export function bannerRoutes(app: FastifyInstance, ctx: Ctx) {
     const store = (await ctx.store())!;
     await ctx.db.query("UPDATE stores SET settings = $2 WHERE id = $1", [store.id, { ...store.settings, home }]);
     ctx.invalidateStore();
-    return home;
+    // Answer with what was saved, read back from the database.
+    return homeOf((await ctx.store())?.settings);
   });
 
   app.post("/api/v1/store/banner-image", async (req) => {
