@@ -16,7 +16,7 @@ export async function render(view, ctx) {
     <div class="page-head"><div><h1>People</h1>
       <p>${settings.ldapEnabled ? "Directory (LDAP) accounts are added automatically the first time they sign in. Their role follows your group mapping." : "Add local accounts here, or connect your directory (LDAP / Active Directory) so people sign in with their company account."}</p></div>
       <button class="btn btn-primary" type="button" data-action="add">${icon("plus")}<span>Add person</span></button></div>
-    <div class="card"><div class="toolbar"><label class="input-icon"><span class="sr-only">Filter</span>${icon("search", "icon-sm")}<input class="input" id="filter" type="search" placeholder="Filter by name, username, email or team"></label>
+    <div class="card"><div class="toolbar"><label class="input-icon"><span class="sr-only">Filter</span>${icon("search", "icon-sm")}<input class="input" id="filter" type="search" placeholder="Filter by name, email or team"></label>
       <span class="meta">${items.length} people</span></div>
       <div class="table-wrap"><table><thead><tr><th>Person</th><th>Access</th><th>Roles</th><th class="col-signin">Sign-in</th><th class="col-updated">Last active</th><th>Status</th><th></th></tr></thead>
       <tbody id="rows">${items.map((u) => row(u, ctx.user.id, isAdmin, !!roles)).join("")}</tbody></table></div></div>

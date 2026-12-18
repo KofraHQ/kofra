@@ -49,8 +49,10 @@ function wireShelves(root) {
     const prev = s.querySelector(".prev");
     const next = s.querySelector(".next");
     const sync = () => {
-      prev.disabled = track.scrollLeft < 4;
-      next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
+      prev.disabled = track.scrollLeft < 12;
+      next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 12;
+      s.classList.toggle("more-left", !prev.disabled);
+      s.classList.toggle("more-right", !next.disabled);
     };
     prev.onclick = () => track.scrollBy({ left: -track.clientWidth * 0.85 });
     next.onclick = () => track.scrollBy({ left: track.clientWidth * 0.85 });
