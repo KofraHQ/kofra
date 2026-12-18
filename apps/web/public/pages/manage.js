@@ -552,20 +552,14 @@ function releaseList(app, isAdmin) {
   const live = app.releases.filter((r) => r.state === "published" && r.publishedAt);
   const hasNewerLive = (r) => r.publishedAt && live.some((x) => x.id !== r.id && x.publishedAt > r.publishedAt);
   const teamNames = (r) => r.rollout.teams.map((t) => t.name).join(", ");
-  return `<div class="table-wrap"><table class="compact"><thead><tr><th>Version</th><th>Status</th><th>Files</th><th>Date</th><th></th></tr></thead><tbody>
-    ${app.releases.map((r) => `<tr>
-      <td><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? ` <span class="badge">${esc(r.channel)}</span>` : ""}</td>
-      <td>${isStaged(r) ? `<span class="badge badge-dot badge-info">Rolling out</span><div class="help">${r.rollout.percent > 0 ? `${r.rollout.percent}% of people` : "Only"}${r.rollout.teams.length ? `${r.rollout.percent > 0 ? " and " : " "}${esc(teamNames(r))}` : ""}</div>`
-          : `<span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>`}
-        ${r.state === "rolled_back" ? `<div class="help">${esc(date(r.rolledBackAt))}${r.rollbackNote ? `: ${esc(r.rollbackNote)}` : ""}</div>` : ""}${r.reviewNote && r.state === "rejected" ? `<div class="help">${esc(r.reviewNote)}</div>` : ""}
-        ${r.state === "scan_failed" && r.scan?.counts ? `<div class="help">${scanFailText(r.scan.counts)}</div>` : ""}${r.state === "scanning" && r.scan?.status === "error" ? `<div class="help">The scan couldn't run</div>` : ""}</td>
-      <td><span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span class="text-muted">${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span></td>
-      <td class="text-muted nowrap">${esc(date(r.publishedAt ?? r.createdAt))}</td>
-      <td class="right nowrap">${r.scan ? `<button class="btn ${r.state === "scan_failed" ? "btn-secondary" : "btn-ghost"} btn-sm" type="button" data-scan="${r.id}">${icon("shield-check", "icon-sm")}<span>${r.state === "scan_failed" ? "Fix" : "Scan"}</span></button>` : ""}
-        ${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}
-        ${isStaged(r) ? `<button class="btn btn-secondary btn-sm" type="button" data-widen="${r.id}">${icon("users", "icon-sm")}<span>Widen</span></button>` : ""}
-        ${["published", "deprecated"].includes(r.state) && hasNewerLive(r) ? `<button class="btn btn-ghost btn-sm" type="button" data-rollback="${esc(r.version)}">${icon("history", "icon-sm")}<span>Roll back to this</span></button>` : ""}
-        ${r.state === "rolled_back" ? `<button class="btn btn-ghost btn-sm" type="button" data-restore="${r.id}">${icon("refresh-cw", "icon-sm")}<span>Release again</span></button>` : ""}
-        ${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</td>
-    </tr>`).join("")}</tbody></table></div>`;
+  const files = (r) => `<span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span>${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span>`;
+  return `<ul class="rel-list">
+    ${app.releases.map((r) => `<li class="rel-row">
+      <div class="rel-main">
+        <div class="rel-title"><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? `<span class="badge">${esc(r.channel)}</span>` : ""}${isStaged(r) ? `<span class="badge badge-dot badge-info">Rolling out</span>` : `<span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>`}</div>
+        <div class="rel-meta"><span>${esc(date(r.publishedAt ?? r.createdAt))}</span>${files(r)}${isStaged(r) ? `<span>To ${r.rollout.percent > 0 ? `${r.rollout.percent}% of people` : "only"}${r.rollout.teams.length ? `${r.rollout.percent > 0 ? " and " : " "}${esc(teamNames(r))}` : ""}</span>` : ""}</div>
+        ${r.state === "rolled_back" ? `<p class="help">Rolled back ${esc(date(r.rolledBackAt))}${r.rollbackNote ? `: ${esc(r.rollbackNote)}` : ""}</p>` : ""}${r.reviewNote && r.state === "rejected" ? `<p class="help">${esc(r.reviewNote)}</p>` : ""}${r.state === "scan_failed" && r.scan?.counts ? `<p class="help">${scanFailText(r.scan.counts)}</p>` : ""}${r.state === "scanning" && r.scan?.status === "error" ? `<p class="help">The scan couldn't run</p>` : ""}
+      </div>
+      <div class="rel-actions">${r.scan ? `<button class="btn ${r.state === "scan_failed" ? "btn-secondary" : "btn-ghost"} btn-sm" type="button" data-scan="${r.id}">${icon("shield-check", "icon-sm")}<span>${r.state === "scan_failed" ? "Fix" : "Scan"}</span></button>` : ""}${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}${isStaged(r) ? `<button class="btn btn-secondary btn-sm" type="button" data-widen="${r.id}">${icon("users", "icon-sm")}<span>Widen</span></button>` : ""}${["published", "deprecated"].includes(r.state) && hasNewerLive(r) ? `<button class="btn btn-ghost btn-sm" type="button" data-rollback="${esc(r.version)}">${icon("history", "icon-sm")}<span>Roll back to this</span></button>` : ""}${r.state === "rolled_back" ? `<button class="btn btn-ghost btn-sm" type="button" data-restore="${r.id}">${icon("refresh-cw", "icon-sm")}<span>Release again</span></button>` : ""}${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</div>
+    </li>`).join("")}</ul>`;
 }
