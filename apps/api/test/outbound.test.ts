@@ -6,6 +6,7 @@ const blocked = (u: string) => { try { outboundUrl(u, "Test"); return false; } c
 describe("addresses the server calls", () => {
   it("allows public, internal and local hosts, so on-prem GitLab, SSC and a local Ollama keep working", () => {
     expect(outboundUrl(" https://gitlab.example.com/ ", "GitLab")).toBe("https://gitlab.example.com");
+    expect(outboundUrl(`https://ssc.example/ssc${"/".repeat(50_000)}`, "SSC")).toBe("https://ssc.example/ssc");
     for (const u of ["https://ssc.corp.local/ssc", "http://10.20.30.40:8080", "http://192.168.1.5", "http://127.0.0.1:11434/v1", "http://localhost:11434/v1", "http://[::1]:11434", "https://[2001:db8::1]"]) {
       expect(blocked(u), u).toBe(false);
     }
