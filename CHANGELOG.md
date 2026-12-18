@@ -28,6 +28,9 @@ the store's Kofra Desktop page, then uninstall the old one.
   console's **Save and test** saves the form before testing it.
 - The server refuses cloud metadata and link-local addresses (such as `169.254.169.254`), and addresses with a user
   name or password in them, for GitLab, Fortify and the AI endpoint. Internal hosts and localhost still work.
+- **Kofra MCP server.** An AI assistant in VS Code, Cursor or another MCP client can search your store, create apps
+  and publish releases from files on your computer, with an API token. It's one file that runs on Node.js 22 or
+  later, attached to each release as `kofra-mcp-<version>.mjs`. See *Publishing → MCP server* in the docs.
 
 ## 0.5.0
 

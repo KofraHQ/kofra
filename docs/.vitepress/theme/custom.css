@@ -21,3 +21,6 @@
   --vp-home-hero-name-background: linear-gradient(120deg, #E2E8F0 30%, #F59E0B);
 }
 .vp-doc img.shot { border: 1px solid var(--vp-c-divider); border-radius: 10px; box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.25); }
+.vp-doc img.kofra-mcp-logo { display: inline-block; margin: 8px 0 -8px; }
+/* Pictures with a light and a dark version: the docs' .light-only / .dark-only, and the download page's logos. */
+.dark .vp-doc .light-only, html:not(.dark) .vp-doc .dark-only, .dark .kd-light, html:not(.dark) .kd-dark { display: none; }
