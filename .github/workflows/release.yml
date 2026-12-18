@@ -65,7 +65,7 @@ jobs:
       - run: npm run build
         env:
           KOFRA_VERSION: ${{ steps.v.outputs.version }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bundle
           path: dist/kofra
@@ -103,7 +103,7 @@ jobs:
           for i in $(seq 1 60); do curl -sf localhost:8080/healthz && break; sleep 1; done
           curl -sf localhost:8080/api/v1/setup/status | grep -q '"setupRequired":true'
           test "$(kofra version)" = "${{ needs.build.outputs.version }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deb-${{ matrix.arch }}
           path: out/*.deb
@@ -145,7 +145,7 @@ jobs:
           $status = Invoke-RestMethod http://localhost:8080/api/v1/setup/status
           if (-not $status.setupRequired) { throw "unexpected setup status" }
           if (-not (Test-Path "C:\ProgramData\Kofra\data\setup-link.txt")) { throw "setup link file missing" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: msi
           path: out/*.msi
@@ -240,7 +240,7 @@ jobs:
                 name "target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz" "kofra-desktop-$V-mac-universal.app.tar.gz"
               fi ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.slug }}
           path: out/*
@@ -270,7 +270,7 @@ jobs:
         working-directory: apps/vscode
         run: |
           npx --yes @vscode/vsce package --no-dependencies --out "kofra-vscode-$PLAIN_VERSION.vsix"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vscode
           path: apps/vscode/kofra-vscode-*.vsix
