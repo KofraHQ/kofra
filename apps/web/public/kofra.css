@@ -585,6 +585,17 @@ tr[data-href] { cursor: pointer; }
 /* The platform and size always sit under the name, signed or not, so every file reads the same. */
 .files li > .text-muted { grid-column: 1 / -1; }
 .files .sha { grid-column: 1 / -1; color: var(--kofra-color-muted); font-size: 11px; }
+.sbom-line { display: flex; align-items: center; gap: 6px; margin: 0 0 var(--s-2); font-size: var(--fs-xs); }
+.sbom-line a { font-size: var(--fs-sm); font-weight: 500; }
+.sbom-line .icon { color: var(--kofra-color-muted); }
+.sbom-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-3); }
+.sbom-head p { margin: 0; display: grid; gap: var(--s-1); }
+.sbom-tools { margin-bottom: var(--s-2); }
+.sbom-tools .input { max-width: 320px; }
+.sbom-table .sbom-name { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.sbom-table td { height: 40px; }
+.sbom-more { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-2); font-size: var(--fs-xs); }
+.sbom-more .btn[hidden] { display: none; }
 .review-note { font-size: var(--fs-sm); color: var(--c-danger); display: flex; gap: 6px; align-items: center; margin-bottom: var(--s-2); }
 .rating-summary { display: grid; grid-template-columns: auto 1fr; gap: var(--s-8); align-items: center; margin-bottom: var(--s-6); max-width: 560px; }
 .rating-big { display: grid; justify-items: center; gap: 4px; }

@@ -66,6 +66,12 @@ the store's Kofra Desktop page, then uninstall the old one.
   Filter by action, person, text and date, and export to CSV. Many of these changes weren't recorded before.
 - One database migration (`0020_saml_and_audit`), applied automatically at start: it allows SAML accounts, adds a
   table for SAML replay protection and speeds up audit log queries.
+- **An SBOM for every version.** Publishers send a CycloneDX or SPDX JSON file with the release (the `sbom` input
+  of the GitHub Action, `KOFRA_SBOM` for the publish script, or the new field on the release form), or add one later.
+  Without one, Kofra makes a CycloneDX list from the lock files in the source snapshot and the packages inside
+  `.vsix` and `.zip` files. The app page shows the latest version's list under **What's inside**, with search and a
+  **Download SBOM** button, and each version links its own file. A migration (`0018_release_sboms`) adds the table;
+  versions released before the upgrade have no SBOM until one is added.
 
 ## 0.5.0
 

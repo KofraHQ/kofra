@@ -107,6 +107,7 @@ export default defineConfig({
           { text: "Platform detection", link: "/publish/platforms" },
           { text: "Publish from CI", link: "/publish/ci" },
           { text: "Staged rollouts and rollback", link: "/publish/rollouts" },
+          { text: "SBOM", link: "/publish/sbom" },
           { text: "API tokens", link: "/publish/tokens" },
           { text: "MCP server", link: "/publish/mcp" },
           { text: "AI writing help", link: "/publish/ai" },

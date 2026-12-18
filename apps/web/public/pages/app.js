@@ -94,6 +94,7 @@ export async function render(view, ctx, [slug]) {
             ${app.homepage ? `<p class="detail-link"><a href="${esc(app.homepage)}" target="_blank" rel="noopener noreferrer">${icon("external-link", "icon-sm")} ${esc(new URL(app.homepage).host)}</a></p>` : ""}
           </section>
           ${latest?.notes ? `<section class="detail-section"><h2>What's new <span class="text-muted">in ${esc(latest.version)}</span></h2><div class="prose">${paragraphs(latest.notes)}</div></section>` : ""}
+          ${latest?.sbom ? `<section class="detail-section" id="sbom-section"><h2>What's inside <span class="text-muted">${esc(latest.version)}</span></h2><div id="sbom"></div></section>` : ""}
           <section class="detail-section" id="reviews-section"><h2>Ratings and reviews</h2><div id="reviews"></div></section>
         </div>
         <aside>
@@ -113,6 +114,7 @@ export async function render(view, ctx, [slug]) {
       <img alt=""><button class="btn btn-ghost btn-icon next" type="button" data-action="next" aria-label="Next">${icon("chevron-right")}</button></dialog>`;
 
   renderReviews(view.querySelector("#reviews"), app, ctx);
+  if (latest?.sbom) renderSbom(view.querySelector("#sbom"), app, latest);
   view.querySelector(".detail-head").style.setProperty("--detail-wash", gradient(app.promoted?.p ? app.promoted.tone : toneOf(app.slug)));
 
   const promo = view.querySelector("#promote-dialog");
@@ -211,8 +213,51 @@ function versions(app) {
           <span class="file-name">${esc(f.fileName)}</span></a><span class="text-muted">${esc(platformLabel(f))} · ${bytes(f.size)}</span>
           ${f.signed ? `<span class="signed" title="Signature verified">${icon("shield-check", "icon-sm")}</span>` : ""}
           <code class="sha" title="SHA-256">${esc(f.sha256.slice(0, 12))}…</code></li>`).join("")}</ul>
+        ${r.sbom ? `<p class="sbom-line">${icon("layers", "icon-sm")}<a href="${esc(sbomUrl(app, r))}" download>SBOM</a><span class="text-muted">${sbomFacts(r.sbom)}</span></p>` : ""}
       </details>
     </li>`).join("")}</ol>`;
+}
+
+const sbomUrl = (app, r) => `/api/v1/apps/${encodeURIComponent(app.slug)}/releases/${encodeURIComponent(r.version)}/sbom`;
+const SBOM_FORMAT = { cyclonedx: "CycloneDX", spdx: "SPDX" };
+const plural = (n, one, many) => `${compact(n)} ${n === 1 ? one : many}`;
+const sbomFacts = (b) => `${plural(b.components, "component", "components")} · ${SBOM_FORMAT[b.format] ?? b.format} ${b.specVersion}`;
+
+/** The latest version's software bill of materials: what it's built from, searchable, and the file for IT to download. */
+async function renderSbom(host, app, release) {
+  const b = release.sbom;
+  const from = b.origin === "publisher" ? "the publisher's" : "Kofra's";
+  host.innerHTML = `
+    <div class="sbom-head">
+      <p class="text-muted">${b.components ? `${plural(b.components, "library or package", "libraries and packages")}, from ${from} ${SBOM_FORMAT[b.format] ?? ""} SBOM.` : `No libraries or packages are listed in ${from} SBOM.`}
+        ${b.origin === "kofra" && b.note ? `<span class="help">${esc(b.note)}</span>` : ""}</p>
+      <a class="btn btn-secondary btn-sm" href="${esc(sbomUrl(app, release))}" download>${icon("download")}<span>Download SBOM</span></a>
+    </div>
+    ${b.components ? `<div class="toolbar sbom-tools"><input class="input" type="search" placeholder="Search by name or licence" aria-label="Search components" data-sbom-q></div>
+    <div class="table-wrap"><table class="compact sbom-table"><thead><tr><th>Name</th><th>Version</th><th>Licence</th></tr></thead><tbody data-sbom-rows></tbody></table></div>
+    <p class="sbom-more"><button class="btn btn-ghost btn-sm" type="button" data-sbom-more hidden>Show more</button><span class="text-muted" data-sbom-count></span></p>` : ""}`;
+  if (!b.components) return;
+  const rows = host.querySelector("[data-sbom-rows]");
+  const more = host.querySelector("[data-sbom-more]");
+  const count = host.querySelector("[data-sbom-count]");
+  let page = 0, q = "", seq = 0;
+  const load = async (append) => {
+    const mine = ++seq;
+    const r = await api(`${sbomUrl(app, release)}/components?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+    if (mine !== seq) return;
+    const html = r.items.map((c) => `<tr><td><span class="sbom-name" title="${esc(c.purl ?? c.name)}">${esc(c.name)}</span></td><td class="nowrap"><code>${esc(c.version ?? "–")}</code></td><td>${esc(c.licenses.join(", ") || "–")}</td></tr>`).join("");
+    rows.innerHTML = append ? rows.innerHTML + html : html || `<tr><td colspan="3" class="text-muted">Nothing matches "${esc(q)}".</td></tr>`;
+    const shown = Math.min(r.total, (page + 1) * r.pageSize);
+    more.hidden = shown >= r.total;
+    count.textContent = r.total ? `Showing ${compact(shown)} of ${compact(r.total)}` : "";
+  };
+  let timer;
+  host.querySelector("[data-sbom-q]").addEventListener("input", (e) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { q = e.target.value.trim(); page = 0; load(false).catch(() => {}); }, 200);
+  });
+  more.addEventListener("click", () => { page++; load(true).catch(() => {}); });
+  await load(false).catch(() => { rows.innerHTML = `<tr><td colspan="3" class="text-muted">Couldn't load the list. The SBOM file can still be downloaded.</td></tr>`; });
 }
 
 async function renderReviews(host, app, ctx) {

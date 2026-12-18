@@ -1,10 +1,12 @@
 import type { MultipartFile } from "@fastify/multipart";
+import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { type Arch, type Os, detectArch, detectClient, detectOs, pickArtifact } from "./detect.js";
 import { type FlowSnapshot, STORE_REVIEW, checkDetails, flowForRelease, isApprover, notifyStage, stageAccess } from "./approvals.js";
 import { type Ctx, type CurrentUser, HttpError, can, requirePermission, requirePublisherOr, requireScope, requireUser } from "./http.js";
 import { queueStaticChecks, runNetworkChecks } from "./netcheck.js";
+import { MAX_SBOM_BYTES, type ParsedSbom, latestSbom, latestSboms, parseSbom, queueSbom, readSbomPart, saveSbom, searchComponents } from "./sbom.js";
 import { queueScan, runScans, scanSummaries, scanningOn } from "./scan.js";
 import { fetchSource, saveSnapshot, sourceRequestOf, sourceSettingsOf } from "./source.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
@@ -314,6 +316,11 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     );
     // A staged version is listed only for the people it's out to; the people who look after the app see every one, with its rollout.
     const releases = manage ? all : all.filter((r) => r.state !== "published" || r.offered).map(({ rollout: _rollout, ...r }) => r);
+    const sboms = await latestSboms(ctx.db, releases.map((r) => r.id));
+    for (const r of releases) {
+      const b = sboms.get(r.id);
+      (r as Record<string, unknown>).sbom = b ? { format: b.format, specVersion: b.specVersion, origin: b.origin, components: b.components, note: b.note, createdAt: b.createdAt } : null;
+    }
     if (manage) {
       const scans = await scanSummaries(ctx, releases.map((r) => r.id));
       for (const r of releases) (r as Record<string, unknown>).scan = scans.get(r.id) ?? null;
@@ -506,6 +513,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     const fields: Record<string, string> = {};
     const files: Array<StoredFile & { fileName: string; contentType: string; os?: string; arch?: string }> = [];
     let sourceArchive: (StoredFile & { fileName: string }) | undefined;
+    let sbom: { file: StoredFile; parsed: ParsedSbom } | undefined;
 
     for await (const part of req.parts()) {
       if (part.type === "field") {
@@ -519,6 +527,12 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
           if (err instanceof FileTooLargeError) throw new HttpError(413, `Source code can be at most ${Math.round(policy.maxUploadBytes / 1024 ** 2)} MB`);
           throw err;
         }
+        continue;
+      }
+      // So is the SBOM: it describes the release, and every file in it.
+      if (part.fieldname === "sbom") {
+        if (sbom) throw new HttpError(422, "Send one SBOM");
+        sbom = await readSbom(part.file);
         continue;
       }
       if (!fields.version) throw new HttpError(422, "Send the version field before the files");
@@ -583,6 +597,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
         artifactIds.push(row!.id);
       }
       await queueStaticChecks(db, a.store_id, artifactIds);
+      if (sbom) await saveSbom(db, { storeId: a.store_id, releaseId: r!.id, slug: a.slug, version, userId: u.id }, sbom.file, sbom.parsed, "publisher", null);
       if (source) {
         const snapshot = await saveSnapshot(db, a.store_id, r!.id, u.id, source);
         if (scanner) await queueScan(db, a.store_id, r!.id, snapshot, scanner.provider);
@@ -594,6 +609,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
       return r!;
     });
     runNetworkChecks(ctx);
+    if (!sbom) queueSbom(ctx, release.id);
     if (scanner) runScans(ctx);
     if (flow && !scanner) {
       const name = (await ctx.db.one<{ title: string }>("SELECT title FROM listings WHERE app_id = $1 AND locale = 'en'", [a.id]))?.title ?? a.slug;
@@ -601,6 +617,7 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     }
     return reply.code(201).send({
       id: release.id, version, state, url: `/apps/${a.slug}`, rollout: { percent: rollout.percent, teams: rollout.teams },
+      sbom: sbom ? { origin: "publisher", format: sbom.parsed.format, components: sbom.parsed.components.length } : { origin: "kofra" },
       ...(source ? { source: { kind: source.kind, repo: source.repo, ref: source.ref, revision: source.revision } } : {}),
       ...(flow ? { approval: { flow: flow.name, stages: flow.stages.map((s) => s.name) } } : {}),
     });
@@ -622,6 +639,70 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
         [u.storeId, state],
       ),
     };
+  });
+
+  /* ---------- software bill of materials ---------- */
+
+  const readSbom = async (stream: NodeJS.ReadableStream): Promise<{ file: StoredFile; parsed: ParsedSbom }> => {
+    const buf = await readSbomPart(stream);
+    const parsed = parseSbom(buf);
+    return { file: await ctx.storage.put(Readable.from([buf]), MAX_SBOM_BYTES), parsed };
+  };
+
+  /** A release whose SBOM this person may read: anyone who can use the app for published versions; its publisher,
+   * admins and the people approving it for the rest. Everything else looks like it doesn't exist. */
+  const sbomRelease = async (req: FastifyRequest<{ Params: { slug: string; version: string } }>) => {
+    const user = await viewer(ctx, req);
+    const a = await loadApp(ctx, req.params.slug);
+    const r = await ctx.db.one<{ id: string; state: string; flow: FlowSnapshot | null }>(
+      "SELECT id, state, approval_flow AS flow FROM releases WHERE app_id = $1 AND version = $2", [a.id, req.params.version]);
+    const missing = new HttpError(404, "Release not found");
+    if (!r) throw missing;
+    const approver = r.state === "in_review" && !!user && (can(user, "releases.review") || (await Promise.all(
+      (r.flow ?? STORE_REVIEW).stages.map((st) => stageAccess(ctx.db, user, st, { adminsOverride: false })))).some((x) => x.ok));
+    const privileged = canManage(user, a) || approver || (!!user && can(user, "releases.review"));
+    if (!privileged && !(["published", "deprecated"].includes(r.state) && (await hasAccess(ctx, user, a)))) throw missing;
+    return { a, r };
+  };
+
+  app.get<{ Params: { slug: string; version: string } }>("/api/v1/apps/:slug/releases/:version/sbom", async (req, reply) => {
+    const { r } = await sbomRelease(req);
+    const b = await latestSbom(ctx.db, r.id);
+    if (!b) throw new HttpError(404, "This release has no SBOM yet");
+    const { stream, size } = await ctx.storage.open(b.storageKey);
+    return reply
+      .type(b.format === "cyclonedx" ? "application/vnd.cyclonedx+json" : "application/spdx+json")
+      .header("content-length", size)
+      .header("content-disposition", `attachment; filename="${b.fileName}"`)
+      .header("x-content-type-options", "nosniff")
+      .send(stream);
+  });
+
+  app.get<{ Params: { slug: string; version: string }; Querystring: { q?: string; page?: string } }>("/api/v1/apps/:slug/releases/:version/sbom/components", async (req) => {
+    const { r } = await sbomRelease(req);
+    const b = await latestSbom(ctx.db, r.id);
+    if (!b) throw new HttpError(404, "This release has no SBOM yet");
+    const page = Math.max(0, Math.min(10_000, Number.parseInt(req.query.page ?? "0", 10) || 0));
+    const { list, storageKey: _key, ...view } = b;
+    return { sbom: view, ...searchComponents(list, req.query.q?.slice(0, 200), page) };
+  });
+
+  // A publisher can send (or replace) the SBOM later, for any version, without changing the release itself.
+  app.post<{ Params: { slug: string; version: string } }>("/api/v1/apps/:slug/releases/:version/sbom", async (req, reply) => {
+    const a = await loadApp(ctx, req.params.slug);
+    const u = requireManage(req, a);
+    const r = await ctx.db.one<{ id: string }>("SELECT id FROM releases WHERE app_id = $1 AND version = $2", [a.id, req.params.version]);
+    if (!r) throw new HttpError(404, "Release not found");
+    let sent: { file: StoredFile; parsed: ParsedSbom } | undefined;
+    for await (const part of req.parts()) {
+      if (part.type === "field") continue;
+      if (part.fieldname !== "sbom" || sent) { part.file.resume(); throw new HttpError(422, "Send one file, in a field named sbom"); }
+      sent = await readSbom(part.file);
+    }
+    if (!sent) throw new HttpError(422, "Attach the SBOM file, in a field named sbom");
+    const { file, parsed } = sent;
+    await ctx.db.tx((db) => saveSbom(db, { storeId: a.store_id, releaseId: r.id, slug: a.slug, version: req.params.version, userId: u.id }, file, parsed, "publisher", null));
+    return reply.code(201).send({ format: parsed.format, specVersion: parsed.specVersion, components: parsed.components.length });
   });
 
   /* ---------- downloads ---------- */

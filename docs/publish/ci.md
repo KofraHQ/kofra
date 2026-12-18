@@ -40,6 +40,7 @@ app once in the browser first (see [Publish from the browser](./)).
 | `rollout-teams` | | Teams that get the version first, by name, comma separated |
 | `os` | | Platform for every file, when names don't show it: `windows`, `linux`, `macos`, `android`, `ios`, `firmware`, `any` |
 | `arch` | | CPU for every file: `x64`, `arm64`, `x86`, `armv7`, `universal`, `any` |
+| `sbom` | | The build's [SBOM](./sbom) (CycloneDX or SPDX JSON). Without one, Kofra lists what your lock files name |
 
 ### Outputs
 
@@ -81,7 +82,7 @@ bash publish.sh
 | Variable | Same as input |
 | --- | --- |
 | `KOFRA_SERVER`, `KOFRA_TOKEN`, `KOFRA_APP`, `KOFRA_VERSION`, `KOFRA_FILES` | required |
-| `KOFRA_CHANNEL`, `KOFRA_NOTES`, `KOFRA_NOTES_FILE`, `KOFRA_OS`, `KOFRA_ARCH` | optional |
+| `KOFRA_CHANNEL`, `KOFRA_NOTES`, `KOFRA_NOTES_FILE`, `KOFRA_OS`, `KOFRA_ARCH`, `KOFRA_SBOM` | optional |
 
 ### GitLab CI
 

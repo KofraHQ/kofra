@@ -19,6 +19,7 @@
 - [x] Staged rollouts to a share of people or chosen teams, widened later, and rollback to an earlier version
 - [x] API tokens; GitHub Action and a portable publish script for any CI
 - [x] MCP server: browse the store and publish releases from an AI assistant in the editor, with an API token
+- [x] SBOM for every version: sent from the build (CycloneDX or SPDX JSON) or made by Kofra from lock files, shown on the app page and downloadable
 
 **Accounts**
 - [x] Local accounts, LDAP / Active Directory with group → role mapping, roles (member, publisher, admin)
@@ -78,7 +79,7 @@
 
 | Area | Items |
 | --- | --- |
-| Trust | Virus scanning (ClamAV), signature checks for MSI/APK/VSIX, SBOM, two-factor sign-in |
+| Trust | Virus scanning (ClamAV), signature checks for MSI/APK/VSIX, two-factor sign-in |
 | Publishing | `kofra.yaml` support in the Action, OIDC trusted publishing (no stored tokens) |
 | Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |
 | Native installs | winget source, `twine` uploads for the pip index, the Open VSX REST API and `ovsx publish`, signed APT/RPM repositories, F-Droid |

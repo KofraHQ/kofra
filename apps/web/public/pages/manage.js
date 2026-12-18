@@ -65,6 +65,12 @@ export async function render(view, ctx, [slug]) {
               <label class="switch-row"><input type="radio" name="rollout" value="all" checked><span><b>Everyone</b></span></label>
               <label class="switch-row"><input type="radio" name="rollout" value="staged"><span><b>Some people first</b><span class="help">Start with a share of people or chosen teams, then widen it from the release list. The app's owner always gets it.</span></span></label>
               <div id="rollout-picks" class="rollout-picks" hidden></div></div>
+            <div class="field"><span class="label">SBOM <span class="optional">(optional)</span></span>
+              <label class="dropzone dropzone-sm" id="sbom-drop">
+                <input type="file" id="sbom-file" accept=".json,application/json">
+                ${icon("layers")}<b data-sbom-name>Add the SBOM from your build</b>
+                <span>CycloneDX or SPDX JSON. Without one, Kofra lists what your lock files and packages name.</span>
+              </label></div>
             <div class="field" id="source-field" hidden><span class="label">Source code <span class="optional" id="source-optional">(optional)</span></span><div id="source-picker"></div></div>
             <div id="approval-box"></div>
             <div id="release-msg" role="alert"></div>
@@ -210,6 +216,10 @@ export async function render(view, ctx, [slug]) {
   dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("over"); });
   dz.addEventListener("dragleave", () => dz.classList.remove("over"));
   dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("over"); addFiles(e.dataTransfer.files); });
+  $("sbom-file").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    $("sbom-drop").querySelector("[data-sbom-name]").textContent = f ? `${f.name} · ${bytes(f.size)}` : "Add the SBOM from your build";
+  });
   $("pending").addEventListener("change", (e) => { const s = e.target.closest("select"); if (s) pending[+s.dataset.i][s.dataset.k] = s.value; });
   $("pending").addEventListener("click", (e) => { const b = e.target.closest("[data-remove]"); if (b) { pending.splice(+b.dataset.remove, 1); renderPending(); } });
 
@@ -237,6 +247,8 @@ export async function render(view, ctx, [slug]) {
       fd.append("rolloutPercent", String(r.percent));
       fd.append("rolloutTeams", r.teams.join(","));
     }
+    const sbomFile = $("sbom-file").files[0];
+    if (sbomFile) fd.append("sbom", sbomFile, sbomFile.name);
     const sourceProblem = picker.collect(fd);
     if (sourceProblem) return fail(sourceProblem);
     const bar = $("progress");
@@ -408,6 +420,8 @@ export async function render(view, ctx, [slug]) {
   $("releases").addEventListener("click", async (e) => {
     const trail = e.target.closest("[data-approvals]")?.dataset.approvals;
     if (trail) return showApprovals(view, trail);
+    const addSbom = e.target.closest("[data-sbom-add]")?.dataset.sbomAdd;
+    if (addSbom) return pickSbom(slug, addSbom, () => ctx.navigate(`/manage/${slug}`, { replace: true }));
     const scan = e.target.closest("[data-scan]")?.dataset.scan;
     if (scan) return showScanReport(view, scan, { canFix: true, onChange: () => ctx.navigate(`/manage/${slug}`, { replace: true }) });
     const widen = e.target.closest("[data-widen]")?.dataset.widen;
@@ -433,6 +447,25 @@ export async function render(view, ctx, [slug]) {
     } catch (err) { toast(err.message, "error"); }
   });
 }
+
+/** Lets the publisher attach or replace a version's SBOM after it was uploaded. */
+function pickSbom(slug, version, done) {
+  const input = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
+  input.addEventListener("change", async () => {
+    const f = input.files[0];
+    if (!f) return;
+    const fd = new FormData();
+    fd.append("sbom", f, f.name);
+    try {
+      const r = await upload(`/api/v1/apps/${encodeURIComponent(slug)}/releases/${encodeURIComponent(version)}/sbom`, fd);
+      toast(`SBOM added to ${version}: ${r.components} ${r.components === 1 ? "component" : "components"}`);
+      done();
+    } catch (err) { toast(err instanceof ApiError ? `${err.message} ${err.detailText}`.trim() : "Couldn't add the SBOM", "error"); }
+  });
+  input.click();
+}
+
+const sbomHref = (app, r) => `/api/v1/apps/${encodeURIComponent(app.slug)}/releases/${encodeURIComponent(r.version)}/sbom`;
 
 function suggestVersion(v) {
   if (!v) return "1.0.0";
@@ -553,11 +586,12 @@ function releaseList(app, isAdmin) {
   const hasNewerLive = (r) => r.publishedAt && live.some((x) => x.id !== r.id && x.publishedAt > r.publishedAt);
   const teamNames = (r) => r.rollout.teams.map((t) => t.name).join(", ");
   const files = (r) => `<span class="file-icons" title="${esc(r.files.map((f) => platformLabel(f)).join("\n"))}">${[...new Set(r.files.map((f) => f.os))].map((os) => icon((OS[os] ?? OS.any).icon, "icon-sm")).join("")}<span>${r.files.length} ${r.files.length === 1 ? "file" : "files"}</span></span>`;
+  const sbom = (r) => `<span>${r.sbom ? `SBOM <a href="${esc(sbomHref(app, r))}" download title="${r.sbom.origin === "publisher" ? "From your build" : "Made by Kofra"}">${r.sbom.components} ${r.sbom.components === 1 ? "component" : "components"}</a>` : "No SBOM"}${["yanked", "rejected"].includes(r.state) ? "" : ` <button class="link-btn" type="button" data-sbom-add="${esc(r.version)}">${r.sbom ? "Replace" : "Add"}</button>`}</span>`;
   return `<ul class="rel-list">
     ${app.releases.map((r) => `<li class="rel-row">
       <div class="rel-main">
         <div class="rel-title"><span class="ver">${esc(r.version)}</span>${r.channel !== "stable" ? `<span class="badge">${esc(r.channel)}</span>` : ""}${isStaged(r) ? `<span class="badge badge-dot badge-info">Rolling out</span>` : `<span class="badge badge-dot ${STATE[r.state]?.[0] ?? ""}">${STATE[r.state]?.[1] ?? esc(r.state)}</span>`}</div>
-        <div class="rel-meta"><span>${esc(date(r.publishedAt ?? r.createdAt))}</span>${files(r)}${isStaged(r) ? `<span>To ${r.rollout.percent > 0 ? `${r.rollout.percent}% of people` : "only"}${r.rollout.teams.length ? `${r.rollout.percent > 0 ? " and " : " "}${esc(teamNames(r))}` : ""}</span>` : ""}</div>
+        <div class="rel-meta"><span>${esc(date(r.publishedAt ?? r.createdAt))}</span>${files(r)}${sbom(r)}${isStaged(r) ? `<span>To ${r.rollout.percent > 0 ? `${r.rollout.percent}% of people` : "only"}${r.rollout.teams.length ? `${r.rollout.percent > 0 ? " and " : " "}${esc(teamNames(r))}` : ""}</span>` : ""}</div>
         ${r.state === "rolled_back" ? `<p class="help">Rolled back ${esc(date(r.rolledBackAt))}${r.rollbackNote ? `: ${esc(r.rollbackNote)}` : ""}</p>` : ""}${r.reviewNote && r.state === "rejected" ? `<p class="help">${esc(r.reviewNote)}</p>` : ""}${r.state === "scan_failed" && r.scan?.counts ? `<p class="help">${scanFailText(r.scan.counts)}</p>` : ""}${r.state === "scanning" && r.scan?.status === "error" ? `<p class="help">The scan couldn't run</p>` : ""}
       </div>
       <div class="rel-actions">${r.scan ? `<button class="btn ${r.state === "scan_failed" ? "btn-secondary" : "btn-ghost"} btn-sm" type="button" data-scan="${r.id}">${icon("shield-check", "icon-sm")}<span>${r.state === "scan_failed" ? "Fix" : "Scan"}</span></button>` : ""}${["in_review", "rejected"].includes(r.state) || r.approved ? `<button class="btn btn-ghost btn-sm" type="button" data-approvals="${r.id}">${icon("route", "icon-sm")}<span>Approvals</span></button>` : ""}${isStaged(r) ? `<button class="btn btn-secondary btn-sm" type="button" data-widen="${r.id}">${icon("users", "icon-sm")}<span>Widen</span></button>` : ""}${["published", "deprecated"].includes(r.state) && hasNewerLive(r) ? `<button class="btn btn-ghost btn-sm" type="button" data-rollback="${esc(r.version)}">${icon("history", "icon-sm")}<span>Roll back to this</span></button>` : ""}${r.state === "rolled_back" ? `<button class="btn btn-ghost btn-sm" type="button" data-restore="${r.id}">${icon("refresh-cw", "icon-sm")}<span>Release again</span></button>` : ""}${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</div>
