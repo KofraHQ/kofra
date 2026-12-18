@@ -19,6 +19,7 @@ import { networkRoutes } from "./netcheck.js";
 import { scanRoutes, startScanTimer } from "./scan.js";
 import { sourceRoutes } from "./source.js";
 import { roleRoutes } from "./roles.js";
+import { desktopUpdateRoutes } from "./desktop-updates.js";
 import { type Fetch, updateRoutes } from "./updates.js";
 import { type Ctx, type CurrentUser, HttpError, installErrorHandler, type StoreRow } from "./http.js";
 import { newToken } from "./passwords.js";
@@ -120,6 +121,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   startRetention(app, ctx);
   announcementRoutes(app, ctx);
   updateRoutes(app, ctx, { fetch: opts.fetch });
+  desktopUpdateRoutes(app, ctx, { fetch: opts.fetch });
   mailRoutes(app, ctx);
   serverSettingsRoutes(app, ctx, { setupToken, env: opts.settingsEnv, probes: opts.settingsProbes, restart: opts.restart });
   developerRoutes(app, ctx);

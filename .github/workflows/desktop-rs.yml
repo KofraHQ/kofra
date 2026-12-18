@@ -1,6 +1,7 @@
 name: kofra-desktop-rs
-# The native Kofra Desktop (Rust + Tauri, apps/desktop-rs): tests on every change, and installers
-# for Windows (MSI and setup .exe), Linux (.deb and AppImage) and macOS (.dmg) as build artifacts.
+# Kofra Desktop (Rust + Tauri, apps/desktop-rs): installers for Windows (MSI and setup .exe), Linux
+# (.deb and AppImage) and macOS (.dmg) as build artifacts when it changes. Its tests, formatting and
+# lint run in ci.yml; release.yml builds the installers that go on a release.
 on:
   pull_request:
     paths: ["apps/desktop-rs/**", ".github/workflows/desktop-rs.yml"]
@@ -16,32 +17,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 jobs:
-  test:
-    runs-on: ubuntu-22.04
-    defaults:
-      run:
-        working-directory: apps/desktop-rs/src-tauri
-    steps:
-      - uses: actions/checkout@v5
-      - name: Linux libraries for the webview and tray
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/desktop-rs/src-tauri
-      - run: cargo test --locked
-      - run: cargo clippy --locked --all-targets -- -D clippy::correctness
-      - name: Check the window's scripts parse
-        working-directory: apps/desktop-rs/ui
-        run: for f in js/*.js; do node --check "$f"; done
-
   installers:
     name: Installers (${{ matrix.name }})
-    needs: test
     strategy:
       fail-fast: false
       matrix:
@@ -74,8 +51,8 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop-rs/src-tauri
       - name: Tauri CLI

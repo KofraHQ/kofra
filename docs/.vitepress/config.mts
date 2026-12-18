@@ -36,6 +36,7 @@ export default defineConfig({
           { text: "Roadmap", link: "/roadmap" },
           { text: "Contributing", link: "/contributing/development" },
           { text: "Releases", link: `${repo}/releases` },
+          { text: "Code signing policy", link: "/code-signing" },
         ],
       },
     ],
@@ -151,6 +152,7 @@ export default defineConfig({
           { text: "Architecture", link: "/contributing/architecture" },
           { text: "UI rules", link: "/contributing/ui-rules" },
           { text: "Releasing Kofra", link: "/contributing/releasing" },
+          { text: "Code signing policy", link: "/code-signing" },
           { text: "Open decisions", link: "/contributing/decisions" },
         ],
       },
@@ -159,6 +161,6 @@ export default defineConfig({
     editLink: { pattern: `${repo}/edit/main/docs/:path`, text: "Edit this page on GitHub" },
     search: { provider: "local" },
     outline: { level: [2, 3] },
-    footer: { message: "Kofra: your own app store.", copyright: `<a href="${repo}">github.com/vineetjk/kofra</a>` },
+    footer: { message: `Kofra: your own app store. · <a href="/kofra/code-signing">Code signing policy</a>`, copyright: `<a href="${repo}">github.com/vineetjk/kofra</a>` },
   },
 });

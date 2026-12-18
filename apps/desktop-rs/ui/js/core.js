@@ -12,6 +12,7 @@ export const state = {
   installed: new Map(),
   updates: new Map(),
   progress: new Map(), // slug → { stage, progress }
+  selfUpdate: null,    // a new version of Kofra Desktop itself
 };
 
 /* ---------------- formatting ---------------- */

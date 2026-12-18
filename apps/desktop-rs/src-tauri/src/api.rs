@@ -19,7 +19,12 @@ pub struct Client {
 
 pub fn http() -> reqwest::Client {
     reqwest::Client::builder()
-        .user_agent(format!("KofraDesktop/{} ({}; {})", env!("CARGO_PKG_VERSION"), current_os(), current_arch()))
+        .user_agent(format!(
+            "KofraDesktop/{} ({}; {})",
+            env!("CARGO_PKG_VERSION"),
+            current_os(),
+            current_arch()
+        ))
         .connect_timeout(Duration::from_secs(10))
         .build()
         .expect("HTTP client")
@@ -53,7 +58,11 @@ pub struct DeviceStart {
 
 impl Client {
     pub fn new(base: &str, token: Option<String>) -> Self {
-        Client { base: base.trim_end_matches('/').to_string(), token, http: http() }
+        Client {
+            base: base.trim_end_matches('/').to_string(),
+            token,
+            http: http(),
+        }
     }
 
     /// An absolute address for a path the store gave (`/media/icon/x`, `/download/id`).
@@ -79,7 +88,12 @@ impl Client {
         Ok(req)
     }
 
-    fn send_json(&self, method: reqwest::Method, path: &str, body: Option<serde_json::Value>) -> Result<reqwest::RequestBuilder, String> {
+    fn send_json(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<reqwest::RequestBuilder, String> {
         let mut req = self.http.request(method, self.absolute(path)?);
         if let Some(t) = &self.token {
             req = req.bearer_auth(t);
@@ -93,7 +107,9 @@ impl Client {
     async fn read<T: DeserializeOwned>(res: reqwest::Response) -> Result<T, String> {
         let status = res.status();
         if status.is_success() {
-            return res.json::<T>().await.map_err(|e| format!("The store answered in a way this version doesn't understand ({e})"));
+            return res.json::<T>().await.map_err(|e| {
+                format!("The store answered in a way this version doesn't understand ({e})")
+            });
         }
         let problem: Problem = res.json().await.unwrap_or_default();
         Err(match (status.as_u16(), problem.title) {
@@ -114,7 +130,14 @@ impl Client {
             .timeout(Duration::from_secs(30))
             .send()
             .await
-            .map_err(|e| if e.is_timeout() { "The store took too long to answer".to_string() } else { "Couldn't reach the store. Check the address and your network connection.".to_string() })?;
+            .map_err(|e| {
+                if e.is_timeout() {
+                    "The store took too long to answer".to_string()
+                } else {
+                    "Couldn't reach the store. Check the address and your network connection."
+                        .to_string()
+                }
+            })?;
         Self::read(res).await
     }
 
@@ -134,7 +157,10 @@ impl Client {
 
     /// The catalogue for this computer: apps with a build for it come first.
     pub async fn apps(&self, q: Option<&str>, app_type: Option<&str>) -> Result<AppList, String> {
-        let mut query = vec![("os", current_os().to_string()), ("arch", current_arch().to_string())];
+        let mut query = vec![
+            ("os", current_os().to_string()),
+            ("arch", current_arch().to_string()),
+        ];
         if let Some(q) = q.filter(|q| !q.trim().is_empty()) {
             query.push(("q", q.trim().to_string()));
         }
@@ -146,7 +172,11 @@ impl Client {
 
     pub async fn app(&self, slug: &str) -> Result<AppDetail, String> {
         let path = format!("/api/v1/apps/{}", urlencode(slug));
-        Self::call(self.get(&path)?.query(&[("os", current_os()), ("arch", current_arch())])).await
+        Self::call(
+            self.get(&path)?
+                .query(&[("os", current_os()), ("arch", current_arch())]),
+        )
+        .await
     }
 
     pub async fn reviews(&self, slug: &str, page: u32) -> Result<ReviewPage, String> {
@@ -154,14 +184,28 @@ impl Client {
         Self::call(self.get(&path)?.query(&[("page", page.max(1))])).await
     }
 
-    pub async fn put_review(&self, slug: &str, rating: u8, body: &str) -> Result<serde_json::Value, String> {
+    pub async fn put_review(
+        &self,
+        slug: &str,
+        rating: u8,
+        body: &str,
+    ) -> Result<serde_json::Value, String> {
         let path = format!("/api/v1/apps/{}/review", urlencode(slug));
-        Self::call(self.send_json(reqwest::Method::PUT, &path, Some(json!({ "rating": rating, "body": body })))?).await
+        Self::call(self.send_json(
+            reqwest::Method::PUT,
+            &path,
+            Some(json!({ "rating": rating, "body": body })),
+        )?)
+        .await
     }
 
     pub async fn set_like(&self, slug: &str, liked: bool) -> Result<serde_json::Value, String> {
         let path = format!("/api/v1/apps/{}/like", urlencode(slug));
-        let method = if liked { reqwest::Method::PUT } else { reqwest::Method::DELETE };
+        let method = if liked {
+            reqwest::Method::PUT
+        } else {
+            reqwest::Method::DELETE
+        };
         Self::call(self.send_json(method, &path, None)?).await
     }
 
@@ -171,18 +215,36 @@ impl Client {
     }
 
     pub async fn device_start(&self) -> Result<DeviceStart, String> {
-        Self::call(self.send_json(reqwest::Method::POST, "/api/v1/auth/device", Some(json!({ "client": CLIENT_NAME })))?).await
+        Self::call(self.send_json(
+            reqwest::Method::POST,
+            "/api/v1/auth/device",
+            Some(json!({ "client": CLIENT_NAME })),
+        )?)
+        .await
     }
 
     pub async fn device_poll(&self, device_code: &str) -> Result<TokenGrant, String> {
-        Self::call(self.send_json(reqwest::Method::POST, "/api/v1/auth/device/token", Some(json!({ "deviceCode": device_code })))?).await
+        Self::call(self.send_json(
+            reqwest::Method::POST,
+            "/api/v1/auth/device/token",
+            Some(json!({ "deviceCode": device_code })),
+        )?)
+        .await
     }
 
     /// An image from the store (icon or screenshot) with its content type.
     pub async fn media(&self, path: &str) -> Result<(Vec<u8>, String), String> {
-        let res = self.get(path)?.timeout(Duration::from_secs(30)).send().await.map_err(|_| "Couldn't load the image".to_string())?;
+        let res = self
+            .get(path)?
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await
+            .map_err(|_| "Couldn't load the image".to_string())?;
         if !res.status().is_success() {
-            return Err(format!("Couldn't load the image (HTTP {})", res.status().as_u16()));
+            return Err(format!(
+                "Couldn't load the image (HTTP {})",
+                res.status().as_u16()
+            ));
         }
         let kind = res
             .headers()
@@ -193,7 +255,10 @@ impl Client {
         if !kind.starts_with("image/") {
             return Err("The store sent something that isn't an image".into());
         }
-        let bytes = res.bytes().await.map_err(|_| "Couldn't load the image".to_string())?;
+        let bytes = res
+            .bytes()
+            .await
+            .map_err(|_| "Couldn't load the image".to_string())?;
         Ok((bytes.to_vec(), kind))
     }
 }
@@ -209,10 +274,15 @@ mod tests {
     #[test]
     fn keeps_requests_on_the_store() {
         let c = Client::new("https://apps.example.com/store/", None);
-        assert_eq!(c.absolute("/media/icon/x").unwrap(), "https://apps.example.com/store/media/icon/x");
+        assert_eq!(
+            c.absolute("/media/icon/x").unwrap(),
+            "https://apps.example.com/store/media/icon/x"
+        );
         assert!(c.absolute("https://evil.example.com/x").is_err());
         assert!(c.absolute("//evil.example.com/x").is_err());
-        assert!(c.absolute("https://apps.example.com/store/download/1").is_ok());
+        assert!(c
+            .absolute("https://apps.example.com/store/download/1")
+            .is_ok());
     }
 
     #[test]
@@ -221,7 +291,10 @@ mod tests {
         let list: AppList = serde_json::from_str(json).unwrap();
         assert_eq!(list.items[0].app_type, "linux");
         assert_eq!(list.items[0].downloads_30d, 7);
-        assert_eq!(list.items[0].matched.as_ref().unwrap().url.as_deref(), Some("/download/f"));
+        assert_eq!(
+            list.items[0].matched.as_ref().unwrap().url.as_deref(),
+            Some("/download/f")
+        );
         assert_eq!(list.items[0].promo_tone, Some(3));
     }
 }

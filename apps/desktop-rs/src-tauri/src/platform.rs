@@ -91,7 +91,11 @@ pub fn pick<'a>(files: &'a [FileRef], os: &str, arch: &str) -> Option<&'a FileRe
 
 /// Compares dotted versions numerically (1.10.0 > 1.9.3); other parts compare as text.
 pub fn compare_versions(a: &str, b: &str) -> Ordering {
-    let split = |s: &str| s.split(['.', '+', '-']).map(str::to_owned).collect::<Vec<_>>();
+    let split = |s: &str| {
+        s.split(['.', '+', '-'])
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
     let (pa, pb) = (split(a), split(b));
     for i in 0..pa.len().max(pb.len()) {
         let x = pa.get(i).map(String::as_str).unwrap_or("0");
@@ -112,7 +116,12 @@ mod tests {
     use super::*;
 
     fn f(name: &str) -> FileRef {
-        FileRef { file_name: name.into(), os: detect_os(name).into(), arch: detect_arch(name).into(), ..Default::default() }
+        FileRef {
+            file_name: name.into(),
+            os: detect_os(name).into(),
+            arch: detect_arch(name).into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -120,7 +129,10 @@ mod tests {
         assert_eq!(compare_versions("1.10.0", "1.9.3"), Ordering::Greater);
         assert_eq!(compare_versions("2.0", "2.0.0"), Ordering::Equal);
         assert_eq!(compare_versions("3.1.6", "3.1.7"), Ordering::Less);
-        assert_eq!(compare_versions("1.0.0-beta", "1.0.0-alpha"), Ordering::Greater);
+        assert_eq!(
+            compare_versions("1.0.0-beta", "1.0.0-alpha"),
+            Ordering::Greater
+        );
     }
 
     #[test]
@@ -134,9 +146,20 @@ mod tests {
 
     #[test]
     fn picks_the_best_file() {
-        let files = vec![f("a-x64.msi"), f("a-arm64.msi"), f("a_amd64.deb"), f("a.vsix")];
-        assert_eq!(pick(&files, "windows", "arm64").unwrap().file_name, "a-arm64.msi");
-        assert_eq!(pick(&files, "linux", "x64").unwrap().file_name, "a_amd64.deb");
+        let files = vec![
+            f("a-x64.msi"),
+            f("a-arm64.msi"),
+            f("a_amd64.deb"),
+            f("a.vsix"),
+        ];
+        assert_eq!(
+            pick(&files, "windows", "arm64").unwrap().file_name,
+            "a-arm64.msi"
+        );
+        assert_eq!(
+            pick(&files, "linux", "x64").unwrap().file_name,
+            "a_amd64.deb"
+        );
         assert_eq!(pick(&files, "macos", "arm64").unwrap().file_name, "a.vsix");
         assert!(pick(&files[..2], "macos", "arm64").is_none());
     }

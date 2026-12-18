@@ -64,7 +64,9 @@
 - [x] Automatic migrations; `.deb` with systemd and pre-upgrade backup; `.msi` with a Windows service;
       Docker image and Compose
 - [x] Release workflow building `.deb` (x64, ARM64), `.msi`, Kofra Desktop and the image on every version tag
-- [x] Release pipeline signs and notarises Kofra Desktop when certificates are added as secrets (none are configured yet), and can sign `SHA256SUMS` with GPG
+- [x] Release pipeline signs `SHA256SUMS` with GPG when a key is added as a secret
+- [x] Security scan before every release (gitleaks, npm audit, cargo audit, the Docker image, CodeQL alerts), with the reports on the release
+- [x] Kofra Desktop rebuilt in Rust and Tauri; the Electron version is removed
 - [x] Serve the store under a path (`/store`) as well as on a subdomain, with a setting for it in the settings console
 - [x] Sign in from the VS Code extension with your store account (password, LDAP) or in the browser (single sign-on), with no API token to copy
 
@@ -78,11 +80,12 @@
 | Store | Categories page, update notifications, collections, teams filled from directory or single sign-on groups |
 | Native installs | winget source, `twine` uploads for the pip index, the Open VSX REST API and `ovsx publish`, signed APT/RPM repositories, F-Droid |
 | Scale | Multi-store mode, search with typo tolerance |
-| Clients | Kofra Desktop rebuilt in Rust ([plan below](#kofra-desktop-in-rust)), signing for the Linux packages and the server `.msi`, silent updates for MSI apps, uninstall from Kofra Desktop |
+| Clients | Kofra Desktop updating itself again (Tauri's signed updater) and code signing for its installers, signing for the Linux packages and the server `.msi`, silent updates for MSI apps, uninstall from Kofra Desktop |
 
 ## Kofra Desktop in Rust
 
-**Status:** planned. Target: a preview in 0.4.0, the default in 0.5.0 (see [RELEASING.md](https://github.com/vineetjk/kofra/blob/main/RELEASING.md)).
+**Status:** done. The Rust app is Kofra Desktop and the Electron version has been removed. It updates itself
+through the store with signed updates, and is on WinGet. Still to do: code signing for its installers. The plan below is kept for the record.
 
 Kofra Desktop is an Electron app today. Its own logic is small (about 500 lines: the connect screen, the installers,
 the list of installed apps, update checks and the tray), but each download carries a whole copy of Chromium and Node.js.

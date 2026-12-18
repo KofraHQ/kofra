@@ -1,11 +1,33 @@
 name: ci
+# Checks every pull request and every push to main. The last job, "All checks passed", is the one to
+# require in the branch rule on main: it fails when any other job fails, and passes when a job was
+# skipped because its files didn't change.
 on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        id: filter
+        with:
+          filters: |
+            desktop:
+              - "apps/desktop-rs/**"
+              - ".github/workflows/ci.yml"
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -32,6 +54,52 @@ jobs:
         working-directory: integrations/cape-bridge
         run: python3 -m unittest -v
 
+  lint:
+    name: Code checks and docs build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The web store's, the desktop window's and the extension's scripts parse
+        run: |
+          set -e
+          files=$(git ls-files 'apps/web/public/*.js' 'apps/desktop-rs/ui/*.js' 'apps/vscode/src/*.js' 'apps/vscode/media/*.js' 'scripts/*.mjs')
+          for f in $files; do node --check "$f"; done
+          echo "$(echo "$files" | wc -w) files parse"
+      - name: Python syntax
+        run: python3 -m py_compile integrations/cape-bridge/*.py
+      - name: The documentation builds
+        run: npm run docs:build
+
+  desktop:
+    name: Kofra Desktop (Rust)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' || github.event_name != 'pull_request'
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: apps/desktop-rs/src-tauri
+    steps:
+      - uses: actions/checkout@v5
+      - name: Linux libraries for the webview and tray
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop-rs/src-tauri
+      - name: Formatting
+        run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D clippy::correctness
+      - run: cargo test --locked
+
   deb-upgrade:
     # Installs the published 0.3.0 package and upgrades it to this tree's, the way the store's updater does.
     # An update must never stop at a dpkg prompt; see packaging/linux/test-upgrade.sh.
@@ -55,3 +123,16 @@ jobs:
           curl -fsSL "$base/SHASUMS256.txt" | grep " $file\$" | sha256sum -c -
           mkdir node && tar -xJf "$file" -C node --strip-components=1
       - run: sudo packaging/linux/test-upgrade.sh node
+
+  all:
+    name: All checks passed
+    if: always()
+    needs: [changes, test, lint, desktop, deb-upgrade]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if echo "$RESULTS" | grep -Eq '"(failure|cancelled)"'; then echo "::error::A check failed."; exit 1; fi

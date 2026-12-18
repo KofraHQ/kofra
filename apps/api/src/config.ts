@@ -127,6 +127,10 @@ export interface Config {
   secret?: string;
   /** An internal mirror to send desktop downloads to; by default the store links the latest release directly. */
   desktopUrl: string | undefined;
+  /** Let Kofra Desktop update itself through this store. */
+  desktopUpdates: boolean;
+  /** A folder holding Kofra Desktop's latest.json and update files, for stores that can't reach GitHub. */
+  desktopUpdateUrl: string | undefined;
   /** How this copy was installed; decides whether the store can update itself. */
   installMethod: "deb" | "msi" | "docker" | "manual";
   /** Look for newer releases on GitHub (admins only see the result). */
@@ -256,6 +260,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: get("KOFRA_LOG_LEVEL") ?? "info",
     secret: get("KOFRA_SECRET") || undefined,
     desktopUrl: get("KOFRA_DESKTOP_URL") || undefined,
+    desktopUpdates: bool("KOFRA_DESKTOP_UPDATES", true),
+    desktopUpdateUrl: /^https?:\/\//.test(get("KOFRA_DESKTOP_UPDATE_URL") ?? "") ? get("KOFRA_DESKTOP_UPDATE_URL") : undefined,
     installMethod: ["deb", "msi", "docker"].includes(get("KOFRA_INSTALL_METHOD") ?? "") ? (get("KOFRA_INSTALL_METHOD") as "deb" | "msi" | "docker") : "manual",
     updateCheck: bool("KOFRA_UPDATE_CHECK", true),
     importBuiltIn: bool("KOFRA_IMPORT_BUILTIN", true),

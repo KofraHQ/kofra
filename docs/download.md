@@ -17,3 +17,10 @@ The latest release for the computer you're on comes first. Every file is checked
   [Kofra for VS Code](./use/vscode-extension).
 
 <Downloads />
+
+## Code signing policy
+
+Windows installers are signed through the SignPath Foundation's open-source program, starting with
+the first release after it approves Kofra. Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org). See the [code signing policy](./code-signing)
+for what is signed, who approves each release, and the privacy policy.

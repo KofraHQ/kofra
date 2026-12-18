@@ -22,8 +22,8 @@ to date from the system tray.
   and the downloads folder.
 - **Settings:** store, sign-in, light, dark or system theme, and about.
 
-It speaks the same API as the web store and the existing Electron app, keeps installs in the
-same `installed.json` format, and imports the Electron app's settings the first time it runs.
+It speaks the same API as the web store, keeps installs in the same `installed.json` format as
+the earlier Electron version, and imports that version's settings the first time it runs.
 
 ## Why Tauri
 
@@ -79,6 +79,7 @@ src-tauri/src/
   api.rs        Kofra API client (bearer token, problem+json errors, media)
   installer.rs  download with SHA-256 check, run the right installer per OS, installed.json
   platform.rs   OS and CPU detection, picking the right file, version compare
+  selfupdate.rs Kofra Desktop updating itself through the store, with signed updates
   settings.rs   settings, recent stores, importing the Electron app's settings
   mock.rs       sample apps for "Explore sample apps"
   model.rs      API types
