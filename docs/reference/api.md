@@ -129,7 +129,10 @@ Admins only, signed in (not with API tokens), except the preview.
 | DELETE | `/api/v1/apps/:slug/review` | signed in | Delete your review |
 | DELETE | `/api/v1/reviews/:id` | admin | Moderation |
 | PUT / DELETE | `/api/v1/apps/:slug/like` | signed in | Like / unlike |
-| GET | `/api/v1/stats` | admin | Totals, installs per day (30 days), by platform, top apps |
+| GET | `/api/v1/stats` | admin | `?range=30d \| 90d \| 1y` (default `30d`) → `totals` (with `downloadsInRange`), `daily` (per day, or per week for `1y`), `byOs`, `topApps` |
+| GET | `/api/v1/stats.csv` | admin | Same `range`. One row per day, app, version and platform: `date,app,name,version,platform,installs,people` |
+| GET | `/api/v1/apps/:slug/installs` | owner | `?range=24h \| 7d \| 30d \| 90d \| 1y` (default `30d`; per hour for `24h`, per week for `1y`) → `totals` (`installs`, `people`, `allTime`), `series`, `versions` (installs and people per version), `platforms` |
+| GET | `/api/v1/apps/:slug/installs.csv` | owner | Same `range`. One row per day, version and platform: `date,version,platform,installs,people` |
 
 ## Announcements
 
@@ -165,7 +168,7 @@ All return `409` when the assistant isn't connected. See [AI assistant](/configu
 | POST | `/ingest/v1/events` | ingest key | See [event format](./events) |
 | GET | `/api/v1/apps/:slug/telemetry/key` | owner | `{ key }` (or `null`) |
 | POST | `/api/v1/apps/:slug/telemetry/key` | owner | Create or replace the key → `{ key }` |
-| GET | `/api/v1/apps/:slug/telemetry/summary` | owner | `?range=24h \| 7d \| 30d` → `totals`, `crashFreeSessions`, `series`, `byVersion`, `byOs`, `topEvents` |
+| GET | `/api/v1/apps/:slug/telemetry/summary` | owner | `?range=24h \| 7d \| 30d \| 90d \| 1y` → `totals`, `crashFreeSessions`, `series`, `byVersion`, `byOs`, `topEvents` |
 | GET | `/api/v1/apps/:slug/issues` | owner | `?status=open \| resolved \| ignored` (100 most recent) |
 | GET | `/api/v1/apps/:slug/issues/:id` | owner | Stack, counts by version, 20 recent reports |
 | PATCH | `/api/v1/apps/:slug/issues/:id` | owner | `{ status: "open" \| "resolved" \| "ignored" }` |

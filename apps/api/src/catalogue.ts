@@ -695,38 +695,4 @@ export function catalogueRoutes(app: FastifyInstance, ctx: Ctx) {
     return { liked: false };
   });
 
-  /* ---------- store-wide statistics (admins) ---------- */
-
-  app.get("/api/v1/stats", async (req) => {
-    const u = requirePermission(req, "insights.view");
-    const s = u.storeId;
-    const totals = await ctx.db.one(
-      `SELECT (SELECT count(*)::int FROM apps WHERE store_id = $1 AND archived_at IS NULL) AS apps,
-              (SELECT count(*)::int FROM users WHERE store_id = $1 AND status = 'active') AS users,
-              (SELECT count(*)::int FROM releases WHERE store_id = $1 AND state = 'published') AS releases,
-              (SELECT count(*)::int FROM releases WHERE store_id = $1 AND state = 'in_review') AS "pendingReview",
-              (SELECT count(*)::int FROM downloads WHERE store_id = $1) AS downloads,
-              (SELECT count(*)::int FROM downloads WHERE store_id = $1 AND at > now() - interval '30 days') AS "downloads30d"`,
-      [s],
-    );
-    const daily = await ctx.db.query(
-      `SELECT to_char(d::date, 'YYYY-MM-DD') AS day,
-              (SELECT count(*)::int FROM downloads x WHERE x.store_id = $1 AND x.at >= d AND x.at < d + interval '1 day') AS n
-         FROM generate_series(date_trunc('day', now()) - interval '29 days', date_trunc('day', now()), interval '1 day') d`,
-      [s],
-    );
-    const topApps = await ctx.db.query(
-      `SELECT a.slug, l.title AS name, a.type, count(d.id)::int AS downloads
-         FROM apps a JOIN listings l ON l.app_id = a.id AND l.locale = 'en'
-         LEFT JOIN downloads d ON d.app_id = a.id AND d.at > now() - interval '30 days'
-        WHERE a.store_id = $1 AND a.archived_at IS NULL GROUP BY a.slug, l.title, a.type ORDER BY downloads DESC LIMIT 10`,
-      [s],
-    );
-    const byOs = await ctx.db.query(
-      `SELECT coalesce(os, 'unknown') AS os, count(*)::int AS downloads FROM downloads
-        WHERE store_id = $1 AND at > now() - interval '30 days' GROUP BY 1 ORDER BY 2 DESC`,
-      [s],
-    );
-    return { totals, daily, topApps, byOs };
-  });
 }

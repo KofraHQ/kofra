@@ -33,6 +33,7 @@ import { accessRequestRoutes } from "./access-requests.js";
 import { baseCss, baseHtml, installBasePath, stripBase } from "./base.js";
 import { serverSettingsRoutes } from "./server-settings.js";
 import { storeRoutes } from "./store.js";
+import { statsRoutes } from "./stats.js";
 import { repoRoutes } from "./repos.js";
 import { vscodeGalleryRoutes } from "./vscode-gallery.js";
 import { teamRoutes } from "./teams.js";
@@ -120,6 +121,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   rolloutRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);
+  statsRoutes(app, ctx);
   startRetention(app, ctx);
   announcementRoutes(app, ctx);
   updateRoutes(app, ctx, { fetch: opts.fetch });

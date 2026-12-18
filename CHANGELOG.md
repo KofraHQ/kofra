@@ -48,6 +48,12 @@ the store's Kofra Desktop page, then uninstall the old one.
 - Fixed the high CodeQL findings: files outside the web folder can't be served, the secrets key and console settings
   are created and read without a gap between check and use, settings names from a request are checked against the
   known list, a few text checks no longer slow down on long input, and IDs come from a secure random source.
+- **Install stats for 90 days and a year, per version, with CSV export.** The console overview's install chart
+  offers 30 days, 90 days or 1 year (weekly bars). Each app's Insights page has one time switch, from 24 hours to
+  1 year, for its usage, errors and a new **Installs** panel with installs and people per version and per
+  platform, counted from store downloads, so it works without telemetry. **Export CSV** downloads either one, with spreadsheet formulas escaped. New API routes:
+  `/api/v1/apps/:slug/installs`, `/api/v1/apps/:slug/installs.csv` and `/api/v1/stats.csv`; `/api/v1/stats`
+  takes `?range=`.
 
 ## 0.5.0
 

@@ -130,6 +130,8 @@ const RANGES: Record<string, { interval: string; step: string; points: number }>
   "24h": { interval: "24 hours", step: "1 hour", points: 24 },
   "7d": { interval: "7 days", step: "1 day", points: 7 },
   "30d": { interval: "30 days", step: "1 day", points: 30 },
+  "90d": { interval: "90 days", step: "1 day", points: 90 },
+  "1y": { interval: "365 days", step: "1 week", points: 53 },
 };
 
 export function telemetryRoutes(app: FastifyInstance, ctx: Ctx) {
