@@ -1,6 +1,6 @@
 # Kofra container image. Build from the repository root:
 #   docker build -f deploy/docker/Dockerfile -t kofra .
-FROM node:22-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 WORKDIR /src
 COPY package.json package-lock.json .npmrc tsconfig.base.json ./
 COPY packages packages
@@ -11,7 +11,7 @@ RUN npm ci --no-audit --no-fund
 ARG KOFRA_VERSION=0.0.0-dev
 RUN KOFRA_VERSION=$KOFRA_VERSION node scripts/build.mjs
 
-FROM node:22-bookworm-slim
+FROM node:25-bookworm-slim
 ENV NODE_ENV=production \
     KOFRA_HOME=/opt/kofra \
     KOFRA_DATA_DIR=/var/lib/kofra \
