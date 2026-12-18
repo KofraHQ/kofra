@@ -15,6 +15,13 @@ the store's Kofra Desktop page, then uninstall the old one.
   `KOFRA_DESKTOP_UPDATE_URL` (an internal copy of the update files). One address can fetch up to 30 update files a
   minute.
 - Kofra Desktop is on WinGet as `Kofra.KofraDesktop`, and each release sends the new version there.
+- **Staged rollouts and rollback.** A new version can go to a share of people or chosen teams first (**Who gets
+  it** on the release form, or the `rollout-percent` and `rollout-teams` inputs of the GitHub Action), then be
+  widened or released to everyone from **Manage → Releases**. The same people keep it as it widens. **Roll back to
+  this** takes every newer version out of use and makes an earlier one the newest again, and **Release again** undoes
+  that. The app page, Kofra Desktop, the extension gallery and the pip, APT and RPM indexes all follow the rollout.
+  Each change goes in the audit log. A migration (`0019_staged_rollouts`) adds the rollout columns; existing versions
+  stay out to everyone.
 
 - A security scan runs before every release (secrets in the Git history, the npm and Rust packages that ship, the
   Docker image and open CodeQL alerts), stops the release on a serious finding, and attaches its reports.

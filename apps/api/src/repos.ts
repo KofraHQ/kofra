@@ -6,6 +6,7 @@ import { serveArtifact } from "./catalogue.js";
 import type { Ctx, StoreRow } from "./http.js";
 import { type DebInfo, readDeb, readRpm, type RpmDep, type RpmInfo } from "./pkginfo.js";
 import { HttpError } from "./http.js";
+import { offeredOrOtherSql } from "./rollout.js";
 import { accessSql } from "./teams.js";
 import { mustSignIn } from "./store.js";
 import type { CurrentUser } from "./http.js";
@@ -75,7 +76,7 @@ function repoScope(app: FastifyInstance, ctx: Ctx) {
     const rows = await ctx.db.query<{ slug: string }>(
       `SELECT DISTINCT a.slug FROM apps a JOIN releases r ON r.app_id = a.id AND r.state IN ('published', 'deprecated')
          JOIN artifacts f ON f.release_id = r.id AND f.file_name ~* '\\.(whl|tar\\.gz|zip)$'
-        WHERE a.store_id = $1 AND a.archived_at IS NULL AND ${accessSql(user, params)} ORDER BY a.slug`, params);
+        WHERE a.store_id = $1 AND a.archived_at IS NULL AND ${accessSql(user, params)} AND ${offeredOrOtherSql(user, params)} ORDER BY a.slug`, params);
     return reply.type("text/html; charset=utf-8").header("cache-control", "private, no-cache").send(
       page("Simple index", rows.map((r) => `<a href="${ctx.config.basePath}/pypi/simple/${esc(normalizeProject(r.slug))}/">${esc(r.slug)}</a><br>`).join("\n")));
   });
@@ -88,7 +89,7 @@ function repoScope(app: FastifyInstance, ctx: Ctx) {
       `SELECT f.id, f.file_name, f.sha256
          FROM apps a JOIN releases r ON r.app_id = a.id AND r.state IN ('published', 'deprecated')
          JOIN artifacts f ON f.release_id = r.id AND f.file_name ~* '\\.(whl|tar\\.gz|zip)$'
-        WHERE a.store_id = $1 AND a.archived_at IS NULL AND regexp_replace(lower(a.slug), '[-_.]+', '-', 'g') = $2 AND ${accessSql(user, params)}
+        WHERE a.store_id = $1 AND a.archived_at IS NULL AND regexp_replace(lower(a.slug), '[-_.]+', '-', 'g') = $2 AND ${accessSql(user, params)} AND ${offeredOrOtherSql(user, params)}
         ORDER BY r.created_at, f.file_name`, params);
     if (!rows.length) throw new HttpError(404, "No such project");
     const links = rows.filter((r) => PY_FILE.test(r.file_name)).map((r) =>
@@ -108,7 +109,7 @@ function repoScope(app: FastifyInstance, ctx: Ctx) {
          FROM apps a JOIN releases r ON r.app_id = a.id AND r.state IN ('published', 'deprecated')
          JOIN artifacts f ON f.release_id = r.id AND f.file_name ~* '\\.${ext}$'
          LEFT JOIN package_meta m ON m.artifact_id = f.id AND m.kind = '${ext}'
-        WHERE a.store_id = $1 AND a.archived_at IS NULL AND ${accessSql(user, params)} ORDER BY a.slug, r.created_at, f.file_name`, params);
+        WHERE a.store_id = $1 AND a.archived_at IS NULL AND ${accessSql(user, params)} AND ${offeredOrOtherSql(user, params)} ORDER BY a.slug, r.created_at, f.file_name`, params);
   }
 
   const details = <T,>(row: Row, kind: "deb" | "rpm", read: (s: import("node:stream").Readable) => Promise<T>) => packageDetails<T>(ctx, row, kind, read);
