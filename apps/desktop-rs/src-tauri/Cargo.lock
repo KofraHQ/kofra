@@ -1940,7 +1940,7 @@ dependencies = [
 name = "kofra-desktop"
 version = "0.5.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "futures-util",
  "hex",
  "reqwest 0.12.28",
