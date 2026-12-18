@@ -7,12 +7,15 @@ const COLORS = { sessions: "var(--kofra-color-primary)", users: "var(--kofra-col
 /** Colour only when it needs attention: under 99% is a warning, under 95% is a problem. */
 const crashTone = (v) => (v == null || v >= 0.99 ? "" : v >= 0.95 ? "warn" : "bad");
 
+// One time switch for the whole page: usage, errors and installs all follow it.
+const RANGES = [["24h", "24 hours", "last 24 hours"], ["7d", "7 days", "last 7 days"], ["30d", "30 days", "last 30 days"], ["90d", "90 days", "last 90 days"], ["1y", "1 year", "last 12 months"]];
+
 export async function render(view, ctx, [slug]) {
   const app = await api(`/api/v1/apps/${slug}`);
   if (!app.canManage) throw new ApiError(404, {});
   ctx.setTitle(`Insights · ${app.name}`);
   ctx.setCrumbs([["My apps", "/my-apps"], [app.name, `/apps/${slug}`], ["Insights"]], { showPublish: false });
-  let range = "24h";
+  let range = "30d";
   let issueStatus = "open";
   let { key } = await api(`/api/v1/apps/${slug}/telemetry/key`);
   let alerts = await api(`/api/v1/apps/${slug}/telemetry/alerts`);
@@ -23,7 +26,7 @@ export async function render(view, ctx, [slug]) {
       <div class="head-actions">
         <span class="live-pill" id="live" hidden><i></i>Live</span>
         <div class="segmented seg-inline" role="radiogroup" aria-label="Time range">
-          ${[["24h", "24 hours"], ["7d", "7 days"], ["30d", "30 days"]].map(([v, l]) => `<label><input type="radio" name="range" value="${v}" ${v === range ? "checked" : ""}>${l}</label>`).join("")}
+          ${RANGES.map(([v, l]) => `<label><input type="radio" name="range" value="${v}" ${v === range ? "checked" : ""}>${l}</label>`).join("")}
         </div>
       </div>
     </div>
@@ -98,23 +101,19 @@ try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(
   });
 
   /* ---------- installs: counted by the store, whether or not the app sends telemetry ---------- */
-  const IRANGES = [["30d", "30 days", "last 30 days"], ["90d", "90 days", "last 90 days"], ["1y", "1 year", "last 12 months"]];
-  let irange = "30d";
   async function loadInstalls() {
-    const asked = irange;
+    const asked = range;
     const s = await api(`/api/v1/apps/${slug}/installs?range=${asked}`);
-    if (asked !== irange) return; // a newer choice won
-    const label = IRANGES.find(([v]) => v === s.range)[2];
-    const per = s.step === "week" ? "week" : "day";
+    if (asked !== range) return; // a newer choice won
+    const label = RANGES.find(([v]) => v === s.range)[2];
+    const per = s.step;
+    const when = (d) => per === "hour" ? new Date(`${d}:00`).toLocaleTimeString("en", { hour: "numeric" }) : `${per === "week" ? "Week of " : ""}${date(d)}`;
     const max = Math.max(1, ...s.series.map((d) => d.n));
     const vTotal = s.versions.reduce((n, v) => n + v.installs, 0) || 1;
     const oTotal = s.platforms.reduce((n, o) => n + o.installs, 0) || 1;
     $("installs").innerHTML = `
       <div class="panel-head panel-head-row installs-head"><div><h2>Installs</h2><p>Every download from the store, ${esc(label)}. Counted whether or not the app sends telemetry.</p></div>
         <div class="head-actions">
-          <div class="segmented seg-inline" role="radiogroup" aria-label="Installs time range">
-            ${IRANGES.map(([v, l]) => `<label><input type="radio" name="irange" value="${v}" ${v === s.range ? "checked" : ""}>${l}</label>`).join("")}
-          </div>
           <a class="btn btn-secondary btn-sm" href="${url(`/api/v1/apps/${slug}/installs.csv?range=${s.range}`)}" download>${icon("download")}<span>Export CSV</span></a>
         </div></div>
       <div class="kpis kpis-3">
@@ -122,8 +121,8 @@ try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(
         <div class="kpi"><span>People</span><b class="num">${compact(s.totals.people)}</b><small>signed in when they installed</small></div>
         <div class="kpi"><span>All time</span><b class="num">${compact(s.totals.allTime)}</b><small>installs</small></div>
       </div>
-      <div class="bars tall" role="img" aria-label="${s.totals.installs} installs, ${esc(label)}">${s.series.map((d) => `<span style="--h:${Math.round((d.n / max) * 100)}%" title="${per === "week" ? "Week of " : ""}${esc(date(d.day))}: ${d.n}"></span>`).join("")}</div>
-      <div class="bars-axis"><span>${esc(date(s.series[0]?.day))}</span><span>${per === "week" ? "This week" : "Today"}</span></div>
+      <div class="bars tall" role="img" aria-label="${s.totals.installs} installs, ${esc(label)}">${s.series.map((d) => `<span style="--h:${Math.round((d.n / max) * 100)}%" title="${esc(when(d.day))}: ${d.n}"></span>`).join("")}</div>
+      <div class="bars-axis"><span>${esc(s.series[0] ? when(s.series[0].day).replace("Week of ", "") : "")}</span><span>${per === "hour" ? "Now" : per === "week" ? "This week" : "Today"}</span></div>
       <div class="installs-split">
         <div><h3>By version</h3>${s.versions.length ? `<div class="table-wrap"><table class="compact">
           <thead><tr><th>Version</th><th class="right">Installs</th><th class="right">People</th><th>Share</th></tr></thead>
@@ -135,9 +134,6 @@ try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(
           <div class="meter"><span style="width:${(o.installs / oTotal) * 100}%"></span></div><span class="num text-muted">${Math.round((o.installs / oTotal) * 100)}%</span></li>`).join("") : `<li class="text-muted">No installs ${esc(label)}</li>`}</ul></div>
       </div>`;
   }
-  $("installs").addEventListener("change", (e) => {
-    if (e.target.name === "irange") { irange = e.target.value; loadInstalls(); }
-  });
   loadInstalls();
 
   /* ---------- dashboard ---------- */
@@ -217,7 +213,7 @@ try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(
     if (e.target.name === "istatus") { issueStatus = e.target.value; loadIssues(); }
   });
   view.querySelector(".head-actions").addEventListener("change", (e) => {
-    if (e.target.name === "range") { range = e.target.value; load(); }
+    if (e.target.name === "range") { range = e.target.value; load(); loadInstalls(); }
   });
   $("body").addEventListener("click", async (e) => {
     const row = e.target.closest(".issue-row");

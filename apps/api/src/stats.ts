@@ -4,23 +4,27 @@ import { type Ctx, HttpError, can, requirePermission, requireUser } from "./http
 
 /**
  * Install statistics: per app for its owner, and store-wide for people who can see every app's insights.
- * Ranges are 30 days, 90 days (both per day) and a year (per week, so the chart stays readable).
+ * Ranges are 24 hours (per hour), 7, 30 and 90 days (per day) and a year (per week, so the chart stays
+ * readable). They match the telemetry ranges, so the Insights page has one time switch for both.
  */
 
 export const RANGES = {
+  "24h": { days: 1, step: "hour", label: "last 24 hours" },
+  "7d": { days: 7, step: "day", label: "last 7 days" },
   "30d": { days: 30, step: "day", label: "last 30 days" },
   "90d": { days: 90, step: "day", label: "last 90 days" },
   "1y": { days: 365, step: "week", label: "last 12 months" },
 } as const;
 export type Range = keyof typeof RANGES;
 
-const RangeQuery = z.object({ range: z.enum(["30d", "90d", "1y"]).default("30d") });
+const RangeQuery = z.object({ range: z.enum(["24h", "7d", "30d", "90d", "1y"]).default("30d") });
 
 /** The first moment counted, and the buckets of the series, for a range. */
 function window(range: Range) {
   const r = RANGES[range];
   // Days start at midnight (server time) so today is a whole bucket; weeks start on Monday.
-  const first = r.step === "day" ? `date_trunc('day', now()) - interval '${r.days - 1} days'` : `date_trunc('week', now() - interval '${r.days - 1} days')`;
+  const first = r.step === "hour" ? `date_trunc('hour', now()) - interval '23 hours'`
+    : r.step === "day" ? `date_trunc('day', now()) - interval '${r.days - 1} days'` : `date_trunc('week', now() - interval '${r.days - 1} days')`;
   return { first, step: `1 ${r.step}`, trunc: r.step };
 }
 
@@ -28,7 +32,7 @@ function window(range: Range) {
 async function series(ctx: Ctx, range: Range, filter: string, params: unknown[]) {
   const w = window(range);
   return ctx.db.query<{ day: string; n: number }>(
-    `SELECT to_char(b.d, 'YYYY-MM-DD') AS day, coalesce(c.n, 0)::int AS n
+    `SELECT to_char(b.d, '${w.trunc === "hour" ? 'YYYY-MM-DD"T"HH24:00' : "YYYY-MM-DD"}') AS day, coalesce(c.n, 0)::int AS n
        FROM generate_series(${w.first}, date_trunc('${w.trunc}', now()), interval '${w.step}') b(d)
        LEFT JOIN (SELECT date_trunc('${w.trunc}', x.at) AS d, count(*) AS n FROM downloads x
                    WHERE ${filter} AND x.at >= ${w.first} GROUP BY 1) c ON c.d = b.d

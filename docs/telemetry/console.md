@@ -26,7 +26,10 @@ Every app has an **Insights** page, for its owner and for admins. Open it from *
 ## Installs
 
 The **Installs** panel counts downloads from the store, so it works whether or not the app sends
-telemetry. Choose **30 days**, **90 days** or **1 year** (weekly bars) for:
+telemetry. It follows the time switch at the top of the page, like the rest of Insights: **24 hours**
+(hourly bars), **7 days**, **30 days**, **90 days** or **1 year** (weekly bars). Usage and errors only
+go back as far as the store keeps raw telemetry (90 days by default); installs go back a full year.
+For the range you pick it shows:
 
 - installs in the range, the people who installed it while signed in, and installs of all time;
 - installs over time;

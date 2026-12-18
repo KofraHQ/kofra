@@ -51,6 +51,15 @@ describe("install statistics", () => {
     expect(y.versions.find((v: { version: string }) => v.version === "1.0.0").installs).toBe(3);
     expect(y.platforms.map((p: { os: string }) => p.os).sort()).toEqual(["linux", "windows"]);
 
+    // The shorter ranges match the telemetry switch on the same page: hourly for a day, daily for a week.
+    const h = (await pub.get("/api/v1/apps/fleet-flasher/installs?range=24h")).json();
+    expect(h.step).toBe("hour");
+    expect(h.series).toHaveLength(24);
+    expect(h.series.at(-1).day).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:00$/);
+    const w = (await pub.get("/api/v1/apps/fleet-flasher/installs?range=7d")).json();
+    expect(w.step).toBe("day");
+    expect(w.series).toHaveLength(7);
+
     expect((await pub.get("/api/v1/apps/fleet-flasher/installs?range=5y")).statusCode).toBe(422);
   });
 
