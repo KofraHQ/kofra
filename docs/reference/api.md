@@ -125,7 +125,10 @@ Admins only, signed in (not with API tokens), except the preview.
 | DELETE | `/api/v1/apps/:slug/review` | signed in | Delete your review |
 | DELETE | `/api/v1/reviews/:id` | admin | Moderation |
 | PUT / DELETE | `/api/v1/apps/:slug/like` | signed in | Like / unlike |
-| GET | `/api/v1/stats` | admin | Totals, installs per day (30 days), by platform, top apps |
+| GET | `/api/v1/stats` | admin | `?range=30d \| 90d \| 1y` (default `30d`) → `totals` (with `downloadsInRange`), `daily` (per day, or per week for `1y`), `byOs`, `topApps` |
+| GET | `/api/v1/stats.csv` | admin | Same `range`. One row per day, app, version and platform: `date,app,name,version,platform,installs,people` |
+| GET | `/api/v1/apps/:slug/installs` | owner | `?range=30d \| 90d \| 1y` → `totals` (`installs`, `people`, `allTime`), `series`, `versions` (installs and people per version), `platforms` |
+| GET | `/api/v1/apps/:slug/installs.csv` | owner | Same `range`. One row per day, version and platform: `date,version,platform,installs,people` |
 
 ## Announcements
 

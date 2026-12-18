@@ -23,6 +23,20 @@ Every app has an **Insights** page, for its owner and for admins. Open it from *
 | **Top events** | Your 10 most frequent `track` events, with counts and distinct devices |
 | **Live** | Events as they arrive: sessions, your events, errors and crashes, with version and OS |
 
+## Installs
+
+The **Installs** panel counts downloads from the store, so it works whether or not the app sends
+telemetry. Choose **30 days**, **90 days** or **1 year** (weekly bars) for:
+
+- installs in the range, the people who installed it while signed in, and installs of all time;
+- installs over time;
+- **By version:** installs and people for each version, with its share. A version that's no
+  longer published is labelled, such as *yanked* or *deprecated*;
+- **By platform:** the share of installs per operating system.
+
+**Export CSV** downloads the range with one row per day, version and platform:
+`date,version,platform,installs,people`.
+
 ## Issues
 
 Errors and crashes are grouped into [issues](./#issues). Each row shows whether it's an error

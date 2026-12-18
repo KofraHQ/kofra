@@ -28,6 +28,12 @@ the store's Kofra Desktop page, then uninstall the old one.
   console's **Save and test** saves the form before testing it.
 - The server refuses cloud metadata and link-local addresses (such as `169.254.169.254`), and addresses with a user
   name or password in them, for GitLab, Fortify and the AI endpoint. Internal hosts and localhost still work.
+- **Install stats for 90 days and a year, per version, with CSV export.** The console overview's install chart
+  and each app's Insights page now offer 30 days, 90 days or 1 year (weekly bars). The Insights page has a new
+  **Installs** panel with installs and people per version and per platform, counted from store downloads, so it
+  works without telemetry. **Export CSV** downloads either one, with spreadsheet formulas escaped. New API routes:
+  `/api/v1/apps/:slug/installs`, `/api/v1/apps/:slug/installs.csv` and `/api/v1/stats.csv`; `/api/v1/stats`
+  takes `?range=`.
 
 ## 0.5.0
 

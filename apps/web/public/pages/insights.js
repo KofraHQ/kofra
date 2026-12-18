@@ -1,4 +1,4 @@
-import { ApiError, OS, api, appTile, compact, date, emptyState, esc, icon, lineChart, osLabel, storeOrigin, timeAgo, toast } from "/assets/ui.js";
+import { ApiError, OS, api, appTile, compact, date, emptyState, esc, icon, lineChart, osLabel, storeOrigin, timeAgo, toast, url } from "/assets/ui.js";
 
 // Sessions are the headline series, so they carry the brand colour; users is context, so it's
 // neutral and dashed; errors use the danger colour because that's what they are.
@@ -28,6 +28,7 @@ export async function render(view, ctx, [slug]) {
       </div>
     </div>
     <div id="body"></div>
+    <section class="card panel" id="installs" style="margin-top:var(--s-6)"></section>
     <section class="card panel" id="setup" style="margin-top:var(--s-6)"></section>`;
   const $ = (id) => view.querySelector(`#${id}`);
 
@@ -95,6 +96,49 @@ try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(
       toast("Ingest key ready");
     }
   });
+
+  /* ---------- installs: counted by the store, whether or not the app sends telemetry ---------- */
+  const IRANGES = [["30d", "30 days", "last 30 days"], ["90d", "90 days", "last 90 days"], ["1y", "1 year", "last 12 months"]];
+  let irange = "30d";
+  async function loadInstalls() {
+    const asked = irange;
+    const s = await api(`/api/v1/apps/${slug}/installs?range=${asked}`);
+    if (asked !== irange) return; // a newer choice won
+    const label = IRANGES.find(([v]) => v === s.range)[2];
+    const per = s.step === "week" ? "week" : "day";
+    const max = Math.max(1, ...s.series.map((d) => d.n));
+    const vTotal = s.versions.reduce((n, v) => n + v.installs, 0) || 1;
+    const oTotal = s.platforms.reduce((n, o) => n + o.installs, 0) || 1;
+    $("installs").innerHTML = `
+      <div class="panel-head panel-head-row installs-head"><div><h2>Installs</h2><p>Every download from the store, ${esc(label)}. Counted whether or not the app sends telemetry.</p></div>
+        <div class="head-actions">
+          <div class="segmented seg-inline" role="radiogroup" aria-label="Installs time range">
+            ${IRANGES.map(([v, l]) => `<label><input type="radio" name="irange" value="${v}" ${v === s.range ? "checked" : ""}>${l}</label>`).join("")}
+          </div>
+          <a class="btn btn-secondary btn-sm" href="${url(`/api/v1/apps/${slug}/installs.csv?range=${s.range}`)}" download>${icon("download")}<span>Export CSV</span></a>
+        </div></div>
+      <div class="kpis kpis-3">
+        <div class="kpi"><span>Installs</span><b class="num">${compact(s.totals.installs)}</b><small>${esc(label)}</small></div>
+        <div class="kpi"><span>People</span><b class="num">${compact(s.totals.people)}</b><small>signed in when they installed</small></div>
+        <div class="kpi"><span>All time</span><b class="num">${compact(s.totals.allTime)}</b><small>installs</small></div>
+      </div>
+      <div class="bars tall" role="img" aria-label="${s.totals.installs} installs, ${esc(label)}">${s.series.map((d) => `<span style="--h:${Math.round((d.n / max) * 100)}%" title="${per === "week" ? "Week of " : ""}${esc(date(d.day))}: ${d.n}"></span>`).join("")}</div>
+      <div class="bars-axis"><span>${esc(date(s.series[0]?.day))}</span><span>${per === "week" ? "This week" : "Today"}</span></div>
+      <div class="installs-split">
+        <div><h3>By version</h3>${s.versions.length ? `<div class="table-wrap"><table class="compact">
+          <thead><tr><th>Version</th><th class="right">Installs</th><th class="right">People</th><th>Share</th></tr></thead>
+          <tbody>${s.versions.map((v) => `<tr><td><span class="ver">${esc(v.version)}</span>${v.state === "published" ? "" : ` <span class="badge">${esc(v.state.replace("_", " "))}</span>`}</td>
+            <td class="right num">${compact(v.installs)}</td><td class="right num text-muted">${compact(v.people)}</td>
+            <td><div class="meter"><span style="width:${(v.installs / vTotal) * 100}%"></span></div></td></tr>`).join("")}</tbody></table></div>`
+          : `<p class="text-muted">No installs ${esc(label)}.</p>`}</div>
+        <div><h3>By platform</h3><ul class="meter-list">${s.platforms.length ? s.platforms.map((o) => `<li>${icon((OS[o.os] ?? OS.any).icon, "icon-sm")}<span>${esc(osLabel(o.os))}</span>
+          <div class="meter"><span style="width:${(o.installs / oTotal) * 100}%"></span></div><span class="num text-muted">${Math.round((o.installs / oTotal) * 100)}%</span></li>`).join("") : `<li class="text-muted">No installs ${esc(label)}</li>`}</ul></div>
+      </div>`;
+  }
+  $("installs").addEventListener("change", (e) => {
+    if (e.target.name === "irange") { irange = e.target.value; loadInstalls(); }
+  });
+  loadInstalls();
 
   /* ---------- dashboard ---------- */
   async function load() {

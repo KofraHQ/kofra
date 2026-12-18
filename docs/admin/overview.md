@@ -13,8 +13,16 @@
 | People | Active accounts |
 | Waiting for review | Releases in the review queue |
 
-Below them: **installs per day** for 30 days, **installs by platform** (from the visitor's
-device), and the **most installed apps**.
+Below them, under **Installs**: **installs over time**, **installs by platform** (from the
+visitor's device), and the **most installed apps**. Choose **30 days** or **90 days** (one bar a
+day) or **1 year** (one bar a week). The figures above the chart stay at 30 days.
+
+**Export CSV** downloads the chosen range with one row per day, app, version and platform:
+`date,app,name,version,platform,installs,people`. *People* counts installs by signed-in accounts,
+once each. Spreadsheet programs won't run anything in the file: a cell that starts with `=`, `+`,
+`-` or `@` is written with a `'` in front.
+
+Each app's own installs, per version, are on its [Insights page](/telemetry/console#installs).
 
 ## AI insights
 

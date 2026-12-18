@@ -8,7 +8,7 @@
 - [x] App pages: icon, screenshot gallery, about, what's new, versions with files and SHA-256,
       download button for the visitor's OS and CPU, other downloads
 - [x] Ratings with histogram, reviews (one per person, editable, admin moderation), likes
-- [x] Install statistics per app (30 days) and store-wide (per day, per platform, top apps)
+- [x] Install statistics per app and store-wide for 30 days, 90 days or a year: per day or week, per version, per platform, top apps, with CSV export
 
 **Publishing**
 - [x] Create apps; upload releases with per-file platform detection and override; screenshots and icon
