@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { type Ctx, HttpError, requireUser } from "./http.js";
 import { Mailer, inBackground } from "./mail.js";
 import { hashPassword, newToken, verifyPassword } from "./passwords.js";
 import { recordAudit } from "./audit.js";
+import { limiterOptions } from "./rate-limit.js";
 
 /*
  * Passwords. Anyone with a local account can change their own password, and can ask for a reset
@@ -98,17 +100,21 @@ export function passwordRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   /** Change my own password. Needs the current one, and keeps this session while ending the others. */
-  app.post("/api/v1/me/password", async (req) => {
-    const u = requireUser(req);
-    if (u.via === "token") throw new HttpError(403, "Change your password from a signed-in browser");
-    const { current, next } = z.object({ current: z.string().min(1).max(512), next: NewPassword }).parse(req.body);
-    const row = await ctx.db.one<{ password_hash: string | null; auth_source: string }>("SELECT password_hash, auth_source FROM users WHERE id = $1", [u.id]);
-    if (row?.auth_source !== "local" || !row.password_hash) throw new HttpError(400, "Your password is managed by your company directory");
-    if (!byEmail(`change:${u.id}`)) throw new HttpError(429, "Too many attempts. Try again in a few minutes.");
-    if (!(await verifyPassword(current, row.password_hash))) throw new HttpError(422, "Your current password isn't right");
-    if (current === next) throw new HttpError(422, "Choose a password you haven't used here");
-    await ctx.db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [u.id, await hashPassword(next)]);
-    await endSessions(u.id, u.sessionId);
-    return { ok: true };
+  app.register(async (scope) => {
+    await scope.register(rateLimit, limiterOptions());
+    const limit = { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } };
+    scope.post("/api/v1/me/password", limit, async (req) => {
+      const u = requireUser(req);
+      if (u.via === "token") throw new HttpError(403, "Change your password from a signed-in browser");
+      const { current, next } = z.object({ current: z.string().min(1).max(512), next: NewPassword }).parse(req.body);
+      const row = await ctx.db.one<{ password_hash: string | null; auth_source: string }>("SELECT password_hash, auth_source FROM users WHERE id = $1", [u.id]);
+      if (row?.auth_source !== "local" || !row.password_hash) throw new HttpError(400, "Your password is managed by your company directory");
+      if (!byEmail(`change:${u.id}`)) throw new HttpError(429, "Too many attempts. Try again in a few minutes.");
+      if (!(await verifyPassword(current, row.password_hash))) throw new HttpError(422, "Your current password isn't right");
+      if (current === next) throw new HttpError(422, "Choose a password you haven't used here");
+      await ctx.db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [u.id, await hashPassword(next)]);
+      await endSessions(u.id, u.sessionId);
+      return { ok: true };
+    });
   });
 }

@@ -1,9 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import { createLocalJWKSet, jwtVerify } from "jose";
 import { setAccountUsername } from "./profile.js";
 import { type Ctx, HttpError, type Role } from "./http.js";
 import { auditSignInFailure, createSession } from "./auth.js";
+import { limiterOptions } from "./rate-limit.js";
 
 /*
  * Single sign-on with OpenID Connect (authorization code flow with PKCE). Works with Microsoft
@@ -78,50 +80,54 @@ export function oidcRoutes(app: FastifyInstance, ctx: Ctx) {
     return reply.redirect(u.toString());
   });
 
-  app.get<{ Querystring: { code?: string; state?: string; error?: string } }>("/api/v1/auth/oidc/callback", async (req, reply) => {
-    const sealed = req.cookies?.[COOKIE];
-    let a: Attempt | undefined;
-    try { a = sealed ? (JSON.parse(ctx.secrets.decrypt(sealed) ?? "") as Attempt) : undefined; } catch { a = undefined; }
-    if (!a || a.exp < Date.now() || !req.query.state || req.query.state !== a.state) return fail(req, reply, "expired");
-    if (req.query.error || !req.query.code) return fail(req, reply, req.query.error === "access_denied" ? "denied" : "failed");
+  app.register(async (scope) => {
+    await scope.register(rateLimit, limiterOptions());
+    const limit = { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } };
+    scope.get<{ Querystring: { code?: string; state?: string; error?: string } }>("/api/v1/auth/oidc/callback", limit, async (req, reply) => {
+      const sealed = req.cookies?.[COOKIE];
+      let a: Attempt | undefined;
+      try { a = sealed ? (JSON.parse(ctx.secrets.decrypt(sealed) ?? "") as Attempt) : undefined; } catch { a = undefined; }
+      if (!a || a.exp < Date.now() || !req.query.state || req.query.state !== a.state) return fail(req, reply, "expired");
+      if (req.query.error || !req.query.code) return fail(req, reply, req.query.error === "access_denied" ? "denied" : "failed");
 
-    try {
-      const doc = await discover();
-      const tokenRes = await doFetch(doc.token_endpoint, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-        body: new URLSearchParams({ grant_type: "authorization_code", code: req.query.code, redirect_uri: redirectUri(), client_id: cfg.clientId, client_secret: cfg.clientSecret, code_verifier: a.verifier }),
-      });
-      if (!tokenRes.ok) throw new Error(`token exchange failed (${tokenRes.status})`);
-      const { id_token } = (await tokenRes.json()) as { id_token?: string };
-      if (!id_token) throw new Error("the provider returned no ID token");
-      const opts = { issuer: doc.issuer ?? cfg.issuer, audience: cfg.clientId, clockTolerance: 60 };
-      let claims;
-      try { claims = (await jwtVerify(id_token, await keySet(doc.jwks_uri), opts)).payload; }
-      catch { claims = (await jwtVerify(id_token, await keySet(doc.jwks_uri, true), opts)).payload; } // keys may have rotated
-      if (claims.nonce !== a.nonce) throw new Error("nonce mismatch");
+      try {
+        const doc = await discover();
+        const tokenRes = await doFetch(doc.token_endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+          body: new URLSearchParams({ grant_type: "authorization_code", code: req.query.code, redirect_uri: redirectUri(), client_id: cfg.clientId, client_secret: cfg.clientSecret, code_verifier: a.verifier }),
+        });
+        if (!tokenRes.ok) throw new Error(`token exchange failed (${tokenRes.status})`);
+        const { id_token } = (await tokenRes.json()) as { id_token?: string };
+        if (!id_token) throw new Error("the provider returned no ID token");
+        const opts = { issuer: doc.issuer ?? cfg.issuer, audience: cfg.clientId, clockTolerance: 60 };
+        let claims;
+        try { claims = (await jwtVerify(id_token, await keySet(doc.jwks_uri), opts)).payload; }
+        catch { claims = (await jwtVerify(id_token, await keySet(doc.jwks_uri, true), opts)).payload; } // keys may have rotated
+        if (claims.nonce !== a.nonce) throw new Error("nonce mismatch");
 
-      const email = String(claims.email ?? claims.preferred_username ?? "").trim().toLowerCase();
-      if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw new Error("the provider sent no email address");
-      if (claims.email_verified === false) return fail(req, reply, "unverified", email);
-      if (cfg.allowedDomains.length && !cfg.allowedDomains.includes(email.split("@")[1]!)) return fail(req, reply, "domain", email);
+        const email = String(claims.email ?? claims.preferred_username ?? "").trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw new Error("the provider sent no email address");
+        if (claims.email_verified === false) return fail(req, reply, "unverified", email);
+        if (cfg.allowedDomains.length && !cfg.allowedDomains.includes(email.split("@")[1]!)) return fail(req, reply, "domain", email);
 
-      const store = await ctx.store();
-      if (!store) throw new HttpError(503, "Store is not set up yet");
-      const raw = claims[cfg.groupsClaim];
-      const groups = (Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : []).map(String);
-      const user = await upsertSsoUser(ctx, store.id, "oidc", cfg, { subject: String(claims.sub), email, name: typeof claims.name === "string" ? claims.name : undefined, groups });
-      // The username is the company account name: the part before the @ of what the provider signs them in as.
-      const account = typeof claims.preferred_username === "string" && claims.preferred_username.trim() ? claims.preferred_username : email;
-      await setAccountUsername(ctx.db, store.id, user.id, account);
-      if (user.status !== "active") return fail(req, reply, "disabled", email);
-      reply.clearCookie(COOKIE, { path: `${ctx.config.basePath}/api/v1/auth/oidc` });
-      await createSession(ctx, reply, req, user, "oidc");
-      return reply.redirect(a.next);
-    } catch (err) {
-      req.log.warn({ err: String(err) }, "single sign-on failed");
-      return fail(req, reply, "failed");
-    }
+        const store = await ctx.store();
+        if (!store) throw new HttpError(503, "Store is not set up yet");
+        const raw = claims[cfg.groupsClaim];
+        const groups = (Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : []).map(String);
+        const user = await upsertSsoUser(ctx, store.id, "oidc", cfg, { subject: String(claims.sub), email, name: typeof claims.name === "string" ? claims.name : undefined, groups });
+        // The username is the company account name: the part before the @ of what the provider signs them in as.
+        const account = typeof claims.preferred_username === "string" && claims.preferred_username.trim() ? claims.preferred_username : email;
+        await setAccountUsername(ctx.db, store.id, user.id, account);
+        if (user.status !== "active") return fail(req, reply, "disabled", email);
+        reply.clearCookie(COOKIE, { path: `${ctx.config.basePath}/api/v1/auth/oidc` });
+        await createSession(ctx, reply, req, user, "oidc");
+        return reply.redirect(a.next);
+      } catch (err) {
+        req.log.warn({ err: String(err) }, "single sign-on failed");
+        return fail(req, reply, "failed");
+      }
+    });
   });
 
 }

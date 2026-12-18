@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -47,9 +47,15 @@ describe("settings console: saving", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().pendingRestart).toBe(true);
     const file = join(ctx.config.dataDir, "console.env");
-    expect(existsSync(file)).toBe(true);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect(parseEnvFile(readFileSync(file, "utf8"))).toMatchObject({ KOFRA_PUBLIC_URL: "https://apps.example.com", KOFRA_PORT: "9090", KOFRA_LOG_LEVEL: "debug" });
+    const fd = openSync(file, "r");
+    let saved: string;
+    try {
+      expect(fstatSync(fd).mode & 0o777).toBe(0o600);
+      saved = readFileSync(fd, "utf8");
+    } finally {
+      closeSync(fd);
+    }
+    expect(parseEnvFile(saved)).toMatchObject({ KOFRA_PUBLIC_URL: "https://apps.example.com", KOFRA_PORT: "9090", KOFRA_LOG_LEVEL: "debug" });
     // the next start picks it up
     const cfg = loadConfig({ KOFRA_DATA_DIR: ctx.config.dataDir });
     expect(cfg.port).toBe(9090);

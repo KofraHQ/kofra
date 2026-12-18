@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import type { Ctx } from "./http.js";
 import { detectArch, detectOs } from "./detect.js";
-import { hashPassword } from "./passwords.js";
+import { hashPassword, newToken } from "./passwords.js";
 
 interface DemoApp {
   slug: string;
@@ -92,7 +92,7 @@ export async function seedDemo(ctx: Ctx): Promise<boolean> {
   const store = await ctx.store();
   if (!store) return false;
   if (await ctx.db.one("SELECT 1 FROM apps WHERE store_id = $1", [store.id])) return false;
-  const pw = await hashPassword(`demo-${Math.random()}`);
+  const pw = await hashPassword(`demo-${newToken()}`);
   const org = await ctx.db.one<{ id: string }>("SELECT id FROM organizations WHERE store_id = $1 LIMIT 1", [store.id]);
 
   const publisherIds: string[] = [];

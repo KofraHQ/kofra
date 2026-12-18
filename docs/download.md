@@ -15,6 +15,8 @@ The latest release for the computer you're on comes first. Every file is checked
 - **Kofra for VS Code** browses and installs your store's extensions. Get it from the
   [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=kofra.kofra), or as a `.vsix` below for computers that can't reach it. See
   [Kofra for VS Code](./use/vscode-extension).
+- **Kofra MCP server** lets an AI assistant in your editor browse the store and publish releases for you. See
+  [MCP server](./publish/mcp).
 
 <Downloads />
 

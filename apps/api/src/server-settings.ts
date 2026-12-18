@@ -345,20 +345,27 @@ export function serverSettingsRoutes(app: FastifyInstance, ctx: Ctx, opts: Serve
     const { values, layers } = resolveAll(env);
     const next: Record<string, string> = { ...layers.fromConsole };
     const effective: Record<string, string> = Object.fromEntries(Object.entries(values).map(([k, r]) => [k, r.value]));
-    for (const k of Object.keys(body.values)) if (!BY_KEY.has(k) || BY_KEY.get(k)!.readOnly) throw new HttpError(422, "Unknown setting", k);
-    for (const k of [...(body.reset ?? []), ...(body.clear ?? [])]) if (!BY_KEY.has(k) || BY_KEY.get(k)!.readOnly) throw new HttpError(422, "Unknown setting", k);
+    // Every name the form sends is swapped for the setting's own key, so only known settings are written.
+    const known = (k: string) => {
+      const f = BY_KEY.get(k);
+      if (!f || f.readOnly) throw new HttpError(422, "Unknown setting", k);
+      return f;
+    };
+    const changes = Object.entries(body.values).map(([k, raw]) => [known(k), raw] as const);
+    const resets = (body.reset ?? []).map((k) => known(k).key);
+    const clears = (body.clear ?? []).map((k) => known(k).key);
     const locked = (k: string) => env[k] !== undefined;
     const lockedHit: string[] = [];
-    for (const [k, raw] of Object.entries(body.values)) {
-      const f = BY_KEY.get(k)!;
+    for (const [f, raw] of changes) {
+      const k = f.key;
       if (f.kind === "secret" && raw === "") continue; // keep the saved secret
       const val = raw.trim();
       if (locked(k)) { if (val !== (env[k] ?? "")) lockedHit.push(k); continue; }
       if (val === (layers.fromFile[k] ?? f.default ?? "") && next[k] === undefined) continue; // unchanged: don't pin it
       next[k] = val; effective[k] = val;
     }
-    for (const k of body.reset ?? []) { if (locked(k)) { lockedHit.push(k); continue; } delete next[k]; effective[k] = layers.fromFile[k] ?? BY_KEY.get(k)!.default ?? ""; }
-    for (const k of body.clear ?? []) { if (locked(k)) { lockedHit.push(k); continue; } next[k] = ""; effective[k] = ""; }
+    for (const k of resets) { if (locked(k)) { lockedHit.push(k); continue; } delete next[k]; effective[k] = layers.fromFile[k] ?? BY_KEY.get(k)!.default ?? ""; }
+    for (const k of clears) { if (locked(k)) { lockedHit.push(k); continue; } next[k] = ""; effective[k] = ""; }
     if (lockedHit.length) throw new HttpError(409, "Some settings come from environment variables", { fields: Object.fromEntries(lockedHit.map((k) => [k, "Set by an environment variable; change it where the server is started."])) });
     const retype: Record<string, string> = {};
     for (const [secret, targets] of Object.entries(SECRET_TARGETS)) {

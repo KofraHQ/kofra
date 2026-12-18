@@ -1,5 +1,5 @@
-import { readFile, stat } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { type FileHandle, open } from "node:fs/promises";
+import { extname, join, resolve, sep } from "node:path";
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
@@ -9,6 +9,7 @@ import { auditRoutes, installAuditHooks } from "./audit.js";
 import { authRoutes, installAuth } from "./auth.js";
 import { clientSignInRoutes } from "./client-sign-in.js";
 import { catalogueRoutes } from "./catalogue.js";
+import { rolloutRoutes } from "./rollout.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import { mailRoutes } from "./mail.js";
@@ -120,6 +121,7 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   repoRoutes(app, ctx);
   vscodeGalleryRoutes(app, ctx);
   catalogueRoutes(app, ctx);
+  rolloutRoutes(app, ctx);
   aiRoutes(app, ctx);
   telemetryRoutes(app, ctx);
   startRetention(app, ctx);
@@ -143,10 +145,17 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   // Files are checked with the browser on every use (no-cache) but only sent again when they changed (ETag),
   // so moving around and reloading re-download nothing.
   const transformed = new Map<string, { key: string; body: string }>();
+  const webRoot = resolve(config.webRoot);
   const sendFile = async (reply: FastifyReply, name: string, cache = "no-cache", req?: FastifyRequest) => {
+    // Only files inside the web root are served, however the name was put together.
+    const path = resolve(webRoot, name);
+    if (!path.startsWith(webRoot + sep)) throw new HttpError(404, "Not found");
+    // One open file handle for the size, date and contents, so they all come from the same file.
+    let file: FileHandle | undefined;
     try {
-      const path = join(config.webRoot, name);
-      const info = await stat(path);
+      file = await open(path, "r");
+      const info = await file.stat();
+      if (!info.isFile()) throw new HttpError(404, "Not found");
       const ext = extname(name);
       let etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
       reply.header("cache-control", cache);
@@ -158,15 +167,17 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
       if (rewrite) {
         let hit = transformed.get(name);
         if (!hit || hit.key !== etag) {
-          const text = (await readFile(path, "utf8"));
+          const text = await file.readFile("utf8");
           hit = { key: etag, body: ext === ".html" ? baseHtml(text, config.basePath) : baseCss(text, config.basePath) };
           transformed.set(name, hit);
         }
         return reply.type(MIME[ext] ?? "text/plain").send(hit.body);
       }
-      return reply.type(MIME[ext] ?? "application/octet-stream").send(await readFile(path));
+      return reply.type(MIME[ext] ?? "application/octet-stream").send(await file.readFile());
     } catch {
       throw new HttpError(404, "Not found");
+    } finally {
+      await file?.close();
     }
   };
   for (const route of SHELL_ROUTES) app.get(route, (req, reply) => sendFile(reply, "app.html", "no-cache", req));

@@ -67,7 +67,7 @@ jobs:
       - name: The web store's, the desktop window's and the extension's scripts parse
         run: |
           set -e
-          files=$(git ls-files 'apps/web/public/*.js' 'apps/desktop-rs/ui/*.js' 'apps/vscode/src/*.js' 'apps/vscode/media/*.js' 'scripts/*.mjs')
+          files=$(git ls-files 'apps/web/public/*.js' 'apps/desktop-rs/ui/*.js' 'apps/vscode/src/*.js' 'apps/vscode/media/*.js' 'scripts/*.mjs' 'integrations/mcp/*.mjs')
           for f in $files; do node --check "$f"; done
           echo "$(echo "$files" | wc -w) files parse"
       - name: Python syntax

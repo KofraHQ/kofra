@@ -15,7 +15,7 @@ interface Release { tag_name: string; name: string | null; html_url: string; pub
 
 type Os = "windows" | "mac" | "linux" | "other";
 type Arch = "x64" | "arm64";
-type Kind = "server" | "desktop" | "vscode" | "checksums" | "other";
+type Kind = "server" | "desktop" | "vscode" | "mcp" | "checksums" | "other";
 interface File { asset: Asset; kind: Kind; os?: Os; arch?: Arch | "both"; label: string; note?: string; order: number }
 
 /** What each file is, from its name. Unknown names still show, under "Other files". */
@@ -32,6 +32,7 @@ function describe(a: Asset): File | undefined {
   if (/^kofra-desktop-.+-mac-.+\.zip$/.test(n)) return { asset: a, kind: "desktop", os: "mac", arch: "both", label: "macOS (zip)", note: "The same app, zipped", order: 22 };
   if ((m = /^kofra-desktop-.+-linux-(amd64|arm64)\.deb$/.exec(n))) return { asset: a, kind: "desktop", os: "linux", arch: m[1] === "amd64" ? "x64" : "arm64", label: `Ubuntu / Debian (${m[1]})`, note: ".deb", order: 30 };
   if ((m = /^kofra-desktop-.+-linux-(x86_64|arm64|aarch64)\.AppImage$/.exec(n))) return { asset: a, kind: "desktop", os: "linux", arch: m[1] === "x86_64" ? "x64" : "arm64", label: `Other Linux (${m[1]})`, note: "AppImage", order: 32 };
+  if (/^kofra-mcp-.+\.mjs$/.test(n)) return { asset: a, kind: "mcp", label: "Kofra MCP server", note: "One file, runs on Node.js 22 or later", order: 10 };
   if (n.endsWith(".vsix")) return { asset: a, kind: "vscode", label: "Kofra for VS Code", note: ".vsix, for VS Code, VSCodium and Cursor", order: 10 };
   return { asset: a, kind: "other", label: n, order: 50 };
 }
@@ -40,6 +41,7 @@ const KINDS: Array<{ kind: Kind; title: string; blurb: string }> = [
   { kind: "server", title: "Kofra server", blurb: "The store itself, for a server or a PC that stays on." },
   { kind: "desktop", title: "Kofra Desktop", blurb: "The store as an app: one-click installs and updates." },
   { kind: "vscode", title: "Kofra for VS Code", blurb: "Browse and install your store's extensions from VS Code." },
+  { kind: "mcp", title: "Kofra MCP server", blurb: "Browse the store and publish releases from an AI assistant in your editor." },
   { kind: "checksums", title: "Checksums", blurb: "Check a download with sha256sum -c SHA256SUMS." },
   { kind: "other", title: "Other files", blurb: "" },
 ];
@@ -65,6 +67,21 @@ function pick(kind: Kind): File | undefined {
 }
 const forMe = computed(() => [pick("desktop"), pick("server")].filter((f): f is File => !!f));
 const vscode = computed(() => latestFiles.value.find((f) => f.kind === "vscode"));
+const mcp = computed(() => latestFiles.value.find((f) => f.kind === "mcp"));
+const MCP_SOURCE = `https://github.com/${REPO}/blob/main/integrations/mcp/kofra-mcp.mjs`;
+const mcpConfig = computed(() => JSON.stringify({
+  mcpServers: {
+    kofra: {
+      command: "node",
+      args: [`/path/to/${mcp.value?.asset.name ?? "kofra-mcp.mjs"}`],
+      env: { KOFRA_URL: "https://apps.example.com", KOFRA_TOKEN: "kfr_…" },
+    },
+  },
+}, null, 2));
+const copied = ref(false);
+async function copyConfig() {
+  try { await navigator.clipboard.writeText(mcpConfig.value); copied.value = true; setTimeout(() => (copied.value = false), 1500); } catch { /* no clipboard: the text is selectable */ }
+}
 
 const size = (b: number) => (b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
@@ -143,6 +160,38 @@ onMounted(() => { detect(); load(); });
 
         <p class="kd-docker">Docker: <code>docker pull {{ IMAGE }}:{{ versionOf(latest) }}</code></p>
       </section>
+    </template>
+
+    <section class="kd-mcp" aria-labelledby="mcp-server">
+      <div class="kd-mcp-head">
+        <img class="kd-mcp-logo kd-light" :src="withBase('/mcp.svg')" alt="" width="56" height="56">
+        <img class="kd-mcp-logo kd-dark" :src="withBase('/mcp-dark.svg')" alt="" width="56" height="56">
+        <div>
+          <h2 id="mcp-server" tabindex="-1">Kofra MCP server</h2>
+          <p class="kd-muted">Let an AI assistant in VS Code, Cursor or another MCP client browse your store and publish releases for you, with an API token. One file, runs on Node.js 22 or later.</p>
+        </div>
+      </div>
+      <div class="kd-primary">
+        <a v-if="mcp" class="kd-btn" :href="mcp.asset.browser_download_url" download>
+          <span class="kd-btn-title">Download the MCP server</span>
+          <span class="kd-btn-sub">{{ mcp.asset.name }} · {{ size(mcp.asset.size) }}</span>
+        </a>
+        <a v-else class="kd-btn" :href="MCP_SOURCE">
+          <span class="kd-btn-title">Get the MCP server</span>
+          <span class="kd-btn-sub">kofra-mcp.mjs from the repository</span>
+        </a>
+        <a class="kd-btn kd-btn-alt" :href="withBase('/publish/mcp')">
+          <span class="kd-btn-title">Set it up</span>
+          <span class="kd-btn-sub">VS Code, Cursor and other clients</span>
+        </a>
+      </div>
+      <div class="kd-mcp-config">
+        <div class="kd-mcp-config-head"><span>Add to your client's MCP settings</span><button type="button" @click="copyConfig">{{ copied ? "Copied" : "Copy" }}</button></div>
+        <pre><code>{{ mcpConfig }}</code></pre>
+      </div>
+    </section>
+
+    <template v-if="state === 'ready' && latest">
 
       <h2 id="all-files" tabindex="-1">All files in {{ versionOf(latest) }}</h2>
       <div v-for="g in groups(latestFiles)" :key="g.kind" class="kd-group">
@@ -197,6 +246,15 @@ onMounted(() => { detect(); load(); });
 .kd-btn-title { font-weight: 600; }
 .kd-btn-sub { font-size: 13px; opacity: .85; }
 .kd-docker { margin: 16px 0 0; font-size: 14px; }
+.kd-mcp { margin: 24px 0 8px; padding: 24px; border: 1px solid var(--vp-c-divider); border-radius: 12px; }
+.kd-mcp-head { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 16px; }
+.kd-mcp-head h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 20px; }
+.kd-mcp-head p { margin: 0; }
+.kd-mcp-logo { flex: none; }
+.kd-mcp-config { margin-top: 16px; border-radius: 10px; background: var(--vp-code-block-bg); overflow: hidden; }
+.kd-mcp-config-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; font-size: 13px; color: var(--vp-c-text-2); border-bottom: 1px solid var(--vp-c-divider); }
+.kd-mcp-config-head button { font-size: 13px; color: var(--vp-c-brand-1); }
+.kd-mcp-config pre { margin: 0; padding: 12px 16px; overflow-x: auto; font-size: 13px; line-height: 1.6; }
 .kd-badge { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; font-size: 12px; line-height: 20px; background: var(--vp-c-brand-soft); color: var(--vp-c-brand-1); vertical-align: middle; }
 .kd-pre { background: var(--vp-c-warning-soft); color: var(--vp-c-warning-1); }
 .kd-group table, .kd-release table { display: table; width: 100%; margin: 8px 0 16px; }

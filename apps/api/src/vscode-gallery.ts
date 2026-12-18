@@ -5,6 +5,7 @@ import { z } from "zod";
 import { serveArtifact } from "./catalogue.js";
 import { type Ctx, HttpError } from "./http.js";
 import { packageDetails, requester } from "./repos.js";
+import { offeredOrOtherSql } from "./rollout.js";
 import { accessSql } from "./teams.js";
 import { findZipEntry, listZip, readZipEntry } from "./zip.js";
 
@@ -83,7 +84,8 @@ export function vscodeGalleryRoutes(app: FastifyInstance, ctx: Ctx) {
          FROM apps a JOIN releases r ON r.app_id = a.id AND r.state IN ('published', 'deprecated')
          JOIN artifacts f ON f.release_id = r.id AND f.file_name ~* '\\.vsix$'
          LEFT JOIN package_meta m ON m.artifact_id = f.id AND m.kind = 'vsix'
-        WHERE a.store_id = $1 AND a.archived_at IS NULL AND ${accessSql(user, params)} ORDER BY r.created_at DESC, f.file_name`, params);
+        WHERE a.store_id = $1 AND a.archived_at IS NULL AND ${accessSql(user, params)} AND ${offeredOrOtherSql(user, params)}
+        ORDER BY r.created_at DESC, f.file_name`, params);
     const byId = new Map<string, { id: string; publisher: string; name: string; latest: VsixInfo; app_id: string; slug: string; versions: Array<{ info: VsixInfo; row: Row }> }>();
     for (const row of rows) {
       const info = await packageDetails<VsixInfo>(ctx, row, "vsix", readVsix);
