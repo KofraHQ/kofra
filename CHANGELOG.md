@@ -31,6 +31,16 @@ the store's Kofra Desktop page, then uninstall the old one.
 - **Kofra MCP server.** An AI assistant in VS Code, Cursor or another MCP client can search your store, create apps
   and publish releases from files on your computer, with an API token. It's one file that runs on Node.js 22 or
   later, attached to each release as `kofra-mcp-<version>.mjs`. See *Publishing → MCP server* in the docs.
+- **`reset-password` asks for the new password.** It no longer makes one up and prints it to the terminal. Type it
+  twice when asked, or pipe it in on standard input; it needs at least 12 characters.
+- Sign-in, token, single sign-on return, password change and server update requests are limited per address (30, 30,
+  30, 10 and 6 a minute), and the APT, RPM and Python package repositories to 600 a minute. Going over returns 429.
+- The Docker image installs Debian's security updates when it's built and no longer ships npm, npx, corepack or
+  yarn, which the server doesn't use. In the container, run commands as
+  `docker exec -it kofra node /opt/kofra/server.mjs <command>`.
+- Fixed the high CodeQL findings: files outside the web folder can't be served, the secrets key and console settings
+  are created and read without a gap between check and use, settings names from a request are checked against the
+  known list, a few text checks no longer slow down on long input, and IDs come from a secure random source.
 
 ## 0.5.0
 

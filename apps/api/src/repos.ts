@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
@@ -8,6 +9,7 @@ import { HttpError } from "./http.js";
 import { accessSql } from "./teams.js";
 import { mustSignIn } from "./store.js";
 import type { CurrentUser } from "./http.js";
+import { limiterOptions } from "./rate-limit.js";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** PEP 503: runs of `-`, `_` and `.` are one dash, and case doesn't matter. */
@@ -49,14 +51,25 @@ export async function packageDetails<T>(ctx: Ctx, row: { id: string; file_name: 
  * (PEP 503), so `pip install --index-url https://<token>@store/pypi/simple/ some-app` works. Access follows the
  * store's rules exactly, and every file is fetched through the normal download route, so installs are counted per person.
  */
-export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
+/** Package managers fetch many files in a row, so the limit per address is high; it stops floods, not upgrades. */
+const REPO_REQUESTS_PER_MINUTE = 600;
+
+export function repoRoutes(root: FastifyInstance, ctx: Ctx) {
+  root.register(async (app) => {
+    await app.register(rateLimit, limiterOptions("Too many repository requests from this address. Try again in a minute."));
+    repoScope(app, ctx);
+  });
+}
+
+function repoScope(app: FastifyInstance, ctx: Ctx) {
+  const limit = { config: { rateLimit: { max: REPO_REQUESTS_PER_MINUTE, timeWindow: "1 minute" } } };
   const who = (req: FastifyRequest, reply: FastifyReply) => requester(ctx, req, reply);
 
   const page = (title: string, body: string) =>
     `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><meta name="pypi:repository-version" content="1.0"><title>${esc(title)}</title></head>\n<body>\n${body}\n</body></html>\n`;
 
-  app.get("/pypi/simple", (_req, reply) => reply.redirect("/pypi/simple/", 301));
-  app.get("/pypi/simple/", async (req, reply) => {
+  app.get("/pypi/simple", limit, (_req, reply) => reply.redirect("/pypi/simple/", 301));
+  app.get("/pypi/simple/", limit, async (req, reply) => {
     const { user, store } = await who(req, reply);
     const params: unknown[] = [store.id];
     const rows = await ctx.db.query<{ slug: string }>(
@@ -67,8 +80,8 @@ export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
       page("Simple index", rows.map((r) => `<a href="${ctx.config.basePath}/pypi/simple/${esc(normalizeProject(r.slug))}/">${esc(r.slug)}</a><br>`).join("\n")));
   });
 
-  app.get<{ Params: { project: string } }>("/pypi/simple/:project", (req, reply) => reply.redirect(`/pypi/simple/${encodeURIComponent(req.params.project)}/`, 301));
-  app.get<{ Params: { project: string } }>("/pypi/simple/:project/", async (req, reply) => {
+  app.get<{ Params: { project: string } }>("/pypi/simple/:project", limit, (req, reply) => reply.redirect(`/pypi/simple/${encodeURIComponent(req.params.project)}/`, 301));
+  app.get<{ Params: { project: string } }>("/pypi/simple/:project/", limit, async (req, reply) => {
     const { user, store } = await who(req, reply);
     const params: unknown[] = [store.id, normalizeProject(req.params.project)];
     const rows = await ctx.db.query<{ id: string; file_name: string; sha256: string }>(
@@ -120,15 +133,15 @@ export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
 
   const aptAuth = async (req: FastifyRequest, reply: FastifyReply) => who(req, reply);
 
-  app.get("/apt/Packages", async (req, reply) => {
+  app.get("/apt/Packages", limit, async (req, reply) => {
     const { user, store } = await aptAuth(req, reply);
     return reply.type("text/plain; charset=utf-8").header("cache-control", "private, no-cache").send((await packagesFile(user, store)).text);
   });
-  app.get("/apt/Packages.gz", async (req, reply) => {
+  app.get("/apt/Packages.gz", limit, async (req, reply) => {
     const { user, store } = await aptAuth(req, reply);
     return reply.type("application/gzip").header("cache-control", "private, no-cache").send(gzipSync((await packagesFile(user, store)).text));
   });
-  app.get("/apt/Release", async (req, reply) => {
+  app.get("/apt/Release", limit, async (req, reply) => {
     const { user, store } = await aptAuth(req, reply);
     const { text, archs } = await packagesFile(user, store);
     const gz = gzipSync(text);
@@ -140,7 +153,7 @@ export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
     return reply.type("text/plain; charset=utf-8").header("cache-control", "private, no-cache").send(release);
   });
   // This repository is not signed, so there is no InRelease. Clients use [trusted=yes] over HTTPS.
-  app.get<{ Params: { id: string } }>("/apt/pool/:id/:name", async (req, reply) => { await aptAuth(req, reply); return serveArtifact(ctx, req, reply, req.params.id); });
+  app.get<{ Params: { id: string } }>("/apt/pool/:id/:name", limit, async (req, reply) => { await aptAuth(req, reply); return serveArtifact(ctx, req, reply, req.params.id); });
 
   /* ---------- RPM / dnf / yum: a repository at /rpm/ ---------- */
 
@@ -163,7 +176,7 @@ export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
     return { raw, gz: gzipSync(raw) };
   }
 
-  app.get("/rpm/repodata/repomd.xml", async (req, reply) => {
+  app.get("/rpm/repodata/repomd.xml", limit, async (req, reply) => {
     const { user, store } = await who(req, reply);
     const { raw, gz } = await primary(user, store);
     const ts = Math.floor(Date.now() / 1000);
@@ -172,7 +185,7 @@ export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
       `<?xml version="1.0" encoding="UTF-8"?>\n<repomd xmlns="http://linux.duke.edu/metadata/repo" xmlns:rpm="http://linux.duke.edu/metadata/rpm">\n<revision>${ts}</revision>\n<data type="primary"><checksum type="sha256">${sha(gz)}</checksum><open-checksum type="sha256">${sha(raw)}</open-checksum><location href="repodata/${name}"/><timestamp>${ts}</timestamp><size>${gz.length}</size><open-size>${raw.length}</open-size></data>\n</repomd>\n`);
   });
   // The file name carries its checksum, so a client that fetched the index a moment ago and the files changed since gets a clean "not found".
-  app.get<{ Params: { file: string } }>("/rpm/repodata/:file", async (req, reply) => {
+  app.get<{ Params: { file: string } }>("/rpm/repodata/:file", limit, async (req, reply) => {
     const { user, store } = await who(req, reply);
     const m = /^([0-9a-f]{64})-primary\.xml\.gz$/.exec(req.params.file);
     if (!m) throw new HttpError(404, "Not found");
@@ -180,5 +193,5 @@ export function repoRoutes(app: FastifyInstance, ctx: Ctx) {
     if (sha(gz) !== m[1]) throw new HttpError(404, "The repository changed. Run the command again.");
     return reply.type("application/gzip").header("cache-control", "private, no-cache").send(gz);
   });
-  app.get<{ Params: { id: string } }>("/rpm/pool/:id/:name", async (req, reply) => { await who(req, reply); return serveArtifact(ctx, req, reply, req.params.id); });
+  app.get<{ Params: { id: string } }>("/rpm/pool/:id/:name", limit, async (req, reply) => { await who(req, reply); return serveArtifact(ctx, req, reply, req.params.id); });
 }

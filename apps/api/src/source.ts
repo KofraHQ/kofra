@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { Readable } from "node:stream";
@@ -12,6 +12,7 @@ import { outboundUrl } from "./outbound.js";
 import { FileTooLargeError, type StoredFile } from "./storage.js";
 import { policyOf } from "./store.js";
 import { listZip, writeZip } from "./zip.js";
+import { trimChar, trimEndChar } from "./text.js";
 
 /*
  * Source code with each release.
@@ -64,7 +65,7 @@ export function sourceSettingsOf(settings: Record<string, unknown> | undefined):
   return { requireSource: !!s.requireSource, allowZip: s.allowZip !== false, gitlab: s.gitlab?.baseUrl ? s.gitlab : undefined, svn: s.svn?.baseUrl ? s.svn : undefined };
 }
 
-const cleanBase = (u: string) => u.trim().replace(/\/+$/, "");
+const cleanBase = (u: string) => trimEndChar(u.trim(), "/");
 const HttpUrl = z.string().trim().max(500).regex(/^https?:\/\/[^\s/]+[^\s]*$/i, "Enter an address starting with https://");
 /** An omitted secret keeps the saved one; an empty string removes it. */
 const Secret = z.string().max(4000).optional();
@@ -276,7 +277,7 @@ const safeNext = (n: unknown) => (typeof n === "string" && n.startsWith("/") && 
 export function svnUrl(svn: SvnSettings, path: string): string {
   const base = cleanBase(svn.baseUrl);
   const p = path.trim();
-  const url = /^(https?|svn):\/\//i.test(p) ? cleanBase(p) : p ? `${base}/${p.replace(/^\/+/, "").replace(/\/+$/, "")}` : base;
+  const url = /^(https?|svn):\/\//i.test(p) ? cleanBase(p) : p ? `${base}/${trimChar(p, "/")}` : base;
   if (url !== base && !url.startsWith(`${base}/`)) throw new HttpError(422, `Source code: the SVN path must be inside ${base}`);
   if (/(^|\/)\.\.(\/|$)|[\s@]/.test(url.slice(base.length))) throw new HttpError(422, "Source code: that SVN path isn't valid");
   return url;
@@ -344,9 +345,15 @@ export function svnClient(cred: { username: string; password: string } | undefin
             const p = join(d, e.name);
             if (e.isDirectory()) await walk(p);
             else if (e.isFile()) {
-              total += (await stat(p)).size;
-              if (total > max) throw new HttpError(413, `Source code can be at most ${Math.round(max / 1024 ** 2)} MB`);
-              files.push({ name: relative(target, p).split("\\").join("/"), data: await readFile(p) });
+              // Size and contents come from one open file, so the size checked is the size read.
+              const fh = await open(p, "r");
+              try {
+                total += (await fh.stat()).size;
+                if (total > max) throw new HttpError(413, `Source code can be at most ${Math.round(max / 1024 ** 2)} MB`);
+                files.push({ name: relative(target, p).split("\\").join("/"), data: await fh.readFile() });
+              } finally {
+                await fh.close();
+              }
             }
           }
         };

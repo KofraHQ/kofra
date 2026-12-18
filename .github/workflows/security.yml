@@ -125,6 +125,9 @@ jobs:
       - name: Keep the report
         if: always()
         run: mkdir -p reports && cp "${{ steps.scan.outputs.sarif }}" reports/image-grype.sarif || true
+      - name: List the findings in the log
+        if: always() && hashFiles('reports/image-grype.sarif') != ''
+        run: jq -r '.runs[].results[] | "\(.level)\t\(.ruleId)\t\(.message.text | split("\n")[0])"' reports/image-grype.sarif | sort -u
       - uses: github/codeql-action/upload-sarif@v3
         if: always() && hashFiles('reports/image-grype.sarif') != ''
         with:

@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 /**
@@ -13,9 +13,12 @@ export class Secrets {
     if (opts.secret) {
       this.key = createHash("sha256").update(opts.secret).digest();
     } else if (opts.keyFile) {
-      if (!existsSync(opts.keyFile)) {
-        mkdirSync(dirname(opts.keyFile), { recursive: true });
-        writeFileSync(opts.keyFile, randomBytes(32).toString("base64"), { mode: 0o600 });
+      mkdirSync(dirname(opts.keyFile), { recursive: true });
+      // "wx" creates the file only if it isn't there yet, in one step, so two starts can't both write a key.
+      try {
+        writeFileSync(opts.keyFile, randomBytes(32).toString("base64"), { mode: 0o600, flag: "wx" });
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       }
       this.key = Buffer.from(readFileSync(opts.keyFile, "utf8").trim(), "base64");
     } else {

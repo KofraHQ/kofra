@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { LdapConfig } from "./config.js";
@@ -9,6 +10,7 @@ import { type Ctx, type CurrentUser, HttpError, PERMISSION_KEYS, type Permission
 import { hashPassword, newToken, verifyPassword } from "./passwords.js";
 import { resetAvailable } from "./password.js";
 import { domainFor, type LdapIdentity, ldapSignIn, parseLogin, roleFromGroups } from "./ldap.js";
+import { limiterOptions } from "./rate-limit.js";
 
 export const SESSION_COOKIE = "kofra_session";
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -211,11 +213,15 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     oidc: ctx.config.oidc ? { label: ctx.config.oidc.label } : null,
   }));
 
-  app.post("/api/v1/auth/login", async (req, reply) => {
-    const { username, password } = Login.parse(req.body);
-    const user = await verifyLogin(ctx, req, username, password);
-    await createSession(ctx, reply, req, user);
-    return { user: publicUser(user) };
+  app.register(async (scope) => {
+    await scope.register(rateLimit, limiterOptions());
+    const limit = { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } };
+    scope.post("/api/v1/auth/login", limit, async (req, reply) => {
+      const { username, password } = Login.parse(req.body);
+      const user = await verifyLogin(ctx, req, username, password);
+      await createSession(ctx, reply, req, user);
+      return { user: publicUser(user) };
+    });
   });
 
   app.post("/api/v1/auth/logout", async (req, reply) => {

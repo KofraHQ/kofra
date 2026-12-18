@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { HttpError } from "./http.js";
+import { trimEndChar } from "./text.js";
 
 /*
  * Addresses the server itself calls: GitLab, Fortify SSC or Fortify on Demand, and the AI endpoint. Admins set them
@@ -48,9 +49,6 @@ export function outboundUrl(raw: string, what: string): string {
   if (METADATA_HOSTS.has(host) || (kind === 4 && ipv4Blocked(host)) || (kind === 6 && ipv6Blocked(host))) {
     throw new HttpError(422, `${what}: Kofra doesn't call cloud metadata, link-local or multicast addresses`);
   }
-  const out = raw.trim();
-  let end = out.length;
-  // A loop, not a regular expression: /\/+$/ is slow on long runs of slashes.
-  while (end > 0 && out[end - 1] === "/") end--;
-  return out.slice(0, end);
+  // Not a regular expression: /\/+$/ is slow on long runs of slashes.
+  return trimEndChar(raw.trim(), "/");
 }

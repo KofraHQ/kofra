@@ -18,7 +18,14 @@ ENV NODE_ENV=production \
     KOFRA_PORT=8080 \
     KOFRA_INSTALL_METHOD=docker
 COPY --from=build /src/dist/kofra /opt/kofra
-RUN useradd --system --home-dir /var/lib/kofra --shell /usr/sbin/nologin kofra \
+# The server needs Node.js only. Debian's security fixes are applied, and npm, npx, Corepack and Yarn, which the
+# base image ships with their own dependencies, are removed: nothing runs them, and they carried most scan findings.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+           /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
+ && useradd --system --home-dir /var/lib/kofra --shell /usr/sbin/nologin kofra \
  && mkdir -p /var/lib/kofra && chown kofra:kofra /var/lib/kofra
 USER kofra
 VOLUME /var/lib/kofra
