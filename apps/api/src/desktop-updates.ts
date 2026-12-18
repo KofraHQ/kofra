@@ -1,6 +1,6 @@
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -108,7 +108,7 @@ export const desktopUpdatesOn = (config: Pick<Config, "desktopUpdates" | "deskto
 
 export function desktopUpdateRoutes(app: FastifyInstance, ctx: Ctx, opts: { fetch?: Fetch } = {}) {
   const { config } = ctx;
-  const dir = join(config.dataDir, "desktop-updates");
+  const dir = resolve(config.dataDir, "desktop-updates");
   let cache: { at: number; value: Manifest | null; failed?: boolean } | undefined;
   let loading: Promise<Manifest | null> | undefined;
   const downloads = new Map<string, Promise<string>>();
@@ -152,7 +152,9 @@ export function desktopUpdateRoutes(app: FastifyInstance, ctx: Ctx, opts: { fetc
 
   /** One copy of each file is kept, downloaded the first time someone needs it. */
   async function local(version: string, name: string, from: string): Promise<string> {
-    const path = join(dir, version, name);
+    const path = resolve(dir, version, name);
+    // version and name come from the update list and are checked there; this keeps every copy inside dir.
+    if (!path.startsWith(dir + sep)) throw new Error(`${name}: not a file name`);
     try {
       await stat(path);
       return path;
@@ -184,13 +186,14 @@ export function desktopUpdateRoutes(app: FastifyInstance, ctx: Ctx, opts: { fetc
   }
 
   app.get<{ Params: { version: string; name: string } }>("/api/v1/desktop/update/file/:version/:name", async (req, reply) => {
-    const { version, name } = req.params;
     const m = await manifest();
-    const from = m && m.version === version ? m.sources.get(name) : undefined;
-    if (!from || !FILE_NAME.test(name)) return reply.code(404).send({ error: "That file isn't part of the current Kofra Desktop update." });
+    // Only names from the current update list are served, so nothing from the request reaches the disk.
+    const name = m && m.version === req.params.version ? [...m.sources.keys()].find((n) => n === req.params.name) : undefined;
+    const from = name && m?.sources.get(name);
+    if (!m || !name || !from || !FILE_NAME.test(name)) return reply.code(404).send({ error: "That file isn't part of the current Kofra Desktop update." });
     let path: string;
     try {
-      path = await local(version, name, from);
+      path = await local(m.version, name, from);
     } catch (err) {
       req.log.warn({ err: (err as Error).message }, "desktop update download failed");
       return reply.code(502).send({ error: "The store couldn't fetch this update. Try again later." });

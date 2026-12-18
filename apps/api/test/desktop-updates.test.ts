@@ -96,7 +96,8 @@ describe("Kofra Desktop updates through the store", () => {
     const res = (await app.inject({ method: "GET", url: ask("target=linux&arch=x86_64&current=0.6.0"), headers: { host: "kofra.internal" } })).json();
     expect(res).toMatchObject({ version: "0.7.0", signature: "m", url: "http://kofra.internal/api/v1/desktop/update/file/0.7.0/kofra-desktop.AppImage" });
     expect((await app.inject({ method: "GET", url: "/api/v1/desktop/update/file/0.7.0/kofra-desktop.AppImage" })).body).toBe("mirror kofra-desktop.AppImage");
-    expect(hits.some((h) => h.includes("github.com"))).toBe(false);
+    expect(hits.some((h) => ["github.com", "api.github.com"].includes(new URL(h).hostname))).toBe(false);
+    expect((await app.inject({ method: "GET", url: "/api/v1/desktop/update/file/0.7.0/..%2F..%2Fsecret" })).statusCode).toBe(404);
   });
 
   it("reads only well-formed lists", () => {
