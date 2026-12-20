@@ -46,6 +46,7 @@ ManifestVersion: ${SCHEMA}
 Publisher: Kofra
 PublisherUrl: ${REPO}
 PublisherSupportUrl: ${REPO}/issues
+PrivacyUrl: https://vineetjk.github.io/kofra/privacy
 PackageName: Kofra Desktop
 PackageUrl: ${REPO}
 License: MIT

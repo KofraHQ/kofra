@@ -36,7 +36,7 @@ Kofra Desktop and Kofra for VS Code only talk to the Kofra store that you point 
 when Kofra Desktop checks that store for its own updates. The Kofra
 server only contacts the systems its administrator sets up, such as a mail server, a directory
 (LDAP / Active Directory), object storage, GitLab, SVN or a code scanner. The optional telemetry
-SDK sends usage and crash reports only to your own Kofra store.
+SDK sends usage and crash reports only to your own Kofra store. The [privacy page](./privacy) has the details.
 
 ## Reporting a problem
 
