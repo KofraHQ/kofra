@@ -381,8 +381,15 @@ jobs:
           V="${{ needs.build.outputs.version }}"
           awk -v h="## ${V%%-*}" '$0 == h || index($0, h " ") == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
           PRE=""; [ "${{ needs.build.outputs.prerelease }}" = "true" ] && PRE="--prerelease"
-          gh release create "${{ github.ref_name }}" out/* --repo "${{ github.repository }}" \
-            --title "Kofra $V" --notes-file notes.md --generate-notes $PRE
+          if gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            # A release made on GitHub's website (which creates the tag) gets the files and the changelog notes.
+            gh release upload "${{ github.ref_name }}" out/* --repo "${{ github.repository }}" --clobber
+            gh release edit "${{ github.ref_name }}" --repo "${{ github.repository }}" \
+              --title "Kofra $V" --notes-file notes.md --draft=false --prerelease="${{ needs.build.outputs.prerelease }}"
+          else
+            gh release create "${{ github.ref_name }}" out/* --repo "${{ github.repository }}" \
+              --title "Kofra $V" --notes-file notes.md --generate-notes $PRE
+          fi
 
   winget:
     name: Send Kofra Desktop to WinGet
