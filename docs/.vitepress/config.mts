@@ -21,6 +21,7 @@ export default defineConfig({
     nav: [
       { text: "Guide", link: "/guide/introduction", activeMatch: "^/(guide|install|configure|operate)/" },
       { text: "Download", link: "/download", activeMatch: "^/download" },
+      { text: "Architecture", link: "/architecture/", activeMatch: "^/architecture/" },
       { text: "Publishing", link: "/publish/", activeMatch: "^/publish/" },
       { text: "Telemetry", link: "/telemetry/", activeMatch: "^/telemetry/" },
       { text: "Admin", link: "/admin/people", activeMatch: "^/admin/" },
@@ -49,6 +50,17 @@ export default defineConfig({
           { text: "Introduction", link: "/guide/introduction" },
           { text: "Quick start", link: "/guide/quick-start" },
           { text: "Concepts", link: "/guide/concepts" },
+        ],
+      },
+      {
+        text: "Architecture",
+        collapsed: false,
+        items: [
+          { text: "Overview", link: "/architecture/" },
+          { text: "Releases: publish, scan and review", link: "/architecture/releases" },
+          { text: "Installs and updates", link: "/architecture/installs" },
+          { text: "Data, storage and scaling", link: "/architecture/data" },
+          { text: "Sign-in and security", link: "/architecture/security" },
         ],
       },
       {
@@ -156,7 +168,7 @@ export default defineConfig({
         items: [
           { text: "Roadmap", link: "/roadmap" },
           { text: "Development", link: "/contributing/development" },
-          { text: "Architecture", link: "/contributing/architecture" },
+          { text: "Target architecture", link: "/contributing/architecture" },
           { text: "UI rules", link: "/contributing/ui-rules" },
           { text: "Releasing Kofra", link: "/contributing/releasing" },
           { text: "Code signing policy", link: "/code-signing" },

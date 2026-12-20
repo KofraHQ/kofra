@@ -1,6 +1,7 @@
-# Architecture
+# Target architecture
 
-> **Status.** This is the target design. Today Kofra runs as one process: uploads go to the
+> **Status.** This is the longer-term design. For how Kofra works today, with diagrams, see
+> [Architecture](/architecture/). Today Kofra runs as one process: uploads go to the
 > API (multipart) and are stored on local disk, checks are limited to platform detection and
 > admin review, and there is no separate worker or adapter sandbox yet. The [MCP server](/publish/mcp) runs on the
 > publisher's computer and calls the REST API with an API token, rather than as a remote `/mcp` endpoint. See
