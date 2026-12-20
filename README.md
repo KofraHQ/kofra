@@ -14,6 +14,7 @@ and let people get the right build for their device from one trusted place.
 [![Release](https://img.shields.io/github/v/release/vineetjk/kofra?include_prereleases&sort=semver&label=release)](https://github.com/vineetjk/kofra/releases)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-yes-172033)
 ![Platforms](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20Windows%20%C2%B7%20Docker-D97706)
+[![Install Kofra for VS Code](https://img.shields.io/visual-studio-marketplace/v/kofra.kofra?label=Install%20in%20VS%20Code&color=B45309)](https://vineetjk.github.io/kofra/vscode)
 
 [**Documentation**](https://vineetjk.github.io/kofra/) · [**Try it in one command**](#install) · [**Publish an app**](#publish-an-app) · [**Roadmap**](https://vineetjk.github.io/kofra/roadmap) · [**Code signing policy**](https://vineetjk.github.io/kofra/code-signing)
 
@@ -72,6 +73,7 @@ Kofra gives you an app store of your own:
   with checksums verified before anything runs
 - **[Kofra for VS Code](https://marketplace.visualstudio.com/items?itemName=kofra.kofra)** on the Visual Studio
   Marketplace: browse, install and update your store's extensions from the editor
+  ([open it in VS Code](https://vineetjk.github.io/kofra/vscode))
 - **Install with pip, apt and dnf** from the store's own package repositories
 - Star ratings, reviews and likes
 - Everyone starts as a member; people **apply for developer access** to publish
