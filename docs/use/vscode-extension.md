@@ -6,7 +6,11 @@ them with a click. It works in the standard Microsoft build of VS Code, with no 
 
 ## Get it
 
-Kofra for VS Code is on the **[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=kofra.kofra)**. Install it like any other extension:
+Kofra for VS Code is on the **[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=kofra.kofra)**.
+
+<VscodeInstall />
+
+Or install it like any other extension:
 
 - In VS Code, open the **Extensions** view, search for **Kofra** (published by `kofra`), and choose **Install**, or
 - open the [Marketplace page](https://marketplace.visualstudio.com/items?itemName=kofra.kofra) and choose **Install**, or
