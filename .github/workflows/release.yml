@@ -423,6 +423,45 @@ jobs:
           installers-regex: '^kofra-desktop-.+-win-(x64|arm64)\.(exe|msi)$'
           token: ${{ secrets.WINGET_TOKEN }}
 
+  homebrew:
+    name: Update the Homebrew cask
+    needs: [build, release]
+    # The cask in vineetjk/homebrew-tap gets the new version and the .dmg's checksum from this release.
+    if: github.event_name == 'push' && needs.build.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Is there a tap token?
+        id: token
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then echo "::notice::No HOMEBREW_TAP_TOKEN secret: the Homebrew cask wasn't updated."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.token.outputs.go == 'true'
+        with:
+          repository: vineetjk/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - name: Set the cask's version and checksum
+        if: steps.token.outputs.go == 'true'
+        working-directory: tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.build.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download "$TAG" --repo "${{ github.repository }}" --pattern SHA256SUMS --dir ..
+          DMG="kofra-desktop-$V-mac-universal.dmg"
+          SHA=$(awk -v f="$DMG" '$2 == f || $2 == "*" f { print $1 }' ../SHA256SUMS)
+          [ -n "$SHA" ] || { echo "::error::$DMG isn't in SHA256SUMS"; exit 1; }
+          sed -i -E "s/^  version \"[^\"]*\"/  version \"$V\"/; s/^  sha256 \"[^\"]*\"/  sha256 \"$SHA\"/" Casks/kofra-desktop.rb
+          git diff --quiet && { echo "The cask is already up to date."; exit 0; }
+          git -c user.name="Vineet Karni" -c user.email="vineetjk@users.noreply.github.com" commit -am "kofra-desktop $V"
+          git push
+
   publish-vscode:
     name: Publish the VS Code extension
     needs: [build, release]
