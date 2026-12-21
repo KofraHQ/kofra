@@ -258,6 +258,34 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// Every code example on a page (SDK snippets, CI steps, policies, commands) gets a copy button in its corner.
+// Stack traces and other output are marked .stack and left alone.
+function addCopyButtons(root) {
+  for (const pre of root.querySelectorAll("pre.code:not(.stack)")) {
+    if (pre.parentElement?.classList.contains("code-wrap")) continue;
+    const wrap = document.createElement("div");
+    wrap.className = "code-wrap";
+    pre.replaceWith(wrap);
+    wrap.append(pre);
+    wrap.insertAdjacentHTML("beforeend", `<button class="btn btn-ghost btn-sm btn-icon code-copy" type="button" data-copy-code title="Copy" aria-label="Copy">${icon("copy")}</button>`);
+  }
+}
+new MutationObserver(() => addCopyButtons($("view"))).observe($("view"), { childList: true, subtree: true });
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy-code]");
+  if (!b) return;
+  const text = b.parentElement.querySelector("pre.code").innerText.replace(/\n$/, "");
+  try {
+    await navigator.clipboard.writeText(text);
+    b.innerHTML = icon("check");
+    b.setAttribute("aria-label", "Copied");
+    b.classList.add("copied");
+    setTimeout(() => { b.innerHTML = icon("copy"); b.setAttribute("aria-label", "Copy"); b.classList.remove("copied"); }, 1500);
+  } catch {
+    toast("Couldn't copy. Select the text and copy it.", "error");
+  }
+});
+
 // The search box is the filter on All apps; from any other page, go there with it focused.
 function openSearch() {
   const q = document.getElementById("q");

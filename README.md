@@ -191,18 +191,22 @@ covered in the **[documentation](https://vineetjk.github.io/kofra/install/)**.
 
 **Kofra Desktop on macOS**
 
-Open the `.dmg` and drag **Kofra Desktop** to **Applications**, or install it with Homebrew or in one line:
+Install it with Homebrew:
 
 ```bash
 brew install vineetjk/tap/kofra-desktop
-# or
+```
+
+Or in one line, with a script that checks the download against the release's `SHA256SUMS` first:
+
+```bash
 curl -fsSL https://vineetjk.github.io/kofra/install-macos.sh | sh
 ```
 
-Homebrew asks once whether you trust the tap. The script checks the download against the release's `SHA256SUMS` before installing. The Mac app isn't notarized by
-Apple yet, so if you installed from the `.dmg`, macOS blocks the first launch: open **System Settings → Privacy &
-Security** and choose **Open Anyway** next to Kofra Desktop, or run
-`xattr -dr com.apple.quarantine "/Applications/Kofra Desktop.app"`.
+Or open the `.dmg` and drag **Kofra Desktop** to **Applications**. The Mac app isn't notarized by Apple yet, so
+macOS blocks its first launch: open **System Settings → Privacy & Security** and choose **Open Anyway** next to
+Kofra Desktop, or run `xattr -dr com.apple.quarantine "/Applications/Kofra Desktop.app"`. Homebrew and the script
+clear that flag for you.
 
 <details>
 <summary><b>Try it with sample apps</b></summary>

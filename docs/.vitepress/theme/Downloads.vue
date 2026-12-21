@@ -78,9 +78,12 @@ const mcpConfig = computed(() => JSON.stringify({
     },
   },
 }, null, 2));
-const copied = ref(false);
-async function copyConfig() {
-  try { await navigator.clipboard.writeText(mcpConfig.value); copied.value = true; setTimeout(() => (copied.value = false), 1500); } catch { /* no clipboard: the text is selectable */ }
+const BREW = "brew install vineetjk/tap/kofra-desktop";
+const dockerPull = computed(() => (latest.value ? `docker pull ${IMAGE}:${versionOf(latest.value)}` : ""));
+/** Which copy button last copied, so it can say so for a moment. */
+const copied = ref("");
+async function copy(key: string, text: string) {
+  try { await navigator.clipboard.writeText(text); copied.value = key; setTimeout(() => copied.value === key && (copied.value = ""), 1500); } catch { /* no clipboard: the text is selectable */ }
 }
 
 const size = (b: number) => (b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
@@ -142,7 +145,18 @@ onMounted(() => { detect(); load(); });
         </div>
 
         <template v-if="forMe.length">
-          <p class="kd-for">For {{ OS_NAME[os] }}<template v-if="os !== 'mac'"> ({{ arch === "arm64" ? "ARM64" : "x64" }})</template>:</p>
+          <template v-if="os === 'mac'">
+            <p class="kd-for">For macOS, install Kofra Desktop with Homebrew:</p>
+            <div class="kd-cmd">
+              <code>{{ BREW }}</code>
+              <button type="button" class="kd-copy" :class="{ 'kd-copied': copied === 'brew' }" :aria-label="copied === 'brew' ? 'Copied' : 'Copy command'" :title="copied === 'brew' ? 'Copied' : 'Copy'" @click="copy('brew', BREW)">
+                <svg v-if="copied === 'brew'" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+            </div>
+            <p class="kd-for">Or download it, then see <a href="#install-on-macos">the first launch steps</a>:</p>
+          </template>
+          <p v-else class="kd-for">For {{ OS_NAME[os] }} ({{ arch === "arm64" ? "ARM64" : "x64" }}):</p>
           <div class="kd-primary">
             <a v-for="f in forMe" :key="f.asset.name" class="kd-btn" :href="f.asset.browser_download_url">
               <span class="kd-btn-title">{{ f.kind === "desktop" ? "Kofra Desktop" : "Kofra server" }}</span>
@@ -158,7 +172,14 @@ onMounted(() => { detect(); load(); });
         <p v-else-if="mobile" class="kd-for">Kofra runs on a server and your computers. On a phone or tablet, open your store in the browser. All downloads are below.</p>
         <p v-else class="kd-for">Choose your system below.</p>
 
-        <p class="kd-docker">Docker: <code>docker pull {{ IMAGE }}:{{ versionOf(latest) }}</code></p>
+        <p class="kd-docker">Run the server with Docker:</p>
+        <div class="kd-cmd">
+          <code>{{ dockerPull }}</code>
+          <button type="button" class="kd-copy" :class="{ 'kd-copied': copied === 'docker' }" :aria-label="copied === 'docker' ? 'Copied' : 'Copy command'" :title="copied === 'docker' ? 'Copied' : 'Copy'" @click="copy('docker', dockerPull)">
+            <svg v-if="copied === 'docker'" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+        </div>
       </section>
     </template>
 
@@ -186,7 +207,7 @@ onMounted(() => { detect(); load(); });
         </a>
       </div>
       <div class="kd-mcp-config">
-        <div class="kd-mcp-config-head"><span>Add to your client's MCP settings</span><button type="button" @click="copyConfig">{{ copied ? "Copied" : "Copy" }}</button></div>
+        <div class="kd-mcp-config-head"><span>Add to your client's MCP settings</span><button type="button" @click="copy('mcp', mcpConfig)">{{ copied === "mcp" ? "Copied" : "Copy" }}</button></div>
         <pre><code>{{ mcpConfig }}</code></pre>
       </div>
     </section>
@@ -245,7 +266,14 @@ onMounted(() => { detect(); load(); });
 .kd-btn-alt:hover { background: var(--vp-c-default-2); }
 .kd-btn-title { font-weight: 600; }
 .kd-btn-sub { font-size: 13px; opacity: .85; }
-.kd-docker { margin: 16px 0 0; font-size: 14px; }
+.kd-docker { margin: 20px 0 8px; }
+.kd-cmd { display: flex; align-items: center; gap: 8px; max-width: 560px; padding: 6px 6px 6px 16px; border: 1px solid var(--vp-c-divider); border-radius: 10px; background: var(--vp-code-block-bg); }
+.kd-cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 4px 0; background: none; font-size: 14px; color: var(--vp-c-text-1); }
+.kd-cmd code::before { content: "$ "; color: var(--vp-c-text-3); user-select: none; }
+.kd-copy { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--vp-c-divider); border-radius: 8px; background: var(--vp-c-bg); color: var(--vp-c-text-2); cursor: pointer; transition: color .15s, border-color .15s; }
+.kd-copy:hover { color: var(--vp-c-text-1); border-color: var(--vp-c-brand-1); }
+.kd-copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kd-copied, .kd-copied:hover { color: var(--vp-c-green-1); border-color: var(--vp-c-green-1); }
 .kd-mcp { margin: 24px 0 8px; padding: 24px; border: 1px solid var(--vp-c-divider); border-radius: 12px; }
 .kd-mcp-head { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 16px; }
 .kd-mcp-head h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 20px; }

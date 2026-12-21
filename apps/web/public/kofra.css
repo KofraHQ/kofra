@@ -1518,6 +1518,12 @@ body.app-body .site-foot .by { max-width: none; }
 .guide-part > h2 .icon { color: var(--kofra-color-primary); }
 .guide-part > p { margin: 0; }
 .guide-part .code { margin: 0; white-space: pre; }
+.code-wrap { position: relative; }
+.code-wrap:has(> pre[hidden]) { display: none; }
+.code-wrap > .code { padding-right: 52px; }
+.code-copy { position: absolute; top: 8px; right: 8px; --h: 30px; background: var(--kofra-color-surface); border: 1px solid var(--kofra-color-border); color: var(--kofra-color-muted); opacity: .85; }
+.code-copy:hover { opacity: 1; color: var(--kofra-color-text); }
+.code-copy.copied { color: var(--c-success); opacity: 1; }
 .guide-os { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
 .guide-os .panel { padding: var(--s-4); }
 .guide-os h3 { font-size: var(--fs-sm); font-weight: 600; display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-2); }

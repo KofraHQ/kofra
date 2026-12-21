@@ -23,10 +23,28 @@ The latest release for the computer you're on comes first. Every file is checked
 
 <Downloads />
 
-## First launch on macOS
+## Install on macOS {#install-on-macos}
 
-Open the `.dmg` and drag **Kofra Desktop** to **Applications**. The Mac app isn't notarized by Apple yet, so the
-first time you open it macOS says it can't check it for malware. To open it:
+<a id="first-launch-on-macos"></a>
+
+**With Homebrew.** From Kofra's own tap; Homebrew asks once whether you trust it. The cask clears the quarantine
+flag after installing, so the first launch isn't blocked, and `brew upgrade` keeps it current:
+
+```bash
+brew install vineetjk/tap/kofra-desktop
+```
+
+**Or in one line.** This script downloads the latest `.dmg`, checks it against the release's `SHA256SUMS`, copies
+the app to Applications and clears the quarantine flag, saying what it does as it goes:
+
+```bash
+curl -fsSL https://vineetjk.github.io/kofra/install-macos.sh | sh
+```
+
+[Read the script](https://github.com/vineetjk/kofra/blob/main/docs/public/install-macos.sh) before you run it.
+
+**Or from the disk image.** Open the `.dmg` and drag **Kofra Desktop** to **Applications**. The Mac app isn't
+notarized by Apple yet, so the first time you open it macOS says it can't check it for malware. To open it:
 
 1. Open Kofra Desktop once, and choose **Done** on the warning.
 2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
@@ -37,22 +55,6 @@ Or, in Terminal, after copying it to Applications:
 ```bash
 xattr -dr com.apple.quarantine "/Applications/Kofra Desktop.app"
 ```
-
-**Install with Homebrew instead.** From Kofra's own tap; Homebrew asks once whether you trust it. The cask clears
-the quarantine flag after installing, so the first launch isn't blocked, and `brew upgrade` keeps it current:
-
-```bash
-brew install vineetjk/tap/kofra-desktop
-```
-
-**Or install in one line.** This script downloads the latest `.dmg`, checks it against the release's
-`SHA256SUMS`, copies the app to Applications and clears the quarantine flag, saying what it does as it goes:
-
-```bash
-curl -fsSL https://vineetjk.github.io/kofra/install-macos.sh | sh
-```
-
-[Read the script](https://github.com/vineetjk/kofra/blob/main/docs/public/install-macos.sh) before you run it.
 
 ## Code signing policy
 
