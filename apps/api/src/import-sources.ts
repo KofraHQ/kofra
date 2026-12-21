@@ -76,23 +76,25 @@ const BAD_NAME = /["\x00-\x1f]/;
 /** The folder, resolved, if it lies inside one the server allows; otherwise an error naming the allowed ones. */
 export async function allowedFolder(importDirs: string[], path: string): Promise<string> {
   if (!importDirs.length) throw new HttpError(409, "Importing from this server's folders is off. Set KOFRA_IMPORT_DIRS to the folders admins may import from, under Console → Server.");
-  const outside = () => new HttpError(403, `Kofra may only import from ${importDirs.join(", ")} and the folders inside them`);
-  const inside = (p: string, root: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);
-  // The path must name a folder inside an allowed one before Kofra looks at the disk at all...
   const asked = resolve(path);
-  const root = importDirs.map((d) => resolve(d)).find((r) => inside(asked, r));
-  if (!root) throw outside();
-  // ...and still be inside it once links are resolved, so a link can't lead out.
-  let real: string;
-  try { real = await realpath(asked); } catch { throw new HttpError(404, "That folder doesn't exist on the server, or Kofra can't read it"); }
-  for (const r of importDirs) {
-    const rr = await realpath(r).catch(() => undefined);
-    if (rr && inside(real, rr)) {
-      if (!(await stat(real)).isDirectory()) throw new HttpError(422, "That's a file, not a folder");
-      return real;
+  for (const dir of importDirs) {
+    const root = resolve(dir);
+    // The path must name a folder inside an allowed one before Kofra looks at the disk at all...
+    if (asked === root || asked.startsWith(root + sep)) {
+      let real: string;
+      try { real = await realpath(asked); } catch { throw new HttpError(404, "That folder doesn't exist on the server, or Kofra can't read it"); }
+      // ...and still be inside an allowed one once links are resolved, so a link can't lead out.
+      for (const other of importDirs) {
+        const r = await realpath(other).catch(() => undefined);
+        if (r && (real === r || real.startsWith(r + sep))) {
+          if (!(await stat(real)).isDirectory()) throw new HttpError(422, "That's a file, not a folder");
+          return real;
+        }
+      }
+      break;
     }
   }
-  throw outside();
+  throw new HttpError(403, `Kofra may only import from ${importDirs.join(", ")} and the folders inside them`);
 }
 
 const IGNORED_DIRS = new Set(["@eaDir", "#recycle", "#snapshot", "$RECYCLE.BIN", "System Volume Information", ".snapshot"]);
