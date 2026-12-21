@@ -22,8 +22,9 @@ Admins can point the store's download page at an internal copy with
 
 ::: warning Builds are unsigned for now
 Kofra Desktop's installers aren't code-signed yet. Until they are, Windows SmartScreen may ask you to confirm
-(**More info → Run anyway**). On macOS, choose **Open Anyway** in **System Settings → Privacy & Security** the
-first time, or install with the one-line script; see [First launch on macOS](/download#first-launch-on-macos).
+(**More info → Run anyway**). On macOS, install with Homebrew (`brew install vineetjk/tap/kofra-desktop`) or the
+one-line script so the first launch isn't blocked, or choose **Open Anyway** in **System Settings → Privacy &
+Security**; see [Install on macOS](/download#install-on-macos).
 Check the file against `SHA256SUMS` on the release page either way.
 :::
 

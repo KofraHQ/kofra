@@ -41,4 +41,5 @@ Start with the logs: `journalctl -u kofra -f` on Linux,
 | --- | --- |
 | *The downloaded file doesn't match the store's checksum* | The file changed on the way (a proxy rewriting downloads, or a corrupted file on the server). The file is deleted and nothing runs |
 | A `.deb` opens the software centre instead of installing | `pkexec` isn't installed, or `apt-get` isn't available |
-| macOS says the app is from an unidentified developer | That build wasn't signed and notarised. Right-click → **Open** the first time |
+| macOS says it can't check Kofra Desktop for malware | The Mac app isn't notarised yet. Install with `brew install vineetjk/tap/kofra-desktop`, or choose **Open Anyway** in **System Settings → Privacy & Security**; see [Install on macOS](/download#install-on-macos) |
+| macOS says an app installed from the store is from an unidentified developer | That build wasn't signed and notarised by its publisher. Choose **Open Anyway** in **System Settings → Privacy & Security** the first time |
