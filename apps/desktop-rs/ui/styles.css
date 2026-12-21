@@ -322,17 +322,22 @@ textarea.input { height: auto; min-height: 90px; padding: 10px 12px; resize: ver
   position: relative; height: 380px; border-radius: 18px; isolation: isolate;
   box-shadow: var(--shadow-2); color: #fff; margin-bottom: 72px;
 }
+/* The slides sit side by side in a clipped frame and move sideways; the thumbnails hang below the frame. */
+.hero-slides { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; isolation: isolate; }
 .hero-slide {
   position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center;
-  padding: 44px 52px 76px; opacity: 0; transition: opacity .7s var(--ease); pointer-events: none;
-  overflow: hidden; border-radius: inherit; isolation: isolate;
+  padding: 44px 52px 76px; pointer-events: none; overflow: hidden; isolation: isolate;
+  transform: translateX(100%); visibility: hidden; will-change: transform;
+  transition: transform .6s cubic-bezier(.65, 0, .35, 1), visibility 0s .6s;
 }
-.hero-slide.on { opacity: 1; pointer-events: auto; }
-.hero-bg { position: absolute; inset: 0; z-index: -1; }
+.hero-slide.on { transform: none; visibility: visible; pointer-events: auto; transition: transform .6s cubic-bezier(.65, 0, .35, 1), visibility 0s; }
+.hero-slide.enter { transition: none; visibility: visible; }
+.hero-bg { position: absolute; inset: 0; z-index: 0; }
+.hero-copy, .hero-art { position: relative; z-index: 1; }
 .hero-bg::before, .hero-bg::after { content: ""; position: absolute; border-radius: 50%; filter: blur(50px); opacity: .55; }
 .hero-bg::before { width: 520px; height: 520px; right: -80px; top: -200px; background: rgba(255,255,255,.35); }
 .hero-bg::after { width: 420px; height: 420px; left: 30%; bottom: -260px; background: rgba(0,0,0,.35); }
-.hero-grid { position: absolute; inset: 0; z-index: -1; opacity: .12; background-image: radial-gradient(rgba(255,255,255,.9) 1px, transparent 1.5px); background-size: 22px 22px; mask-image: linear-gradient(90deg, transparent, #000 60%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%); }
+.hero-grid { position: absolute; inset: 0; z-index: 0; opacity: .12; background-image: radial-gradient(rgba(255,255,255,.9) 1px, transparent 1.5px); background-size: 22px 22px; mask-image: linear-gradient(90deg, transparent, #000 60%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%); }
 .hero-copy { max-width: 560px; }
 .hero-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .9; padding: 5px 10px; border-radius: 20px; background: rgba(255,255,255,.16); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .hero h2 { font-size: 42px; line-height: 1.08; letter-spacing: -.03em; font-weight: 700; margin: 16px 0 10px; text-wrap: balance; text-shadow: 0 2px 20px rgba(0,0,0,.15); }
@@ -713,6 +718,3 @@ details.older summary::-webkit-details-marker { display: none; }
   .lib-row .ver { display: none; }
 }
 
-/* Fade the old slide's words out quickly so two headlines never overlap. */
-.hero-slide .hero-copy, .hero-slide .hero-art { transition: opacity .45s var(--ease) .2s, transform .6s var(--ease) .2s; }
-.hero-slide:not(.on) .hero-copy, .hero-slide:not(.on) .hero-art { opacity: 0; transform: translateY(6px); transition-duration: .2s; transition-delay: 0s; }

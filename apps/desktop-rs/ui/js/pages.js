@@ -143,7 +143,7 @@ function hero(featured) {
     </div>`;
   };
   return `<section class="hero" id="hero">
-    ${featured.map(slide).join("")}
+    <div class="hero-slides">${featured.map(slide).join("")}</div>
     ${featured.length > 1 ? `<div class="hero-nav"><button data-dir="-1" aria-label="Previous">${icon("chevron-left")}</button><button data-dir="1" aria-label="Next">${icon("chevron-right")}</button></div>` : ""}
     ${featured.length > 1 ? `<div class="hero-thumbs">${featured.map((a, i) => `
       <button class="hero-thumb ${i === 0 ? "on" : ""}" data-i="${i}">${appIcon(a)}<div><b>${esc(a.name)}</b><small>${esc(a.category ?? typeOf(a.type).label)}</small></div><span class="meter"><i></i></span></button>`).join("")}</div>` : ""}
@@ -167,9 +167,24 @@ function wireHero(page, n) {
   }));
   if (n < 2) return;
   let i = 0;
-  const show = (to) => {
+  const slides = [...el.querySelectorAll(".hero-slide")];
+  // Slides move sideways like a carousel: the next one comes in from the side it's on while the current one
+  // leaves the other way. One transform per slide, so nothing fades out and leaves an empty banner, which is
+  // what WebKit (Kofra Desktop on macOS) showed with the old cross-fade.
+  const show = (to, dir = 1) => {
+    const from = i;
     i = (to + n) % n;
-    el.querySelectorAll(".hero-slide").forEach((s) => s.classList.toggle("on", Number(s.dataset.i) === i));
+    if (i === from) return;
+    const incoming = slides[i];
+    const outgoing = slides[from];
+    incoming.classList.add("enter");
+    incoming.style.transform = `translateX(${dir * 100}%)`;
+    void incoming.offsetWidth; // place it off to the side before it moves in
+    incoming.classList.remove("enter");
+    incoming.style.transform = "";
+    incoming.classList.add("on");
+    outgoing.classList.remove("on");
+    outgoing.style.transform = `translateX(${-dir * 100}%)`;
     el.querySelectorAll(".hero-thumb").forEach((t) => {
       t.classList.toggle("on", Number(t.dataset.i) === i);
       const m = t.querySelector(".meter i");
@@ -179,8 +194,8 @@ function wireHero(page, n) {
     });
   };
   const restart = () => { clearInterval(heroTimer); heroTimer = setInterval(() => { if (!el.matches(":hover") && document.contains(el)) show(i + 1); }, 7000); };
-  el.querySelectorAll(".hero-nav button").forEach((b) => b.addEventListener("click", () => { show(i + Number(b.dataset.dir)); restart(); }));
-  el.querySelectorAll(".hero-thumb").forEach((t) => t.addEventListener("click", () => { show(Number(t.dataset.i)); restart(); }));
+  el.querySelectorAll(".hero-nav button").forEach((b) => b.addEventListener("click", () => { const d = Number(b.dataset.dir); show(i + d, d); restart(); }));
+  el.querySelectorAll(".hero-thumb").forEach((t) => t.addEventListener("click", () => { const to = Number(t.dataset.i); show(to, to < i ? -1 : 1); restart(); }));
   restart();
 }
 
