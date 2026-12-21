@@ -23,6 +23,30 @@ The latest release for the computer you're on comes first. Every file is checked
 
 <Downloads />
 
+## First launch on macOS
+
+Open the `.dmg` and drag **Kofra Desktop** to **Applications**. The Mac app isn't notarized by Apple yet, so the
+first time you open it macOS says it can't check it for malware. To open it:
+
+1. Open Kofra Desktop once, and choose **Done** on the warning.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Next to the line about Kofra Desktop, choose **Open Anyway**, then confirm with your password or Touch ID.
+
+Or, in Terminal, after copying it to Applications:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Kofra Desktop.app"
+```
+
+**Install in one line instead.** This script downloads the latest `.dmg`, checks it against the release's
+`SHA256SUMS`, copies the app to Applications and clears the quarantine flag, saying what it does as it goes:
+
+```bash
+curl -fsSL https://vineetjk.github.io/kofra/install-macos.sh | sh
+```
+
+[Read the script](https://github.com/vineetjk/kofra/blob/main/docs/public/install-macos.sh) before you run it.
+
 ## Code signing policy
 
 Windows installers are signed through the SignPath Foundation's open-source program, starting with
