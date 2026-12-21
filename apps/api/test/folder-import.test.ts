@@ -364,6 +364,8 @@ describe("reading SMB listings", () => {
     expect((await admin.post("/api/v1/imports/sources", { ...base, secret: "a\nb" })).statusCode).toBe(422);
     expect((await admin.post("/api/v1/imports/sources", { ...base, location: { ...base.location, host: "nas; rm -rf /" } })).statusCode).toBe(422);
     expect((await admin.post("/api/v1/imports/sources", { ...base, location: { ...base.location, share: "a\"b" } })).statusCode).toBe(422);
+    expect((await admin.post("/api/v1/imports/sources", { ...base, location: { ...base.location, username: "kofra%other" } })).statusCode).toBe(422);
+    expect((await admin.post("/api/v1/imports/sources", { ...base, location: { ...base.location, username: "-N" } })).statusCode).toBe(422);
   });
 });
 

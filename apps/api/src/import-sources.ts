@@ -1,8 +1,7 @@
 import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
-import { mkdtemp, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { readdir, realpath, stat } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { z } from "zod";
 import { HttpError } from "./http.js";
@@ -57,8 +56,9 @@ export const SmbLocation = z.object({
   port: z.number().int().min(1).max(65535).optional(),
   share: z.string().trim().min(1, "Enter the share's name").max(80).regex(/^[^\\/:*?"<>|\x00-\x1f]+$/, "That isn't a share name"),
   path: z.string().trim().max(500).default("").transform((p) => p.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")),
-  username: z.string().trim().max(200).default(""),
-  domain: z.string().trim().max(100).regex(/^[^\n\r=]*$/).default(""),
+  // "%" would split a password off the name, and a leading "-" could read as an option to smbclient.
+  username: z.string().trim().max(200).regex(/^(?!-)[^%\x00-\x1f]*$/, "That isn't a user name").default(""),
+  domain: z.string().trim().max(100).regex(/^(?!-)[^%\x00-\x1f]*$/, "That isn't a domain").default(""),
 });
 export type SmbLocation = z.infer<typeof SmbLocation>;
 
@@ -76,16 +76,23 @@ const BAD_NAME = /["\x00-\x1f]/;
 /** The folder, resolved, if it lies inside one the server allows; otherwise an error naming the allowed ones. */
 export async function allowedFolder(importDirs: string[], path: string): Promise<string> {
   if (!importDirs.length) throw new HttpError(409, "Importing from this server's folders is off. Set KOFRA_IMPORT_DIRS to the folders admins may import from, under Console → Server.");
+  const outside = () => new HttpError(403, `Kofra may only import from ${importDirs.join(", ")} and the folders inside them`);
+  const inside = (p: string, root: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);
+  // The path must name a folder inside an allowed one before Kofra looks at the disk at all...
+  const asked = resolve(path);
+  const root = importDirs.map((d) => resolve(d)).find((r) => inside(asked, r));
+  if (!root) throw outside();
+  // ...and still be inside it once links are resolved, so a link can't lead out.
   let real: string;
-  try { real = await realpath(path); } catch { throw new HttpError(404, "That folder doesn't exist on the server, or Kofra can't read it"); }
-  for (const root of importDirs) {
-    const r = await realpath(root).catch(() => undefined);
-    if (r && (real === r || real.startsWith(r + sep))) {
+  try { real = await realpath(asked); } catch { throw new HttpError(404, "That folder doesn't exist on the server, or Kofra can't read it"); }
+  for (const r of importDirs) {
+    const rr = await realpath(r).catch(() => undefined);
+    if (rr && inside(real, rr)) {
       if (!(await stat(real)).isDirectory()) throw new HttpError(422, "That's a file, not a folder");
       return real;
     }
   }
-  throw new HttpError(403, `Kofra may only import from ${importDirs.join(", ")} and the folders inside them`);
+  throw outside();
 }
 
 const IGNORED_DIRS = new Set(["@eaDir", "#recycle", "#snapshot", "$RECYCLE.BIN", "System Volume Information", ".snapshot"]);
@@ -255,51 +262,48 @@ export function smbReader(loc: SmbLocation, password: string, command = process.
 
   /** Runs smbclient with commands on standard input. `out` receives standard output, for downloads. */
   const run = async (commands: string[], out?: PassThrough, partialOk = false): Promise<string> => {
-    const auth = await mkdtemp(join(tmpdir(), "kofra-smb-"));
-    const authFile = join(auth, "auth");
-    try {
-      if (loc.username) {
-        await writeFile(authFile, `username = ${loc.username}\npassword = ${password}\n${loc.domain ? `domain = ${loc.domain}\n` : ""}`, { mode: 0o600 });
-      }
-      // -E sends smbclient's own messages to standard error, which keeps a download on standard output clean.
-      // Listings are written to standard output only without it.
-      const args = [unc, ...(loc.port ? ["-p", String(loc.port)] : []), ...(loc.username ? ["-A", authFile] : ["-N"]), ...(out ? ["-E"] : [])];
-      return await new Promise<string>((resolve, reject) => {
-        const p = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, LC_ALL: "C" } });
-        let text = "", err = "";
-        const timer = setTimeout(() => p.kill("SIGKILL"), out ? 60 * 60_000 : 5 * 60_000);
-        if (out) p.stdout.pipe(out, { end: false }); else p.stdout.on("data", (d) => { if (text.length < 20_000_000) text += d; });
-        p.stderr.on("data", (d) => { if (err.length < 20_000) err += d; });
-        p.on("error", (e) => {
-          clearTimeout(timer);
-          reject((e as NodeJS.ErrnoException).code === "ENOENT"
-            ? new HttpError(409, SMB_ADDON_MISSING)
-            : new HttpError(502, `smbclient failed: ${e.message}`));
-        });
-        p.on("close", (code) => {
-          clearTimeout(timer);
-          const all = `${err}\n${out ? "" : text}`;
-          const nt = /NT_STATUS_[A-Z_]+/.exec(all)?.[0];
-          if (!nt && code === 0) return resolve(text);
-          // A subfolder the account can't open is left out of a listing, rather than failing it.
-          if (partialOk && nt === "NT_STATUS_ACCESS_DENIED" && /^ {2}\.\s/m.test(text)) return resolve(text);
-          if (nt === "NT_STATUS_LOGON_FAILURE" || nt === "NT_STATUS_WRONG_PASSWORD" || nt === "NT_STATUS_NO_SUCH_USER") return reject(new HttpError(403, "The SMB server refused the user name or password"));
-          if (nt === "NT_STATUS_ACCOUNT_DISABLED" || nt === "NT_STATUS_ACCOUNT_LOCKED_OUT" || nt === "NT_STATUS_PASSWORD_EXPIRED") return reject(new HttpError(403, "The SMB server says that account can't sign in now"));
-          if (nt === "NT_STATUS_BAD_NETWORK_NAME") return reject(new HttpError(404, `There's no share named ${loc.share} on ${loc.host}`));
-          if (nt === "NT_STATUS_ACCESS_DENIED") return reject(new HttpError(403, `The account can't read ${label}`));
-          if (nt === "NT_STATUS_OBJECT_NAME_NOT_FOUND" || nt === "NT_STATUS_OBJECT_PATH_NOT_FOUND" || nt === "NT_STATUS_NO_SUCH_FILE") {
-            return reject(new HttpError(404, out ? "A file is no longer in the share" : `There's no folder ${loc.path} in the share`));
-          }
-          if (/NT_STATUS_(CONNECTION_REFUSED|HOST_UNREACHABLE|NETWORK_UNREACHABLE|IO_TIMEOUT|CONNECTION_DISCONNECTED|RESOURCE_NAME_NOT_FOUND|UNSUCCESSFUL)/.test(nt ?? "") || /Connection to .* failed|not known|Name or service/.test(all)) {
-            return reject(new HttpError(502, `Couldn't reach the SMB server ${loc.host}`));
-          }
-          reject(new HttpError(502, `smbclient: ${nt ?? (err.trim().split("\n").pop() || `exited with ${code}`)}`.slice(0, 300)));
-        });
-        p.stdin.end(`${commands.join("\n")}\nexit\n`);
+    // The password goes to smbclient in its PASSWD environment variable, which only this process and its owner can
+    // read: never on the command line, where other users could see it, and never written to disk.
+    // -E sends smbclient's own messages to standard error, which keeps a download on standard output clean.
+    // Listings are written to standard output only without it.
+    const args = [unc, ...(loc.port ? ["-p", String(loc.port)] : []),
+      ...(loc.username ? ["-U", loc.username, ...(loc.domain ? ["-W", loc.domain] : [])] : ["-N"]), ...(out ? ["-E"] : [])];
+    const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: "C" };
+    delete env.PASSWD;
+    if (loc.username) env.PASSWD = password;
+    return await new Promise<string>((resolve, reject) => {
+      const p = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], env });
+      let text = "", err = "";
+      const timer = setTimeout(() => p.kill("SIGKILL"), out ? 60 * 60_000 : 5 * 60_000);
+      if (out) p.stdout.pipe(out, { end: false }); else p.stdout.on("data", (d) => { if (text.length < 20_000_000) text += d; });
+      p.stderr.on("data", (d) => { if (err.length < 20_000) err += d; });
+      p.on("error", (e) => {
+        clearTimeout(timer);
+        reject((e as NodeJS.ErrnoException).code === "ENOENT"
+          ? new HttpError(409, SMB_ADDON_MISSING)
+          : new HttpError(502, `smbclient failed: ${e.message}`));
       });
-    } finally {
-      await rm(auth, { recursive: true, force: true });
-    }
+      p.on("close", (code) => {
+        clearTimeout(timer);
+        const all = `${err}\n${out ? "" : text}`;
+        const nt = /NT_STATUS_[A-Z_]+/.exec(all)?.[0];
+        if (!nt && code === 0) return resolve(text);
+        // A subfolder the account can't open is left out of a listing, rather than failing it.
+        if (partialOk && nt === "NT_STATUS_ACCESS_DENIED" && /^ {2}\.\s/m.test(text)) return resolve(text);
+        if (nt === "NT_STATUS_LOGON_FAILURE" || nt === "NT_STATUS_WRONG_PASSWORD" || nt === "NT_STATUS_NO_SUCH_USER") return reject(new HttpError(403, "The SMB server refused the user name or password"));
+        if (nt === "NT_STATUS_ACCOUNT_DISABLED" || nt === "NT_STATUS_ACCOUNT_LOCKED_OUT" || nt === "NT_STATUS_PASSWORD_EXPIRED") return reject(new HttpError(403, "The SMB server says that account can't sign in now"));
+        if (nt === "NT_STATUS_BAD_NETWORK_NAME") return reject(new HttpError(404, `There's no share named ${loc.share} on ${loc.host}`));
+        if (nt === "NT_STATUS_ACCESS_DENIED") return reject(new HttpError(403, `The account can't read ${label}`));
+        if (nt === "NT_STATUS_OBJECT_NAME_NOT_FOUND" || nt === "NT_STATUS_OBJECT_PATH_NOT_FOUND" || nt === "NT_STATUS_NO_SUCH_FILE") {
+          return reject(new HttpError(404, out ? "A file is no longer in the share" : `There's no folder ${loc.path} in the share`));
+        }
+        if (/NT_STATUS_(CONNECTION_REFUSED|HOST_UNREACHABLE|NETWORK_UNREACHABLE|IO_TIMEOUT|CONNECTION_DISCONNECTED|RESOURCE_NAME_NOT_FOUND|UNSUCCESSFUL)/.test(nt ?? "") || /Connection to .* failed|not known|Name or service/.test(all)) {
+          return reject(new HttpError(502, `Couldn't reach the SMB server ${loc.host}`));
+        }
+        reject(new HttpError(502, `smbclient: ${nt ?? (err.trim().split("\n").pop() || `exited with ${code}`)}`.slice(0, 300)));
+      });
+      p.stdin.end(`${commands.join("\n")}\nexit\n`);
+    });
   };
 
   return {
