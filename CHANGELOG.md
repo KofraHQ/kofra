@@ -2,6 +2,18 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+- **Import from a folder, S3 bucket or SMB share.** Admins can bring installers from a NAS share laid out by platform
+  and category, an S3 or S3-compatible bucket, or an SMB share into the store in one go: Kofra reads apps, versions,
+  platforms and categories from the folder and file names, shows what it found, and imports what you pick, through review
+  by default. A place can be watched so new installers are imported every 10 minutes. S3 and SMB are read directly,
+  without mounting; their keys and passwords are stored encrypted and never shown. Set `KOFRA_IMPORT_DIRS` for folders
+  on the server. SMB shares need the new SMB add-on on Linux: the Docker image `ghcr.io/vineetjk/kofra:smb`, or
+  `apt install smbclient` (the `.deb` suggests it); Windows servers read shares without it. See
+  [Import from a folder](https://vineetjk.github.io/kofra/admin/folder-import).
+- One database migration, `0021_folder_import`, applied automatically at start.
+
 ## 0.6.0
 
 Kofra Desktop is now a native Rust app, every release can carry its source code and pass a code scan before review,

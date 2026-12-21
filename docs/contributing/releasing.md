@@ -20,7 +20,9 @@ The [release workflow](https://github.com/vineetjk/kofra/blob/main/.github/workf
 6. builds Kofra Desktop (Rust) for Windows (x64 and ARM64), Linux and macOS;
 7. builds and pushes the container image for amd64 and arm64 to
    `ghcr.io/vineetjk/kofra:<version>` and `:latest`;
-8. creates the GitHub Release with every file, the scan's reports as `kofra-<version>-security-reports.zip`
+8. builds the SMB add-on image, scans it with Grype, and pushes it to `ghcr.io/vineetjk/kofra:<version>-smb` and `:smb`.
+   A finding in it holds back only the add-on image, never the release;
+9. creates the GitHub Release with every file, the scan's reports as `kofra-<version>-security-reports.zip`
    and `SHA256SUMS` (plus `SHA256SUMS.asc` when a GPG key is configured).
 
 To try the build without releasing, run the workflow by hand (**Actions → release → Run

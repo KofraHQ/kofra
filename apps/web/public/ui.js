@@ -289,6 +289,7 @@ export function consoleLinks(user, counts = {}) {
     isAdmin && ["/console/roles", "Roles", "id-card"],
     isAdmin && ["/console/flows", "Approval flows", "route"],
     isAdmin && ["/console/code-scanning", "Code scanning", "shield-check"],
+    isAdmin && ["/console/import", "Import from a folder", "folder-input"],
     can(user, "announcements.manage") && ["/console/announcements", "Announcements", "bell"],
     can(user, "audit.view") && ["/console/audit", "Audit log", "history"],
     isAdmin && ["/console/settings", "Settings", "settings"],

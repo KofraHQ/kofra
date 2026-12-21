@@ -70,6 +70,8 @@ override the file. Restart Kofra after a change.
 | --- | --- | --- |
 | `KOFRA_DATA_DIR` | `./.kofra-data` (packages: `/var/lib/kofra`, `C:\ProgramData\Kofra\data`) | Built-in database (`db/`), uploads (`files/`) and `secret.key` |
 | `KOFRA_FILES_DIR` | `$KOFRA_DATA_DIR/files` | Put uploads elsewhere, e.g. on a larger disk |
+| `KOFRA_IMPORT_DIRS` | — | Folders admins may [import installers from](/admin/folder-import), such as a mounted NAS share. Separate several with commas. Kofra only reads them |
+| `KOFRA_SMBCLIENT_COMMAND` | `smbclient` | The Samba client Kofra runs to [import from SMB shares](/admin/folder-import#the-smb-add-on) on Linux. Set its full path if it isn't on the server's `PATH` |
 | `DATABASE_URL` | — | `postgres://user:password@host:5432/kofra` to use an [external PostgreSQL](./database) |
 | `KOFRA_SECRET` | random, in `secret.key` | Key that encrypts stored secrets (the AI API key). Set it when several servers share one database |
 

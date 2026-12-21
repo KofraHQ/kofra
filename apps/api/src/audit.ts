@@ -110,6 +110,11 @@ export const AUDITED: Record<string, Rule> = {
   "DELETE /api/v1/apps/:slug/access/:userId": { action: "access.revoke", target: async (r, db) => `${r.params.slug}: ${valid(r.params.userId) ? (await userEmail(r.params.userId!, db)) ?? "" : ""}` },
   "DELETE /api/v1/developer-requests/mine": { action: "developer.withdraw" },
 
+  "POST /api/v1/imports/sources": { action: "import.source_save", details: (r) => ({ kind: body(r).kind, secret: body(r).secret ? "changed" : undefined }) },
+  "PATCH /api/v1/imports/sources/:id": { action: "import.source_update", target: (r, db) => (valid(r.params.id) ? one(db, "SELECT path FROM import_sources WHERE id = $1", [r.params.id]) : undefined),
+    details: (r) => ({ watch: body(r).watch, review: body(r).review }) },
+  "DELETE /api/v1/imports/sources/:id": { action: "import.source_remove", target: (r, db) => (valid(r.params.id) ? one(db, "SELECT path FROM import_sources WHERE id = $1", [r.params.id]) : undefined) },
+
   "POST /api/v1/announcements": { action: "announcement.create", target: (r) => String(body(r).title ?? ""), details: (r) => ({ audience: body(r).audience }) },
   "PATCH /api/v1/announcements/:id": { action: "announcement.update", target: (r, db) => (valid(r.params.id) ? announcementTitle(r, db) : undefined) },
   "DELETE /api/v1/announcements/:id": { action: "announcement.delete", target: (r, db) => (valid(r.params.id) ? announcementTitle(r, db) : undefined) },
@@ -124,6 +129,7 @@ export const NOT_AUDITED_HERE: Record<string, "own" | "skip"> = {
   "POST /api/v1/auth/reset": "own",
   "POST /api/v1/auth/saml/acs": "own",
   "POST /api/v1/apps/:slug/releases": "own",
+  "POST /api/v1/imports/run": "own",
   "POST /api/v1/releases/:id/approve": "own",
   "POST /api/v1/releases/:id/reject": "own",
   "POST /api/v1/releases/:id/source": "own",
@@ -152,6 +158,7 @@ export const NOT_AUDITED_HERE: Record<string, "own" | "skip"> = {
   "POST /api/v1/auth/device/token": "skip",
   "POST /api/v1/auth/forgot": "skip",
   "POST /api/v1/theme/preview": "skip",
+  "POST /api/v1/imports/preview": "skip",
   "PUT /api/v1/me/profile": "skip",
   "PUT /api/v1/me/email": "skip",
   "PUT /api/v1/apps/:slug/review": "skip",

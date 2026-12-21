@@ -19,6 +19,7 @@ import { bannerRoutes } from "./banners.js";
 import { developerRoutes } from "./developers.js";
 import { networkRoutes } from "./netcheck.js";
 import { scanRoutes, startScanTimer } from "./scan.js";
+import { importRoutes, startImportWatch } from "./folder-import.js";
 import { sourceRoutes } from "./source.js";
 import { roleRoutes } from "./roles.js";
 import { desktopUpdateRoutes } from "./desktop-updates.js";
@@ -62,7 +63,7 @@ const MIME: Record<string, string> = {
 export const SHELL_ROUTES = ["/", "/browse", "/top", "/new", "/updates", "/downloads", "/category/:type", "/apps/:slug", "/publish", "/manage/:slug", "/insights/:slug", "/my-apps", "/access-requests", "/developer-access", "/guides/vscode", "/guides/chrome", "/account", "/desktop", "/installed", "/connect"];
 
 /** The console: a separate dashboard for admins, reviewers and people with a responsibility. */
-export const CONSOLE_ROUTES = ["/console", "/console/review", "/console/apps", "/console/people", "/console/developers", "/console/teams", "/console/roles", "/console/flows", "/console/access-requests", "/console/settings", "/console/server", "/console/announcements", "/console/code-scanning", "/console/audit"];
+export const CONSOLE_ROUTES = ["/console", "/console/review", "/console/apps", "/console/people", "/console/developers", "/console/teams", "/console/roles", "/console/flows", "/console/access-requests", "/console/settings", "/console/server", "/console/announcements", "/console/code-scanning", "/console/import", "/console/audit"];
 
 /** Old admin addresses, kept working for bookmarks and earlier emails. */
 const ADMIN_MOVED: Record<string, string> = { "/admin": "/console", "/admin/users": "/console/people" };
@@ -141,7 +142,9 @@ export function buildApp(opts: { db: Db; config: Config; logger?: boolean | obje
   sourceRoutes(app, ctx);
   scanRoutes(app, ctx);
   auditRoutes(app, ctx);
+  importRoutes(app, ctx);
   startScanTimer(app, ctx);
+  startImportWatch(app, ctx);
 
   /* ---------- web UI ---------- */
   // Files are checked with the browser on every use (no-cache) but only sent again when they changed (ETag),
