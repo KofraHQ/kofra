@@ -89,6 +89,14 @@ After it is merged, every final release sends the new version by itself. That ne
 access token with the `public_repo` scope from the account that owns the fork, stored as the
 `WINGET_TOKEN` secret. Release candidates are not sent.
 
+## Homebrew
+
+Kofra Desktop's cask lives in [vineetjk/homebrew-tap](https://github.com/vineetjk/homebrew-tap)
+(`brew install vineetjk/tap/kofra-desktop`). After each final release, the `homebrew` job sets the cask's version
+and the `.dmg`'s SHA-256 from the release's `SHA256SUMS` and pushes it to the tap. That needs a fine-grained personal
+access token limited to the tap repository with **Contents: Read and write**, stored as the `HOMEBREW_TAP_TOKEN`
+secret. Without it the job is skipped with a notice. Release candidates are not sent.
+
 ## Code signing
 
 Kofra Desktop's installers are not code-signed yet. Windows SmartScreen and macOS Gatekeeper ask people

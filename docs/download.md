@@ -38,7 +38,14 @@ Or, in Terminal, after copying it to Applications:
 xattr -dr com.apple.quarantine "/Applications/Kofra Desktop.app"
 ```
 
-**Install in one line instead.** This script downloads the latest `.dmg`, checks it against the release's
+**Install with Homebrew instead.** From Kofra's own tap; Homebrew asks once whether you trust it. The cask clears
+the quarantine flag after installing, so the first launch isn't blocked, and `brew upgrade` keeps it current:
+
+```bash
+brew install vineetjk/tap/kofra-desktop
+```
+
+**Or install in one line.** This script downloads the latest `.dmg`, checks it against the release's
 `SHA256SUMS`, copies the app to Applications and clears the quarantine flag, saying what it does as it goes:
 
 ```bash
