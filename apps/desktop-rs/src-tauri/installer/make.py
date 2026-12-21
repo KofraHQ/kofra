@@ -1,4 +1,4 @@
-"""Draws the Windows installer images (WiX and NSIS) from the Kofra brand files.
+"""Draws the Windows installer images (WiX and NSIS) from the Kofra brand files, and the macOS .dmg background.
 
 Run from anywhere: python3 make.py <repo root>. Needs rsvg-convert and ImageMagick.
 The .bmp files are what the installers use; the .svg files are their sources.
@@ -33,3 +33,7 @@ for name,(w,h,body) in files.items():
     subprocess.run(['rsvg-convert','-o',f'/tmp/kofra-installer-{name}.png',f'{out}/{name}.svg'],check=True)
     subprocess.run(['rsvg-convert','-z','3','-o',f'/tmp/kofra-installer-{name}@3x.png',f'{out}/{name}.svg'],check=True)
     subprocess.run(['convert',f'/tmp/kofra-installer-{name}.png','-background','white','-alpha','remove','-type','TrueColor',f'BMP3:{out}/{name}.bmp'],check=True)
+
+# The macOS .dmg window's background (660x400, the icons sit at y=170 on top of it). Its source is
+# dmg-background.svg, edited by hand.
+subprocess.run(['rsvg-convert','-o',f'{out}/dmg-background.png',f'{out}/dmg-background.svg'],check=True)

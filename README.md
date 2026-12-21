@@ -189,6 +189,19 @@ setup link, name your store, pick a brand colour, create the admin account, and 
 LDAP / Active Directory, single sign-on, HTTPS behind a proxy, external PostgreSQL, upgrades and backups are
 covered in the **[documentation](https://vineetjk.github.io/kofra/install/)**.
 
+**Kofra Desktop on macOS**
+
+Open the `.dmg` and drag **Kofra Desktop** to **Applications**, or install it in one line:
+
+```bash
+curl -fsSL https://vineetjk.github.io/kofra/install-macos.sh | sh
+```
+
+The script checks the download against the release's `SHA256SUMS` before installing. The Mac app isn't notarized by
+Apple yet, so if you installed from the `.dmg`, macOS blocks the first launch: open **System Settings → Privacy &
+Security** and choose **Open Anyway** next to Kofra Desktop, or run
+`xattr -dr com.apple.quarantine "/Applications/Kofra Desktop.app"`.
+
 <details>
 <summary><b>Try it with sample apps</b></summary>
 
