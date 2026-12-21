@@ -2,6 +2,17 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+- **Platform logos.** Windows, macOS, iOS, Linux, Android and Python show their logos wherever the store and
+  Kofra Desktop name a platform: filters, cards, app pages and downloads. To show macOS and iOS without Apple's logo,
+  set `APPLE_LOGO` to `false`. Credits are in `NOTICE.md` and Kofra Desktop's settings.
+- **Open and uninstall in Kofra Desktop.** An installed app's button says **Open**, and **…** beside it can install it
+  again, show where it's installed, or uninstall it. See
+  [Kofra Desktop](https://vineetjk.github.io/kofra/use/desktop#open-and-uninstall).
+- **Clearer app buttons.** **Get** is filled, **Open** is outlined with a tick, and **View** is plain text with an
+  arrow, in the store and Kofra Desktop, so an app you have no longer looks like one you can get.
+
 ## 0.6.0
 
 Kofra Desktop is now a native Rust app, every release can carry its source code and pass a code scan before review,

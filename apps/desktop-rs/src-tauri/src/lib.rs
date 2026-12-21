@@ -6,6 +6,7 @@ mod api;
 mod installer;
 mod mock;
 mod model;
+mod places;
 mod platform;
 mod selfupdate;
 mod settings;
@@ -475,7 +476,7 @@ async fn install(
             progress: 1.0,
         });
         tokio::time::sleep(Duration::from_millis(600)).await;
-        let installed = installer.record(&job, "sample")?;
+        let installed = installer.record(&job, "sample", None)?;
         let _ = app.emit("installed-changed", ());
         return Ok(InstallResult {
             result: "installed".into(),
@@ -502,8 +503,10 @@ async fn install(
         stage: "install",
         progress: 1.0,
     });
+    let before = places::before();
     let result = installer::run_installer(&path).await?;
-    let installed = installer.record(&job, result)?;
+    let place = places::after(&path, &job.name, result, &before);
+    let installed = installer.record(&job, result, place)?;
     let _ = app.emit("installed-changed", ());
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -544,9 +547,60 @@ fn choose_file<'a>(
 
 #[tauri::command]
 fn installed(state: State<'_, AppState>) -> Vec<Installed> {
-    let mut list: Vec<Installed> = state.installer().installed().into_values().collect();
+    let mut list: Vec<Installed> = state
+        .installer()
+        .installed()
+        .into_values()
+        .map(|mut i| {
+            // Apps installed before places were recorded, or finished by hand (a Mac disk image), by name.
+            if i.place.is_none() && i.method != "sample" {
+                i.place = places::find(&i.name);
+            }
+            i
+        })
+        .collect();
     list.sort_by(|a, b| b.installed_at.cmp(&a.installed_at));
     list
+}
+
+/// Where an installed app lives: as recorded when it was installed, else found by its name.
+fn place_of(state: &AppState, slug: &str) -> Result<places::Place, String> {
+    let item = state
+        .installer()
+        .installed()
+        .remove(slug)
+        .ok_or("Kofra Desktop didn't install this app")?;
+    item.place
+        .or_else(|| places::find(&item.name))
+        .ok_or_else(|| "Kofra Desktop doesn't know where this app was installed".into())
+}
+
+#[tauri::command]
+fn open_app(state: State<'_, AppState>, slug: String) -> Result<(), String> {
+    places::open(&place_of(&state, &slug)?)
+}
+
+#[tauri::command]
+fn show_app(state: State<'_, AppState>, slug: String) -> Result<(), String> {
+    places::show(&place_of(&state, &slug)?)
+}
+
+/// Uninstalls an app, then stops tracking it.
+#[tauri::command]
+async fn uninstall_app(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    slug: String,
+) -> Result<(), String> {
+    let place = place_of(&state, &slug)?;
+    places::uninstall(&place).await?;
+    state.installer().forget(&slug)?;
+    let _ = app.emit("installed-changed", ());
+    let app2 = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = refresh_updates(&app2).await;
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -770,6 +824,9 @@ pub fn run() {
             install,
             installed,
             forget,
+            open_app,
+            show_app,
+            uninstall_app,
             open_downloads,
             check_updates,
             self_update_check,

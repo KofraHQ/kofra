@@ -1,7 +1,7 @@
 // The pages: Home, Apps, Top charts, Categories, Search, an app's page, Library and Settings.
 import {
   APP_TYPES, actionOf, appIcon, avatar, bytes, catalogue, compact, date, esc, findApp, getButton, gradient, hydrate,
-  icon, installApp, invoke, loadInstalled, modal, platformLabel, plural, problem, ratingTag, refreshButtons,
+  icon, installApp, invoke, loadInstalled, modal, openApp, osIcon, platformIcons, platformLabel, plural, problem, ratingTag, refreshButtons,
   skeletonCards, stars, state, thisComputer, timeAgo, toast, toneOf, TONES, typeOf, updateBadge,
 } from "./core.js";
 
@@ -16,7 +16,7 @@ export function card(app) {
   return `<article class="card" data-href="#/app/${esc(app.slug)}" tabindex="0" aria-label="${esc(app.name)}">
     ${isNew(app) ? `<span class="tag accent corner">New</span>` : state.updates.has(app.slug) ? `<span class="tag accent corner">Update</span>` : ""}
     ${appIcon(app)}
-    <div><div class="card-name">${esc(app.name)}</div><div class="card-sub">${esc(sub)}</div></div>
+    <div><div class="card-name">${esc(app.name)}</div><div class="card-sub">${esc(sub)}</div>${platformIcons(app.platforms)}</div>
     <div class="card-foot">${ratingTag(app)}${getButton(app)}</div>
   </article>`;
 }
@@ -152,7 +152,7 @@ function hero(featured) {
 
 function heroLabel(a) {
   const k = actionOf(a).kind;
-  return k === "update" ? `${icon("download")} Update` : k === "done" ? `${icon("check")} Installed` : k === "view" ? "View builds" : `${icon("download")} Get`;
+  return k === "update" ? `${icon("download")} Update` : k === "open" ? `${icon("external-link")} Open` : k === "done" ? `${icon("check")} Installed` : k === "view" ? "View builds" : `${icon("download")} Get`;
 }
 
 function wireHero(page, n) {
@@ -163,6 +163,7 @@ function wireHero(page, n) {
     const a = findApp(b.dataset.slug);
     const k = actionOf(a).kind;
     if (k === "get" || k === "update") installApp(a.slug, a.name);
+    else if (k === "open") openApp(a.slug, a.name);
     else location.hash = `#/app/${a.slug}`;
   }));
   if (n < 2) return;
@@ -239,7 +240,7 @@ export async function apps(page, params) {
     <div class="chips" style="margin-bottom:20px">
       <a class="chip ${!type ? "on" : ""}" href="${esc(link({ type: "" }))}">All</a>
       ${types.map((t) => `<a class="chip ${t === type ? "on" : ""}" href="${esc(link({ type: t }))}">${icon(typeOf(t).icon)}${esc(typeOf(t).plural)}</a>`).join("")}
-      <a class="chip ${device ? "on" : ""}" href="${esc(link({ device: device ? "" : "1" }))}">${icon("monitor")}Only for this ${esc(thisComputer())} computer</a>
+      <a class="chip ${device ? "on" : ""}" href="${esc(link({ device: device ? "" : "1" }))}">${icon(osIcon(state.boot?.os))}Only for this ${esc(thisComputer())} computer</a>
     </div>
     ${list.length ? `<div class="grid">${list.map(card).join("")}</div>` : `<div class="empty"><div class="art">${icon("search")}</div><h3>Nothing here</h3><p>No apps match these filters.</p><a class="btn" href="#/apps">Clear filters</a></div>`}
   `;
@@ -358,7 +359,13 @@ export async function detail(page, slug) {
           <div><b>${compact(d.downloads.total)}</b><small>Installs</small></div>
           <div><b>${compact(d.likes.count)}</b><small>Likes</small></div>
         </div>
-        <button class="btn primary lg block install-btn" data-install="${esc(d.slug)}"><span class="bar"></span><span class="label"></span></button>
+        <div class="install-row">
+          <button class="btn primary lg install-btn" data-install="${esc(d.slug)}"><span class="bar"></span><span class="label"></span></button>
+          <details class="account-menu app-more" hidden>
+            <summary class="btn lg" aria-label="More for ${esc(d.name)}" title="More">${icon("ellipsis")}</summary>
+            <div class="menu" role="menu"></div>
+          </details>
+        </div>
         <div class="file-line">${d.match ? `${esc(d.match.fileName)} · ${bytes(d.match.size)} · ${esc(platformLabel(d.match))}` : d.locked ? "You don't have access to this app yet" : `No build for ${esc(thisComputer())}. See All downloads`}</div>
         <div class="trust">
           ${d.match?.sha256 || samples ? `<span class="tag ok">${icon("shield-check")} Checksum verified</span>` : ""}
@@ -409,7 +416,7 @@ export async function detail(page, slug) {
             ${fact("calendar", "Updated", date(latest?.publishedAt))}
             ${fact("hard-drive", "Size", d.match ? bytes(d.match.size) : null)}
             ${fact("trending-up", "Installs in the last 30 days", d.downloads.last30Days ? compact(d.downloads.last30Days) : null)}
-            ${fact("monitor", "Available for", [...new Set((latest?.files ?? []).map((f) => platformLabel(f)))].join(", "))}
+            ${platformsFact(latest?.files ?? [])}
           </div>
         </section>
 
@@ -426,17 +433,41 @@ export async function detail(page, slug) {
   const paint = () => {
     const a = actionOf({ ...app, match: d.match });
     const v = state.updates.get(d.slug)?.to ?? latest?.version;
-    const labels = { get: `${icon("download")} Install`, update: `${icon("download")} Update to ${esc(v)}`, done: `${icon("check")} Installed`, view: `Not available for ${esc(thisComputer())}`, busy: a.label === "Installing" ? `<span class="spinner"></span> Installing…` : `Downloading ${a.label}` };
+    const labels = { get: `${icon("download")} Install`, update: `${icon("download")} Update to ${esc(v)}`, open: `${icon("check")} Open`, done: `${icon("check")} Installed`, view: `Not available for ${esc(thisComputer())}`, busy: a.label === "Installing" ? `<span class="spinner"></span> Installing…` : `Downloading ${a.label}` };
     btn.querySelector(".label").innerHTML = labels[a.kind];
     btn.classList.toggle("busy", a.kind === "busy");
-    btn.classList.toggle("primary", a.kind !== "done");
+    btn.classList.toggle("primary", a.kind !== "done" && a.kind !== "open");
+    btn.classList.toggle("is-open", a.kind === "open");
+    paintMore();
     btn.disabled = a.kind === "view" || a.kind === "busy";
     btn.style.setProperty("--p", a.p ?? 0);
   };
+  // "…" holds what else can be done with an installed app: install it again, find it, uninstall it.
+  const appMore = page.querySelector(".app-more");
+  function paintMore() {
+    const item = state.installed.get(d.slug);
+    const busy = state.progress.has(d.slug);
+    appMore.hidden = !item || busy;
+    if (appMore.hidden) { appMore.open = false; return; }
+    const place = item.place ?? {};
+    appMore.querySelector(".menu").innerHTML = `
+      <button type="button" role="menuitem" data-more="again">${icon("refresh-cw")}<span>Install again</span></button>
+      ${place.folder ? `<button type="button" role="menuitem" data-more="show">${icon("folder-open")}<span>Show where it's installed</span></button>` : ""}
+      ${place.remove ? `<button type="button" role="menuitem" data-more="uninstall" class="danger">${icon("trash-2")}<span>Uninstall</span></button>` : ""}`;
+  }
+  appMore.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-more]");
+    if (!b) return;
+    appMore.open = false;
+    if (b.dataset.more === "again") installApp(d.slug, d.name);
+    if (b.dataset.more === "show") invoke("show_app", { slug: d.slug }).catch((err) => toast("err", "Couldn't show where it's installed", String(err)));
+    if (b.dataset.more === "uninstall") uninstall(d);
+  });
   btn.addEventListener("refresh", paint);
   btn.addEventListener("click", () => {
     const k = actionOf({ ...app, match: d.match }).kind;
-    if (k === "done") reinstall(d);
+    if (k === "open") openApp(d.slug, d.name);
+    else if (k === "done") reinstall(d);
     else installApp(d.slug, d.name);
   });
   paint();
@@ -471,10 +502,19 @@ export async function detail(page, slug) {
 
 const fact = (ic, label, value) => (value ? `<div class="fact"><small>${icon(ic)}${esc(label)}</small><span>${esc(value)}</span></div>` : "");
 
+/** Where an app runs, each platform with its logo. */
+function platformsFact(files) {
+  const seen = new Map();
+  for (const f of files) if (!seen.has(platformLabel(f))) seen.set(platformLabel(f), f.os);
+  if (!seen.size) return "";
+  return `<div class="fact"><small>${icon("monitor")}Available for</small><span class="platform-list">${[...seen].map(([label, os]) =>
+    `<span>${icon(osIcon(os))}${esc(label)}</span>`).join("")}</span></div>`;
+}
+
 function filesTable(d, release) {
   return `<table class="files"><thead><tr><th>File</th><th>For</th><th>Size</th><th></th></tr></thead><tbody>${release.files.map((f) => `
     <tr class="${f.id === d.match?.id ? "mine" : ""}"><td class="mono selectable">${esc(f.fileName)}${f.id === d.match?.id ? ` <span class="tag accent">Your computer</span>` : ""}</td>
-    <td>${esc(platformLabel(f))}</td><td>${bytes(f.size)}</td>
+    <td><span class="platform">${icon(osIcon(f.os))}${esc(platformLabel(f))}</span></td><td>${bytes(f.size)}</td>
     <td><button class="btn subtle" data-file="${esc(f.id)}">${icon("download")} Install</button></td></tr>`).join("")}</tbody></table>`;
 }
 
@@ -516,6 +556,27 @@ function reinstall(d) {
     <p>Version ${esc(state.installed.get(d.slug)?.version ?? "")} was installed ${timeAgo(state.installed.get(d.slug)?.installedAt)}. You can install it again, for example to repair it.</p>
     <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="again">${icon("refresh-cw")} Install again</button></div>`);
   m.el.querySelector("#again").onclick = () => { m.close(); installApp(d.slug, d.name); };
+}
+
+function uninstall(d) {
+  const m = modal(`<h2>Uninstall ${esc(d.name)}?</h2>
+    <p>It's removed from this computer. ${state.boot?.os === "macos" ? "The app goes to the Trash." : "Your system may ask for permission first."} Settings it saved elsewhere may stay.</p>
+    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn primary danger-fill" id="go">${icon("trash-2")} Uninstall</button></div>`);
+  const go = m.el.querySelector("#go");
+  go.onclick = async () => {
+    go.disabled = true;
+    go.innerHTML = `<span class="spinner"></span> Uninstalling…`;
+    try {
+      await invoke("uninstall_app", { slug: d.slug });
+      m.close();
+      await loadInstalled();
+      refreshButtons(d.slug);
+      toast("ok", `${d.name} was uninstalled`);
+    } catch (e) {
+      m.close();
+      toast("err", `Couldn't uninstall ${d.name}`, String(e));
+    }
+  };
 }
 
 function lightbox(shots, start) {
@@ -629,6 +690,7 @@ export function settings(page, { signIn, signOut, changeStore }) {
       <h3>About</h3>
       <div class="setting">${icon("info")}<div class="body"><b>Kofra Desktop ${esc(b.version)}</b><small>${esc(platformLabel({ os: b.os, arch: b.arch }))} · Open source under the MIT licence</small></div>
         <button class="btn subtle" id="docs">${icon("external-link")} Documentation</button></div>
+      <div class="setting">${icon(osIcon("linux"))}<div class="body"><b>Platform logos</b><small>Shapes from Font Awesome Free (CC BY 4.0). The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License. Tux is by Larry Ewing, drawn with The GIMP. Windows, Apple, macOS, iOS, Android and Python are trademarks of their owners.</small></div></div>
     </div>`;
   page.querySelector("#change").onclick = changeStore;
   page.querySelector("#self-check")?.addEventListener("click", async (e) => {

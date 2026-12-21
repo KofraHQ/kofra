@@ -66,7 +66,12 @@ impl Installer {
         std::fs::rename(tmp, self.registry_file()).map_err(|e| e.to_string())
     }
 
-    pub fn record(&self, job: &Job, method: &str) -> Result<Installed, String> {
+    pub fn record(
+        &self,
+        job: &Job,
+        method: &str,
+        place: Option<crate::places::Place>,
+    ) -> Result<Installed, String> {
         let mut reg = self.installed();
         let item = Installed {
             slug: job.slug.clone(),
@@ -75,6 +80,7 @@ impl Installer {
             file_name: job.file_name.clone(),
             method: method.to_string(),
             installed_at: now_iso(),
+            place,
         };
         reg.insert(job.slug.clone(), item.clone());
         self.save(&reg)?;
@@ -489,7 +495,7 @@ mod tests {
             size: 1,
             sha256: None,
         };
-        inst.record(&job, "installed").unwrap();
+        inst.record(&job, "installed", None).unwrap();
         let raw = std::fs::read_to_string(dir.path().join("installed.json")).unwrap();
         assert!(raw.contains("\"fileName\": \"a.deb\""));
         assert!(raw.contains("\"installedAt\""));

@@ -1923,3 +1923,9 @@ fieldset.field legend { padding: 0; margin-bottom: var(--s-2); }
 .map-add { margin-top: var(--s-3); }
 .rail-steps ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: var(--fs-sm); color: var(--kofra-color-muted); }
 .rail-steps li::marker { color: var(--kofra-color-text); font-weight: 600; }
+
+/* A row's View: plain text with an arrow, apart from Get's filled button. */
+.btn-view { gap: 2px; padding-inline: 8px 4px; }
+.btn-view .icon { transition: transform .15s var(--ease); }
+.btn-view:hover { background: transparent; color: var(--kofra-color-text); }
+.btn-view:hover .icon { transform: translateX(2px); }

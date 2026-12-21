@@ -195,6 +195,10 @@ pub struct Installed {
     pub file_name: String,
     pub method: String,
     pub installed_at: String,
+    /// Where it went, so it can be opened, shown and uninstalled. Missing for apps installed before
+    /// Kofra Desktop recorded it, and for installers it couldn't follow.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<crate::places::Place>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
