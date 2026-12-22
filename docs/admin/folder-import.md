@@ -62,7 +62,7 @@ tab says the add-on isn't installed and shows the steps for your install:
 
 | Kofra installed with | Add the SMB add-on |
 | --- | --- |
-| Docker | Use the image `ghcr.io/vineetjk/kofra:smb` (or `:<version>-smb`) in place of `ghcr.io/vineetjk/kofra`, with the same volume and settings. See [Docker](/install/docker#smb-add-on) |
+| Docker | Use the image `ghcr.io/kofrahq/kofra:smb` (or `:<version>-smb`) in place of `ghcr.io/kofrahq/kofra`, with the same volume and settings. See [Docker](/install/docker#smb-add-on) |
 | `.deb` | `sudo apt install smbclient`. The package suggests it but doesn't install it |
 | Anything else on Linux | Install Samba's client: `smbclient` on Debian and Ubuntu, `samba-client` on Fedora and RHEL |
 | Windows (`.msi`) | Nothing to add. Windows reads the share itself, as below |

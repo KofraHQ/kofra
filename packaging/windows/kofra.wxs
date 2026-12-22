@@ -14,8 +14,8 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of Kofra is already installed." Schedule="afterInstallInitialize" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/vineetjk/kofra" />
-    <Property Id="ARPHELPLINK" Value="https://github.com/vineetjk/kofra/blob/main/docs/install.md" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/kofrahq/kofra" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/kofrahq/kofra/blob/main/docs/install.md" />
     <Property Id="ARPCOMMENTS" Value="Data and settings are kept in C:\ProgramData\Kofra" />
 
     <StandardDirectory Id="ProgramFiles64Folder">

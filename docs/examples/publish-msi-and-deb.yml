@@ -77,7 +77,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: dist, merge-multiple: true }
-      - uses: vineetjk/kofra/integrations/github-action@main
+      - uses: kofrahq/kofra/integrations/github-action@main
         id: kofra
         with:
           server: ${{ vars.KOFRA_SERVER }}

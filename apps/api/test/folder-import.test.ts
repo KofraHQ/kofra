@@ -393,7 +393,7 @@ describe("the SMB add-on", () => {
     process.env.KOFRA_SMBCLIENT_COMMAND = "/nonexistent/smbclient";
     try {
       const smb = (await admin.get("/api/v1/imports")).json().smb;
-      expect(smb).toMatchObject({ available: false, via: null, install: "manual", image: "ghcr.io/vineetjk/kofra:smb" });
+      expect(smb).toMatchObject({ available: false, via: null, install: "manual", image: "ghcr.io/kofrahq/kofra:smb" });
     } finally { delete process.env.KOFRA_SMBCLIENT_COMMAND; }
   });
 

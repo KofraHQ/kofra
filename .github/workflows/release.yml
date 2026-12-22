@@ -312,6 +312,9 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Image names must be lower case, and the owner (KofraHQ) isn't.
+      - id: owner
+        run: echo "name=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -321,8 +324,8 @@ jobs:
           build-args: KOFRA_VERSION=${{ needs.build.outputs.version }}
           # Release candidates don't move "latest".
           tags: |
-            ghcr.io/${{ github.repository_owner }}/kofra:${{ needs.build.outputs.version }}
-            ${{ needs.build.outputs.prerelease == 'false' && format('ghcr.io/{0}/kofra:latest', github.repository_owner) || '' }}
+            ghcr.io/${{ steps.owner.outputs.name }}/kofra:${{ needs.build.outputs.version }}
+            ${{ needs.build.outputs.prerelease == 'false' && format('ghcr.io/{0}/kofra:latest', steps.owner.outputs.name) || '' }}
 
   docker-smb:
     # The SMB add-on image: the main image plus Samba's smbclient, for importing from SMB shares. It's scanned on its
@@ -368,6 +371,9 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Image names must be lower case, and the owner (KofraHQ) isn't.
+      - id: owner
+        run: echo "name=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -378,8 +384,8 @@ jobs:
           build-args: KOFRA_VERSION=${{ needs.build.outputs.version }}
           # Release candidates don't move "smb".
           tags: |
-            ghcr.io/${{ github.repository_owner }}/kofra:${{ needs.build.outputs.version }}-smb
-            ${{ needs.build.outputs.prerelease == 'false' && format('ghcr.io/{0}/kofra:smb', github.repository_owner) || '' }}
+            ghcr.io/${{ steps.owner.outputs.name }}/kofra:${{ needs.build.outputs.version }}-smb
+            ${{ needs.build.outputs.prerelease == 'false' && format('ghcr.io/{0}/kofra:smb', steps.owner.outputs.name) || '' }}
 
   release:
     name: GitHub release

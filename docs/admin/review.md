@@ -122,7 +122,7 @@ own network: a schema or certificate host that a program actually contacted is f
 
 For **CAPE**, Kofra ships a ready-made bridge: one Python script that runs on the CAPE server, submits each waiting
 file and reports what it contacted. Its guide covers the whole setup, from the isolated network to the systemd service:
-[integrations/cape-bridge](https://github.com/vineetjk/kofra/tree/main/integrations/cape-bridge).
+[integrations/cape-bridge](https://github.com/kofrahq/kofra/tree/main/integrations/cape-bridge).
 
 Connect any other sandbox (a script driving a test VM, your security team's service) through the API:
 

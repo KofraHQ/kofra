@@ -19,7 +19,7 @@ Or install it like any other extension:
 VS Code keeps it up to date from the Marketplace.
 
 **Computers without access to the Marketplace, and VSCodium.** Download `kofra-vscode-<version>.vsix` from the
-[releases page](https://github.com/vineetjk/kofra/releases) and install it with **Extensions → ⋯ → Install from VSIX…**
+[releases page](https://github.com/kofrahq/kofra/releases) and install it with **Extensions → ⋯ → Install from VSIX…**
 (or `code --install-extension kofra-vscode-<version>.vsix`). See
 [Installing a VS Code extension](/use/vscode-extensions) if you haven't done that before. It isn't on Open VSX, the
 registry VSCodium uses, yet.

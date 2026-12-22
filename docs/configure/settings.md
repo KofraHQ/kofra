@@ -87,7 +87,7 @@ override the file. Restart Kofra after a change.
 | --- | --- | --- |
 | `KOFRA_IMPORT_BUILTIN` | `true` | With `DATABASE_URL` set and a built-in database folder present, copy its data into the empty PostgreSQL database once. `false` skips it. See [External PostgreSQL](/configure/database#moving-from-the-built-in-database) |
 | `KOFRA_UPDATE_CHECK` | `true` | Look for newer Kofra releases on GitHub and show admins the update strip. `false` turns it off |
-| `KOFRA_UPDATE_REPO` | `vineetjk/kofra` | GitHub repository (`owner/name`) releases are read from |
+| `KOFRA_UPDATE_REPO` | `kofrahq/kofra` | GitHub repository (`owner/name`) releases are read from |
 | `KOFRA_DESKTOP_UPDATES` | `true` | Kofra Desktop updates itself through this store: it asks the store for new versions, and the store downloads each one once and passes it on. `false` turns it off |
 | `KOFRA_DESKTOP_UPDATE_URL` | _(latest release)_ | Only for a store that can't reach GitHub: an internal folder holding `latest.json` and the Kofra Desktop update files from a release. Copy them from the release as they are; their signatures are checked by the app |
 | `KOFRA_SCANCENTRAL_CLIENT` | `scancentral` | The Fortify ScanCentral SAST client that code scans run, by name or full path |

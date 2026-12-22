@@ -6,10 +6,10 @@
   "publisher": "kofra",
   "license": "MIT",
   "icon": "icon.png",
-  "homepage": "https://vineetjk.github.io/kofra/use/vscode-extension",
+  "homepage": "https://kofrahq.github.io/kofra/use/vscode-extension",
   "repository": {
     "type": "git",
-    "url": "https://github.com/vineetjk/kofra.git",
+    "url": "https://github.com/kofrahq/kofra.git",
     "directory": "apps/vscode"
   },
   "engines": {
@@ -183,7 +183,7 @@
     "theme": "dark"
   },
   "bugs": {
-    "url": "https://github.com/vineetjk/kofra/issues"
+    "url": "https://github.com/kofrahq/kofra/issues"
   },
   "capabilities": {
     "untrustedWorkspaces": {

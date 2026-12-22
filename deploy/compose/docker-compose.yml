@@ -10,7 +10,7 @@ name: kofra
 
 services:
   kofra:
-    image: ghcr.io/vineetjk/kofra:latest
+    image: ghcr.io/kofrahq/kofra:latest
     build:
       context: ../..
       dockerfile: deploy/docker/Dockerfile

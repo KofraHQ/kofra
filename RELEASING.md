@@ -49,7 +49,7 @@ and the final release needs that number). Use one before a minor or major releas
 6. Watch the `release` workflow. It refuses to build if the tag and the `package.json` version disagree, and publishes
    nothing while its security scan finds something serious (see `docs/contributing/releasing.md`).
 7. Check the GitHub release: the installers, the `.vsix`, the security reports, `SHA256SUMS`, and the Docker image
-   `ghcr.io/vineetjk/kofra:X.Y.Z`.
+   `ghcr.io/kofrahq/kofra:X.Y.Z`.
 
 ## Signing and publishing secrets
 

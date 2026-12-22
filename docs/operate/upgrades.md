@@ -30,7 +30,7 @@ built-in one.
 | --- | --- |
 | `.deb` | `sudo apt install ./kofra_<new>_amd64.deb`. The service restarts by itself. The built-in database is copied to `/var/lib/kofra/backups/` first; the five most recent copies are kept |
 | `.msi` | Run the newer MSI. It replaces the previous version and restarts the service. `C:\ProgramData\Kofra` is untouched |
-| Docker | `docker pull ghcr.io/vineetjk/kofra:<new>` and recreate the container. The volume keeps your data |
+| Docker | `docker pull ghcr.io/kofrahq/kofra:<new>` and recreate the container. The volume keeps your data |
 | Source | `git pull && npm ci && npm run build`, then restart |
 
 - Settings files are never overwritten by upgrades. On Debian and Ubuntu, `/etc/kofra/kofra.env` is made once
@@ -41,7 +41,7 @@ built-in one.
   `kofra migrate`.
 
 Release notes for each version are on the
-[Releases page](https://github.com/vineetjk/kofra/releases).
+[Releases page](https://github.com/kofrahq/kofra/releases).
 
 ## If an update from the store doesn't finish (`.deb`)
 
