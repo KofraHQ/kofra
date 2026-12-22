@@ -2,7 +2,7 @@
 // connect screen. Pages live in pages.js; the shared pieces in core.js.
 import {
   appIcon, applyAppearance, applyTheme, avatar, catalogue, esc, findApp, icon, installApp, invoke, listen,
-  loadInstalled, modal, problem, refreshButtons, state, toast, typeOf, updateBadge,
+  loadInstalled, modal, openApp, problem, refreshButtons, state, toast, typeOf, updateBadge,
 } from "./core.js";
 import * as pages from "./pages.js";
 
@@ -165,7 +165,8 @@ document.addEventListener("click", (e) => {
     const slug = get.dataset.get;
     const app = findApp(slug) ?? { slug, match: true };
     if (get.classList.contains("busy")) return;
-    if (get.classList.contains("done") || !app.match) location.hash = `#/app/${slug}`;
+    if (get.classList.contains("open")) openApp(slug, get.dataset.name);
+    else if (get.classList.contains("done") || !app.match) location.hash = `#/app/${slug}`;
     else installApp(slug, get.dataset.name);
     return;
   }

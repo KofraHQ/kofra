@@ -52,15 +52,26 @@ export function toneOf(key) {
 }
 export const gradient = (tone, angle = 135) => `linear-gradient(${angle}deg, ${TONES[tone % 8][0]}, ${TONES[tone % 8][1]})`;
 
+/*
+ * Platform logos, in the text colour like the other icons. Apple asks others not to use its logo: set
+ * APPLE_LOGO to false to show macOS and iOS with a plain laptop or tablet icon instead.
+ */
+export const APPLE_LOGO = true;
+const OS_ICON = {
+  windows: "brand-windows", macos: APPLE_LOGO ? "brand-apple" : "laptop", linux: "brand-linux", android: "brand-android",
+  ios: APPLE_LOGO ? "brand-apple" : "tablet-smartphone", firmware: "cpu", web: "globe", any: "box",
+};
+export const osIcon = (os) => OS_ICON[os] ?? "box";
+
 export const APP_TYPES = {
   generic: { label: "File", plural: "Files", icon: "file-archive" },
-  windows: { label: "Windows", plural: "Windows apps", icon: "monitor" },
-  macos: { label: "macOS", plural: "macOS apps", icon: "laptop" },
-  linux: { label: "Linux", plural: "Linux apps", icon: "terminal" },
-  android: { label: "Android", plural: "Android apps", icon: "smartphone" },
-  ios: { label: "iOS", plural: "iOS apps", icon: "tablet-smartphone" },
+  windows: { label: "Windows", plural: "Windows apps", icon: OS_ICON.windows },
+  macos: { label: "macOS", plural: "macOS apps", icon: OS_ICON.macos },
+  linux: { label: "Linux", plural: "Linux apps", icon: OS_ICON.linux },
+  android: { label: "Android", plural: "Android apps", icon: OS_ICON.android },
+  ios: { label: "iOS", plural: "iOS apps", icon: OS_ICON.ios },
   "vscode-extension": { label: "VS Code", plural: "VS Code extensions", icon: "code-xml" },
-  python: { label: "Python", plural: "Python packages", icon: "file-code" },
+  python: { label: "Python", plural: "Python packages", icon: "brand-python" },
   firmware: { label: "Firmware", plural: "Firmware", icon: "cpu" },
   web: { label: "Web app", plural: "Web apps", icon: "globe" },
   "mcp-server": { label: "MCP server", plural: "MCP servers", icon: "plug" },
@@ -179,15 +190,33 @@ export function actionOf(app) {
   const p = state.progress.get(app.slug);
   if (p) return { kind: "busy", label: p.stage === "install" ? "Installing" : `${Math.round(p.progress * 100)}%`, p: p.stage === "install" ? 1 : p.progress };
   if (state.updates.has(app.slug)) return { kind: "update", label: "Update" };
-  if (state.installed.has(app.slug)) return { kind: "done", label: "Installed" };
+  // Installed apps open from here when Kofra Desktop knows where they went; otherwise they just say so.
+  if (state.installed.has(app.slug)) return state.installed.get(app.slug)?.place?.open ? { kind: "open", label: "Open" } : { kind: "done", label: "Installed" };
   if (!app.match) return { kind: "view", label: "View" };
   return { kind: "get", label: "Get" };
 }
 
+/*
+ * Each action has its own look, so a glance tells them apart: Get and Update are filled in the brand colour,
+ * Open is outlined (the app is installed), and View is plain text with an arrow (it only opens the app's page).
+ */
+const GET_CLASS = { busy: "busy", update: "update", done: "done", open: "open", view: "view", get: "" };
+const getLabel = (a) => (a.kind === "view" ? `${a.label}${icon("chevron-right")}` : a.kind === "open" ? `${icon("check")}${a.label}` : esc(a.label));
+
 export function getButton(app) {
   const a = actionOf(app);
-  const cls = { busy: "busy", update: "update", done: "done", view: "", get: "" }[a.kind];
-  return `<button class="get ${cls}" data-get="${esc(app.slug)}" data-name="${esc(app.name)}" style="--p:${a.p ?? 0}" title="${a.kind === "view" ? "No build for this computer. Open to see all downloads" : ""}"><span class="bar"></span><span class="label">${a.label}</span></button>`;
+  return `<button class="get ${GET_CLASS[a.kind]}" data-get="${esc(app.slug)}" data-name="${esc(app.name)}" style="--p:${a.p ?? 0}" title="${a.kind === "view" ? "No build for this computer. Open to see all downloads" : a.kind === "open" ? "Installed. Open it" : ""}"><span class="bar"></span><span class="label">${getLabel(a)}</span></button>`;
+}
+
+/** Opens an installed app. */
+export async function openApp(slug, name) {
+  try { await invoke("open_app", { slug }); } catch (e) { toast("err", `Couldn't open ${name ?? "the app"}`, String(e)); }
+}
+
+/** The platforms an app runs on, as small logos, for cards. */
+export function platformIcons(platforms = []) {
+  const shown = platforms.filter((p) => ["windows", "macos", "linux", "android", "ios"].includes(p));
+  return shown.length ? `<div class="card-plat">${shown.map((p) => `<span title="${esc(osLabel(p))}">${icon(osIcon(p))}</span>`).join("")}</div>` : "";
 }
 
 /** Refreshes every Get button for an app, wherever it is on the page. */
@@ -195,9 +224,9 @@ export function refreshButtons(slug) {
   const app = findApp(slug);
   document.querySelectorAll(`[data-get="${CSS.escape(slug)}"]`).forEach((b) => {
     const a = actionOf(app ?? { slug, match: true });
-    b.className = `get ${{ busy: "busy", update: "update", done: "done" }[a.kind] ?? ""}`;
+    b.className = `get ${GET_CLASS[a.kind]}`;
     b.style.setProperty("--p", a.p ?? 0);
-    b.querySelector(".label").textContent = a.label;
+    b.querySelector(".label").innerHTML = getLabel(a);
   });
   document.querySelectorAll(`[data-install="${CSS.escape(slug)}"]`).forEach((b) => b.dispatchEvent(new CustomEvent("refresh")));
 }

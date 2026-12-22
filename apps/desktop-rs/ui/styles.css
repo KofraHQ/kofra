@@ -244,20 +244,32 @@ button.rail-item[hidden] { display: none; }
 .btn.block { width: 100%; }
 .btn.danger { color: var(--danger); }
 
-/* The Get / Install button: shows progress while downloading. */
+/* The Get / Install button: shows progress while downloading. Get and Update are filled, Open is outlined,
+   View is plain text with an arrow, so each reads differently at a glance. */
 .get {
   position: relative; overflow: hidden; isolation: isolate;
+  display: inline-flex; align-items: center; justify-content: center;
   min-width: 76px; height: 30px; padding: 0 14px; border-radius: 15px;
-  border: 0; cursor: pointer; font-weight: 600; font-size: 13px;
-  background: var(--subtle-2); color: var(--accent-text);
-  transition: background .15s, color .15s, transform .1s;
+  border: 1px solid transparent; cursor: pointer; font-weight: 600; font-size: 13px;
+  background: var(--accent); color: var(--on-accent);
+  transition: background .15s, color .15s, border-color .15s, transform .1s;
 }
-.get:hover { background: color-mix(in srgb, var(--accent) 16%, var(--subtle-2)); }
+.get .label { display: inline-flex; align-items: center; gap: 4px; }
+.get .label .icon { width: 14px; height: 14px; stroke-width: 2.2; }
+.get:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
 .get:active { transform: scale(.96); }
-.get.update { background: var(--accent); color: var(--on-accent); }
-.get.done { color: var(--text-2); background: var(--subtle); }
-.get.busy { color: var(--text); cursor: progress; }
-.get .bar { position: absolute; inset: 0; z-index: -1; transform-origin: left; transform: scaleX(var(--p, 0)); background: color-mix(in srgb, var(--accent) 26%, transparent); transition: transform .2s linear; }
+.get:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.get.open { background: transparent; color: var(--text); border-color: color-mix(in srgb, var(--text) 28%, transparent); }
+.get.open .label .icon { color: var(--ok); }
+.get.open:hover { background: var(--subtle); }
+.get.done { background: transparent; color: var(--text-2); border-color: var(--card-stroke); }
+.get.done:hover { background: var(--subtle); }
+.get.view { min-width: 0; padding: 0 6px 0 10px; background: transparent; color: var(--text-2); }
+.get.view:hover { background: transparent; color: var(--text); }
+.get.view:hover .icon { transform: translateX(2px); }
+.get.view .icon { transition: transform .15s; }
+.get.busy { background: var(--subtle-2); color: var(--text); cursor: progress; }
+.get .bar { position: absolute; inset: 0; z-index: -1; transform-origin: left; transform: scaleX(var(--p, 0)); background: color-mix(in srgb, var(--accent) 30%, transparent); transition: transform .2s linear; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
@@ -507,6 +519,9 @@ textarea.input { height: auto; min-height: 90px; padding: 10px 12px; resize: ver
 .install-btn .bar { position: absolute; inset: 0; z-index: -1; transform-origin: left; transform: scaleX(var(--p, 0)); background: rgba(255,255,255,.22); transition: transform .2s linear; }
 .install-btn.busy { cursor: progress; }
 .install-btn .label { display: inline-flex; align-items: center; gap: 8px; }
+.install-btn.is-open { background: transparent; color: var(--text); border-color: color-mix(in srgb, var(--text) 28%, transparent); }
+.install-btn.is-open:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.install-btn.is-open .label svg { color: var(--ok); }
 .file-line { margin-top: 10px; font-size: 12.5px; color: var(--text-3); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trust { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 12px; }
 .side-actions { display: flex; gap: 8px; margin-top: 16px; }
@@ -718,3 +733,19 @@ details.older summary::-webkit-details-marker { display: none; }
   .lib-row .ver { display: none; }
 }
 
+
+/* ---------------- platform logos and installed apps ---------------- */
+.card-plat { display: flex; gap: 8px; margin-top: 8px; color: var(--text-2); }
+.card-plat .icon { width: 14px; height: 14px; }
+.fact .platform-list { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.fact .platform-list > span, .platform { display: inline-flex; align-items: center; gap: 6px; }
+.fact .platform-list .icon, .platform .icon { width: 14px; height: 14px; flex: none; color: var(--text-2); }
+/* The install button, with "…" beside it once the app is installed. */
+.install-row { display: flex; gap: 8px; }
+.install-row .install-btn { flex: 1; min-width: 0; }
+.app-more > summary.btn { width: 42px; padding: 0; }
+.app-more .menu { top: calc(100% + 6px); text-align: left; }
+.account-menu .menu .danger, .account-menu .menu .danger .icon { color: var(--danger); }
+.btn.primary.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.primary.danger-fill:hover { background: color-mix(in srgb, var(--danger) 88%, black); }
+.app-more > summary .icon { width: 20px; height: 20px; }

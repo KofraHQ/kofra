@@ -35,15 +35,31 @@ export function toneOf(key) {
 }
 export const gradient = (tone, angle = 135) => `linear-gradient(${angle}deg, ${TONES[tone % TONES.length][0]}, ${TONES[tone % TONES.length][1]})`;
 
+/*
+ * Platforms, with their logos in the text colour like the other icons. Apple asks others not to use its logo:
+ * set APPLE_LOGO to false to show macOS and iOS with a plain laptop or tablet icon instead.
+ */
+export const APPLE_LOGO = true;
+export const OS = {
+  windows: { label: "Windows", icon: "brand-windows" },
+  macos: { label: "macOS", icon: APPLE_LOGO ? "brand-apple" : "laptop" },
+  linux: { label: "Linux", icon: "brand-linux" },
+  android: { label: "Android", icon: "brand-android" },
+  ios: { label: "iOS", icon: APPLE_LOGO ? "brand-apple" : "tablet-smartphone" },
+  firmware: { label: "Firmware", icon: "cpu" },
+  web: { label: "Web", icon: "globe" },
+  any: { label: "All platforms", icon: "box" },
+};
+
 export const APP_TYPES = {
   generic: { label: "File", plural: "Files", icon: "file-archive", tone: 0 },
-  windows: { label: "Windows", plural: "Windows apps", icon: "monitor", tone: 2 },
-  macos: { label: "macOS", plural: "macOS apps", icon: "laptop", tone: 0 },
-  linux: { label: "Linux", plural: "Linux apps", icon: "terminal", tone: 0 },
-  android: { label: "Android", plural: "Android apps", icon: "smartphone", tone: 3 },
-  ios: { label: "iOS", plural: "iOS apps", icon: "tablet-smartphone", tone: 0 },
+  windows: { label: "Windows", plural: "Windows apps", icon: OS.windows.icon, tone: 2 },
+  macos: { label: "macOS", plural: "macOS apps", icon: OS.macos.icon, tone: 0 },
+  linux: { label: "Linux", plural: "Linux apps", icon: OS.linux.icon, tone: 0 },
+  android: { label: "Android", plural: "Android apps", icon: OS.android.icon, tone: 3 },
+  ios: { label: "iOS", plural: "iOS apps", icon: OS.ios.icon, tone: 0 },
   "vscode-extension": { label: "VS Code", plural: "VS Code extensions", icon: "code-xml", tone: 2 },
-  python: { label: "Python", plural: "Python packages", icon: "file-code", tone: 1 },
+  python: { label: "Python", plural: "Python packages", icon: "brand-python", tone: 1 },
   firmware: { label: "Firmware", plural: "Firmware", icon: "cpu", tone: 1 },
   web: { label: "Web app", plural: "Web apps", icon: "globe", tone: 3 },
   "mcp-server": { label: "MCP server", plural: "MCP servers", icon: "plug", tone: 4 },
@@ -51,16 +67,6 @@ export const APP_TYPES = {
 };
 export const typeOf = (id) => APP_TYPES[id] ?? { label: id, plural: id, icon: "box", tone: 0 };
 
-export const OS = {
-  windows: { label: "Windows", icon: "monitor" },
-  macos: { label: "macOS", icon: "laptop" },
-  linux: { label: "Linux", icon: "terminal" },
-  android: { label: "Android", icon: "smartphone" },
-  ios: { label: "iOS", icon: "tablet-smartphone" },
-  firmware: { label: "Firmware", icon: "cpu" },
-  web: { label: "Web", icon: "globe" },
-  any: { label: "All platforms", icon: "box" },
-};
 export const osLabel = (os) => (OS[os] ?? OS.any).label;
 export const ARCH = { x64: "x64", arm64: "ARM64", x86: "32-bit", armv7: "ARMv7", universal: "Universal", any: "" };
 export const platformLabel = (f) => [osLabel(f.os), ARCH[f.arch] ?? f.arch].filter(Boolean).join(" · ");
@@ -405,15 +411,19 @@ export function topbarHTML(crumbs, { showPublish = true, showTheme = true, showS
 
 /* ---------- catalogue rows ---------- */
 
-export function getButton(a, cls = "btn-secondary btn-sm") {
+/*
+ * The row's action, each with its own look so a glance tells them apart: Get is filled in the brand colour,
+ * Request access is outlined, and View is plain text with an arrow, since it only opens the app's page.
+ */
+export function getButton(a) {
   if (a.match && desktop) {
-    return `<button class="btn ${cls}" type="button" data-install="${esc(a.slug)}" title="${esc(a.match.fileName)}">${icon("download")}<span>Install</span></button>`;
+    return `<button class="btn btn-primary btn-sm" type="button" data-install="${esc(a.slug)}" title="${esc(a.match.fileName)}">${icon("download")}<span>Install</span></button>`;
   }
   if (a.match) {
-    return `<a class="btn ${cls}" href="${esc(a.match.url)}" download data-download title="${esc(a.match.fileName)}">${icon("download")}<span>Get</span></a>`;
+    return `<a class="btn btn-primary btn-sm" href="${esc(a.match.url)}" download data-download title="${esc(a.match.fileName)}">${icon("download")}<span>Get</span></a>`;
   }
-  if (a.locked) return `<a class="btn ${cls}" href="/apps/${esc(a.slug)}" data-link title="Ask for access">${icon("lock")}<span>Request access</span></a>`;
-  return `<a class="btn ${cls}" href="/apps/${esc(a.slug)}" data-link title="No build for this device">View</a>`;
+  if (a.locked) return `<a class="btn btn-secondary btn-sm" href="/apps/${esc(a.slug)}" data-link title="Ask for access">${icon("lock")}<span>Request access</span></a>`;
+  return `<a class="btn btn-ghost btn-sm btn-view" href="/apps/${esc(a.slug)}" data-link title="No build for this device">View${icon("chevron-right")}</a>`;
 }
 
 export function appRowHTML(a, now = Date.now()) {

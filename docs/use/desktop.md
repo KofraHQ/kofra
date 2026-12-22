@@ -64,6 +64,23 @@ If `pkexec` isn't available, `.deb` and `.rpm` files open in the software centre
 the installed and latest versions. **Update** installs the newest version; **Update all** appears
 when several apps have updates. **Remove from list** stops tracking an app (it doesn't uninstall it).
 
+### Open and uninstall
+
+Once an app is installed, its button says **Open**, on its page and on its card, and **…** beside it on the app's
+page has **Install again**, **Show where it's installed** and **Uninstall**. Kofra Desktop knows where an app went
+from what its installer left behind:
+
+| Installed from | Open | Uninstall |
+| --- | --- | --- |
+| Windows `.msi` or setup `.exe` | The program in its entry in Windows' list of installed programs | `msiexec /x` for an MSI, otherwise the uninstaller the app registered with Windows. Windows asks for permission where it needs to |
+| Linux `.deb` or `.rpm` | The app's entry in the apps menu | The package manager (`apt-get`, `dnf` or `zypper`), through the system's password prompt |
+| Linux AppImage | The AppImage in `~/Applications` | Deletes it |
+| macOS disk image or `.pkg` | The app in Applications with the app's name, once you've finished installing it | Moves it to the Trash |
+
+**Uninstall** asks first, then stops tracking the app. Apps that came with extra parts, such as a `.pkg` that installed
+files elsewhere, may leave some behind. Where Kofra Desktop can't tell where an app went, the button says
+**Installed** and **Uninstall** isn't offered.
+
 Kofra Desktop checks for updates when it starts and every six hours, and shows a notification
 when there are some. Closing the window keeps it running in the tray; use the tray menu to
 check now, open **Installed apps**, or quit.
