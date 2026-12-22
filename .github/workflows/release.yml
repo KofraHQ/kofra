@@ -1,7 +1,7 @@
 # Builds and publishes Kofra installers when a version tag is pushed:
 #   git tag v0.2.0 && git push origin v0.2.0
 # Produces kofra_<version>_amd64.deb, kofra_<version>_arm64.deb, kofra-<version>-x64.msi,
-# Kofra Desktop for Windows, Linux and macOS, the Kofra extension for VS Code (.vsix), a Docker image on GitHub Container Registry,
+# Kofra Desktop for Windows, Linux and macOS, the Kofra extension for VS Code (.vsix), a Docker image and its SMB add-on image on GitHub Container Registry,
 # the security scan's reports and SHA256SUMS, attached to a GitHub Release.
 # The security scan (security.yml) runs first: nothing is published while it finds something serious.
 name: release
@@ -323,6 +323,63 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/kofra:${{ needs.build.outputs.version }}
             ${{ needs.build.outputs.prerelease == 'false' && format('ghcr.io/{0}/kofra:latest', github.repository_owner) || '' }}
+
+  docker-smb:
+    # The SMB add-on image: the main image plus Samba's smbclient, for importing from SMB shares. It's scanned on its
+    # own before it's published, so a finding in smbclient holds back only this image, never the release.
+    name: Docker image, SMB add-on
+    needs: [build, docker]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Build it for the scan
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          target: smb
+          load: true
+          push: false
+          build-args: KOFRA_VERSION=${{ needs.build.outputs.version }}
+          tags: kofra:smb-scan
+      - name: Scan
+        id: scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: kofra:smb-scan
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+          output-format: sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && steps.scan.outputs.sarif != ''
+        with:
+          sarif_file: ${{ steps.scan.outputs.sarif }}
+          category: docker-image-smb
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          target: smb
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: KOFRA_VERSION=${{ needs.build.outputs.version }}
+          # Release candidates don't move "smb".
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/kofra:${{ needs.build.outputs.version }}-smb
+            ${{ needs.build.outputs.prerelease == 'false' && format('ghcr.io/{0}/kofra:smb', github.repository_owner) || '' }}
 
   release:
     name: GitHub release

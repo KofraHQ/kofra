@@ -157,6 +157,11 @@ export interface Config {
    */
   trustProxy: boolean | string;
   demo: boolean;
+  /**
+   * Folders on this server that admins may import installers from (KOFRA_IMPORT_DIRS), such as a mounted NAS
+   * share. Empty turns folder import off. Only these folders and the folders inside them can be read.
+   */
+  importDirs: string[];
   ldap?: LdapConfig;
   oidc?: OidcConfig;
   saml?: SamlConfig;
@@ -299,6 +304,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionDays: Number(get("KOFRA_SESSION_DAYS") ?? 14),
     trustProxy: parseTrustProxy(get("KOFRA_TRUST_PROXY")),
     demo: bool("KOFRA_DEMO", false),
+    importDirs: (get("KOFRA_IMPORT_DIRS") ?? "").split(/[,\n]/).map((d) => d.trim()).filter(Boolean).map((d) => resolve(d)),
     logLevel: get("KOFRA_LOG_LEVEL") ?? "info",
     secret: get("KOFRA_SECRET") || undefined,
     desktopUrl: get("KOFRA_DESKTOP_URL") || undefined,

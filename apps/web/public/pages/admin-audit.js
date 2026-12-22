@@ -64,6 +64,11 @@ const LABELS = {
   "announcement.create": "Posted an announcement",
   "announcement.update": "Changed an announcement",
   "announcement.delete": "Deleted an announcement",
+  "import.run": "Imported from a folder",
+  "import.watch": "Imported new files from a watched folder",
+  "import.source_save": "Saved an import connection",
+  "import.source_update": "Changed an import source",
+  "import.source_remove": "Forgot an import source",
   "announcement.email": "Emailed an announcement",
   "store.home": "Changed the store home page",
   "store.logo": "Changed the store logo",
@@ -79,7 +84,7 @@ const LABELS = {
 // Any action without a label still reads as words: "app.screenshot_add" becomes "App screenshot add".
 const label = (action) => LABELS[action] ?? (action.charAt(0).toUpperCase() + action.slice(1)).replace(/[._]/g, " ");
 const group = (action) => action.split(".")[0];
-const GROUPS = { auth: "Sign-in", account: "Accounts", token: "Access tokens", user: "People", team: "Teams", role: "Roles", flow: "Approval flows", app: "Apps", release: "Releases", review: "Ratings", access: "App access", developer: "Publishers", announcement: "Announcements", store: "Store", settings: "Settings", server: "Server", audit: "Audit log" };
+const GROUPS = { auth: "Sign-in", account: "Accounts", token: "Access tokens", user: "People", team: "Teams", role: "Roles", flow: "Approval flows", app: "Apps", release: "Releases", review: "Ratings", access: "App access", developer: "Publishers", announcement: "Announcements", store: "Store", settings: "Settings", server: "Server", audit: "Audit log", import: "Folder import" };
 const groupName = (g) => GROUPS[g] ?? g.charAt(0).toUpperCase() + g.slice(1);
 
 function detailText(details) {
@@ -106,8 +111,8 @@ function browserName(ua) {
 }
 
 const REASONS = { "wrong-password": "Wrong password", "unknown-name": "No account with that name", "disabled": "Account turned off", "locked": "Too many tries", "rate-limited": "Too many tries" };
-const SOURCES = { web: "Web", api: "Access token" };
-const KEYS = { ip: "IP", userAgent: "Browser", method: "Method", reason: "Reason", changed: "Changed", role: "Role", scopes: "Scopes", files: "Files", state: "State", rows: "Rows", audience: "Audience" };
+const SOURCES = { web: "Web", api: "Access token", import: "Folder import" };
+const KEYS = { ip: "IP", userAgent: "Browser", method: "Method", reason: "Reason", changed: "Changed", role: "Role", scopes: "Scopes", files: "Files", state: "State", rows: "Rows", audience: "Audience", from: "From", imported: "Imported", skipped: "Skipped", failed: "Failed", watch: "Watch", review: "Review" };
 
 export async function render(view, ctx) {
   ctx.setTitle("Audit log");

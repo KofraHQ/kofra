@@ -58,6 +58,7 @@ export const FIELDS: Field[] = [
   F("database", "KOFRA_DATA_DIR", "Data folder", "text", "The built-in database, uploads and keys. Set where Kofra is installed; shown here for reference.", { readOnly: true }),
   F("database", "DATABASE_URL", "PostgreSQL address", "secret", "Leave empty to use the built-in database. Otherwise postgres://user:password@host:5432/kofra. Use Test connection first: a wrong address means Kofra can't start.", { placeholder: "postgres://user:password@host:5432/kofra" }),
   F("storage", "KOFRA_FILES_DIR", "Uploads folder (disk storage)", "text", "Where release files go when no S3 bucket is set. Defaults to a folder inside the data folder.", { placeholder: "/mnt/bigdisk/kofra-files" }),
+  F("storage", "KOFRA_IMPORT_DIRS", "Folders to import from", "text", "Folders on this server, such as a mounted NAS share, that admins may import installers from under Console → Import from a folder. Separate several with commas. Kofra only reads them. Empty turns folder import off.", { placeholder: "/mnt/nas/installers" }),
   F("storage", "KOFRA_S3_BUCKET", "S3 bucket", "text", "Set the bucket, region and both keys to keep release files in S3, MinIO, Cloudflare R2, Backblaze B2 or similar.", { placeholder: "my-kofra-files" }),
   F("storage", "KOFRA_S3_REGION", "Region", "text", "For services without regions, use us-east-1.", { default: "us-east-1" }),
   F("storage", "KOFRA_S3_ENDPOINT", "Endpoint", "url", "Only for services other than Amazon S3, for example https://minio.internal:9000.", { placeholder: "https://minio.internal:9000" }),
