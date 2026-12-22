@@ -1,7 +1,7 @@
 (function () {
   const vscode = acquireVsCodeApi();
   const app = document.getElementById("app");
-  const { el, icon, tile, compact, day } = window.kofra;
+  const { el, icon, tile, compact, day, applyBrand } = window.kofra;
   let state = null, tab = "details";
   const send = (m) => vscode.postMessage(m);
   const kv = (rows) => el("dl", { class: "kv" }, rows.filter(Boolean).map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
@@ -71,7 +71,7 @@
       body(e)));
   }
 
-  window.addEventListener("message", (ev) => { if (ev.data?.type === "state") { state = ev.data.state; render(); } });
+  window.addEventListener("message", (ev) => { if (ev.data?.type === "state") { state = ev.data.state; applyBrand(state?.brand); render(); } });
   document.addEventListener("click", (ev) => { const a = ev.target.closest?.("a[data-link]"); if (a) { ev.preventDefault(); send({ type: "link", url: a.dataset.link }); } });
   send({ type: "ready" });
 })();

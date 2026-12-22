@@ -56,5 +56,13 @@
   const compact = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k" : String(n));
   const day = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); };
 
-  window.kofra = { el, icon, mark, tile, compact, day };
+  // The store's brand colour, for light and dark themes. High contrast themes keep VS Code's own colours (see ui.css).
+  const applyBrand = (b) => {
+    const root = document.documentElement.style;
+    for (const [k, v] of Object.entries({ "--brand-light": b?.light, "--on-brand-light": b?.onLight, "--brand-hover-light": b?.hoverLight, "--brand-dark": b?.dark, "--on-brand-dark": b?.onDark, "--brand-hover-dark": b?.hoverDark })) {
+      if (typeof v === "string" && /^#[0-9A-Fa-f]{6}$/.test(v)) root.setProperty(k, v); else root.removeProperty(k);
+    }
+  };
+
+  window.kofra = { el, icon, mark, tile, compact, day, applyBrand };
 })();
