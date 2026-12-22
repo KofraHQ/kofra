@@ -4,7 +4,8 @@
 company's [Kofra](https://github.com/vineetjk/kofra) store without downloading `.vsix` files or hunting through chat
 threads for the latest version.
 
-<!-- A screen recording of the extension goes here: docs/images/vscode-ext-demo.gif -->
+![Installing Kofra in VS Code, connecting to a store, then installing and updating its extensions](https://raw.githubusercontent.com/vineetjk/kofra/main/docs/images/vscode-ext-demo.gif)
+
 ![The Kofra view listing a store's extensions in its brand colour, in VS Code's light and dark themes](https://raw.githubusercontent.com/vineetjk/kofra/main/docs/images/vscode-ext-list-light-dark.png)
 
 > **You need a Kofra store to use this.** Kofra is a free, self-hosted app store that organisations run on their own
