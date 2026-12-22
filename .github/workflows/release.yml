@@ -485,6 +485,7 @@ jobs:
           release-tag: ${{ github.ref_name }}
           installers-regex: '^kofra-desktop-.+-win-(x64|arm64)\.(exe|msi)$'
           token: ${{ secrets.WINGET_TOKEN }}
+          fork-user: vineetjk # the winget-pkgs fork is on this account, not KofraHQ
 
   homebrew:
     name: Update the Homebrew cask
