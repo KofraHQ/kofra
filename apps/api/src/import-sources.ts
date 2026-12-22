@@ -80,19 +80,20 @@ export async function allowedFolder(importDirs: string[], path: string): Promise
   for (const dir of importDirs) {
     const root = resolve(dir);
     // The path must name a folder inside an allowed one before Kofra looks at the disk at all...
-    if (asked === root || asked.startsWith(root + sep)) {
-      let real: string;
-      try { real = await realpath(asked); } catch { throw new HttpError(404, "That folder doesn't exist on the server, or Kofra can't read it"); }
-      // ...and still be inside an allowed one once links are resolved, so a link can't lead out.
-      for (const other of importDirs) {
-        const r = await realpath(other).catch(() => undefined);
-        if (r && (real === r || real.startsWith(r + sep))) {
-          if (!(await stat(real)).isDirectory()) throw new HttpError(422, "That's a file, not a folder");
-          return real;
-        }
-      }
-      break;
+    const inside = asked === root ? root : asked.startsWith(root + sep) ? asked : undefined;
+    if (inside === undefined) continue;
+    let real: string;
+    try { real = await realpath(inside); } catch { throw new HttpError(404, "That folder doesn't exist on the server, or Kofra can't read it"); }
+    // ...and still be inside an allowed one once links are resolved, so a link can't lead out.
+    for (const other of importDirs) {
+      const r = await realpath(other).catch(() => undefined);
+      if (!r) continue;
+      const kept = real === r ? r : real.startsWith(r + sep) ? real : undefined;
+      if (kept === undefined) continue;
+      if (!(await stat(kept)).isDirectory()) throw new HttpError(422, "That's a file, not a folder");
+      return kept;
     }
+    break;
   }
   throw new HttpError(403, `Kofra may only import from ${importDirs.join(", ")} and the folders inside them`);
 }

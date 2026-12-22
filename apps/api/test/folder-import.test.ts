@@ -314,6 +314,17 @@ describe("importing from S3", () => {
     expect(down.json().title).toMatch(/Couldn't reach 127.0.0.1:1/);
   });
 
+  it("keeps a saved connection as it was when a change to it can't be read", async () => {
+    const { app } = await freshApp({}, { fetch: fakeS3({}) });
+    const admin = await setupStore(app);
+    expect((await admin.post("/api/v1/imports/sources", S3)).statusCode).toBe(201);
+    const bad = await admin.post("/api/v1/imports/sources", { ...S3, location: { ...S3.location, accessKey: "WRONG" } });
+    expect(bad.statusCode).toBe(403);
+    const sources = (await admin.get("/api/v1/imports")).json().sources;
+    expect(sources).toHaveLength(1);
+    expect(sources[0].location.accessKey).toBe(S3.location.accessKey);
+  });
+
   it("can only be used by admins, and not with an API token", async () => {
     const { app } = await freshApp({}, { fetch: fakeS3({}) });
     const admin = await setupStore(app);

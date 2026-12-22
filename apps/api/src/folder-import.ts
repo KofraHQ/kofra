@@ -9,6 +9,7 @@ import { queueStaticChecks, runNetworkChecks } from "./netcheck.js";
 import { queueSbom } from "./sbom.js";
 import { sourceSettingsOf } from "./source.js";
 import { FileTooLargeError } from "./storage.js";
+import { outboundUrl } from "./outbound.js";
 import { type FolderEntry, MAX_FILES, S3Location, SmbLocation, type SourceReader, allowedFolder, localReader, s3Reader, smbReader, smbSupport, windowsShareReader } from "./import-sources.js";
 import { policyOf, publicStore } from "./store.js";
 
@@ -472,16 +473,27 @@ export function importRoutes(app: FastifyInstance, ctx: Ctx) {
     const u = requireUser(req, "admin");
     const body = SaveSource.parse(req.body);
     const path = identityOf(body.kind, body.location);
-    const existing = await ctx.db.one<{ id: string; secret_sealed: string | null }>("SELECT id, secret_sealed FROM import_sources WHERE store_id = $1 AND path = $2", [u.storeId, path]);
+    const existing = await ctx.db.one<{ id: string; location: Record<string, unknown>; secret_sealed: string | null }>("SELECT id, location, secret_sealed FROM import_sources WHERE store_id = $1 AND path = $2", [u.storeId, path]);
     const sealed = body.secret ? ctx.secrets.encrypt(body.secret) : existing?.secret_sealed ?? null;
     if (body.kind === "s3" && !sealed) throw new HttpError(422, "Enter the secret key");
-    const reader = await readerOf(ctx, { kind: body.kind, path, location: body.location, secret_sealed: sealed });
-    await reader.check();
+    // Like the GitLab and Fortify addresses, a connection is only called once it's saved: the address in this
+    // request is checked (no metadata or link-local hosts) and saved, then read back and tried. If Kofra can't read
+    // it, the connection goes back to how it was.
+    if (body.kind === "s3" && body.location.endpoint) outboundUrl(body.location.endpoint, "S3 endpoint");
     const row = (await ctx.db.one<{ id: string }>(
       `INSERT INTO import_sources (store_id, kind, path, location, secret_sealed, created_by) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (store_id, path) DO UPDATE SET location = $4, secret_sealed = $5 RETURNING id`,
       [u.storeId, body.kind, path, body.location, sealed, u.id],
     ))!;
+    let reader: SourceReader;
+    try {
+      reader = await readerOf(ctx, await sourceById(ctx, u.storeId, row.id));
+      await reader.check();
+    } catch (err) {
+      if (existing) await ctx.db.query("UPDATE import_sources SET location = $2, secret_sealed = $3 WHERE id = $1", [existing.id, existing.location, existing.secret_sealed]);
+      else await ctx.db.query("DELETE FROM import_sources WHERE id = $1", [row.id]);
+      throw err;
+    }
     req.auditTarget = reader.label;
     return reply.code(existing ? 200 : 201).send({ id: row.id, label: reader.label });
   });
