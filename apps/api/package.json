@@ -19,7 +19,7 @@
     "fastify": "^5.12.10",
     "jose": "^6.3.1",
     "ldapts": "^9.3.6",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^10.6.8",
     "pg": "^8.23.1",
     "xz-decompress": "^0.2.3"
   },
