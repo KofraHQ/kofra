@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -138,8 +138,9 @@ describe("importing a folder", () => {
     await importsIdle();
     expect((await admin.get("/api/v1/apps/rack-log-viewer")).json().latest).toMatchObject({ version: "1.0.0", source: "import" });
 
+    // The store keeps the real path; on macOS the temp folder is a link to /private/var.
     const list = (await admin.get("/api/v1/imports")).json();
-    expect(list.sources).toEqual([expect.objectContaining({ kind: "local", path: root, watch: true, review: false })]);
+    expect(list.sources).toEqual([expect.objectContaining({ kind: "local", path: realpathSync(root), watch: true, review: false })]);
 
     // A new version dropped into the folder is picked up on the next look.
     const f = join(root, "linux/rack-log-viewer_1.1.0_amd64.deb");
