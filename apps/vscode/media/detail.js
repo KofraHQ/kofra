@@ -71,7 +71,8 @@
       body(e)));
   }
 
-  window.addEventListener("message", (ev) => { if (ev.data?.type === "state") { state = ev.data.state; applyBrand(state?.brand); render(); } });
+  // Only VS Code posts to this view, from the view's own origin; anything else is ignored.
+  window.addEventListener("message", (ev) => { if (ev.origin !== window.origin) return; if (ev.data?.type === "state") { state = ev.data.state; applyBrand(state?.brand); render(); } });
   document.addEventListener("click", (ev) => { const a = ev.target.closest?.("a[data-link]"); if (a) { ev.preventDefault(); send({ type: "link", url: a.dataset.link }); } });
   send({ type: "ready" });
 })();

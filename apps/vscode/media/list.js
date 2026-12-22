@@ -73,6 +73,7 @@
     if (focused) { const q = document.getElementById("q"); q.focus(); q.setSelectionRange(focused.start, focused.start); }
   }
 
-  window.addEventListener("message", (ev) => { if (ev.data?.type === "state") { state = ev.data.state; applyBrand(state?.brand); render(); } });
+  // Only VS Code posts to this view, from the view's own origin; anything else is ignored.
+  window.addEventListener("message", (ev) => { if (ev.origin !== window.origin) return; if (ev.data?.type === "state") { state = ev.data.state; applyBrand(state?.brand); render(); } });
   send({ type: "ready" });
 })();
