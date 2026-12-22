@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -138,8 +138,9 @@ describe("importing a folder", () => {
     await importsIdle();
     expect((await admin.get("/api/v1/apps/rack-log-viewer")).json().latest).toMatchObject({ version: "1.0.0", source: "import" });
 
+    // The store keeps the real path; on macOS the temp folder is a link to /private/var.
     const list = (await admin.get("/api/v1/imports")).json();
-    expect(list.sources).toEqual([expect.objectContaining({ kind: "local", path: root, watch: true, review: false })]);
+    expect(list.sources).toEqual([expect.objectContaining({ kind: "local", path: realpathSync(root), watch: true, review: false })]);
 
     // A new version dropped into the folder is picked up on the next look.
     const f = join(root, "linux/rack-log-viewer_1.1.0_amd64.deb");
@@ -157,6 +158,27 @@ describe("importing a folder", () => {
     await checkWatchedSources(ctx);
     await importsIdle();
     expect((await admin.get("/api/v1/apps/rack-log-viewer")).json().latest.version).toBe("1.1.0");
+  });
+
+  it("keeps watching when the allowed folder is a link", async () => {
+    const root = share({ "linux/rack-log-viewer_1.0.0_amd64.deb": "one" });
+    const link = join(mkdtempSync(join(tmpdir(), "kofra-link-")), "installers");
+    symlinkSync(root, link);
+    const { app, ctx } = await freshApp({ importDirs: [link] });
+    const admin = await setupStore(app);
+    expect((await admin.post("/api/v1/imports/run", { path: link, review: false, watch: true })).statusCode).toBe(202);
+    await importsIdle();
+
+    const f = join(root, "linux/rack-log-viewer_1.1.0_amd64.deb");
+    writeFileSync(f, "two");
+    utimesSync(f, OLD / 1000, OLD / 1000);
+    await checkWatchedSources(ctx);
+    await importsIdle();
+    expect((await admin.get("/api/v1/apps/rack-log-viewer")).json().latest.version).toBe("1.1.0");
+
+    // Folders outside the linked one stay refused, by either path.
+    expect((await admin.post("/api/v1/imports/preview", { path: join(link, "..") })).statusCode).toBe(403);
+    expect((await admin.post("/api/v1/imports/preview", { path: join(realpathSync(root), "..") })).statusCode).toBe(403);
   });
 
   it("won't import into a store that needs source code with every release", async () => {

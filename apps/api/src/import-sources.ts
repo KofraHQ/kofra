@@ -77,7 +77,9 @@ const BAD_NAME = /["\x00-\x1f]/;
 export async function allowedFolder(importDirs: string[], path: string): Promise<string> {
   if (!importDirs.length) throw new HttpError(409, "Importing from this server's folders is off. Set KOFRA_IMPORT_DIRS to the folders admins may import from, under Console → Server.");
   const asked = resolve(path);
-  for (const dir of importDirs) {
+  // An allowed folder can itself be a link. Saved sources hold the real path, so both spellings name it.
+  const realDirs = (await Promise.all(importDirs.map((d) => realpath(d).catch(() => undefined)))).filter((d) => d !== undefined);
+  for (const dir of [...importDirs, ...realDirs]) {
     const root = resolve(dir);
     // The path must name a folder inside an allowed one before Kofra looks at the disk at all...
     const inside = asked === root ? root : asked.startsWith(root + sep) ? asked : undefined;
@@ -85,9 +87,7 @@ export async function allowedFolder(importDirs: string[], path: string): Promise
     let real: string;
     try { real = await realpath(inside); } catch { throw new HttpError(404, "That folder doesn't exist on the server, or Kofra can't read it"); }
     // ...and still be inside an allowed one once links are resolved, so a link can't lead out.
-    for (const other of importDirs) {
-      const r = await realpath(other).catch(() => undefined);
-      if (!r) continue;
+    for (const r of realDirs) {
       const kept = real === r ? r : real.startsWith(r + sep) ? real : undefined;
       if (kept === undefined) continue;
       if (!(await stat(kept)).isDirectory()) throw new HttpError(422, "That's a file, not a folder");
