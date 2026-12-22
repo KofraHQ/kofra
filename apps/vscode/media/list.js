@@ -1,7 +1,7 @@
 (function () {
   const vscode = acquireVsCodeApi();
   const app = document.getElementById("app");
-  const { el, icon, mark, tile, compact } = window.kofra;
+  const { el, icon, mark, tile, compact, applyBrand } = window.kofra;
   let state = null, typing;
   const send = (m) => vscode.postMessage(m);
   const stop = (fn) => (ev) => { ev.stopPropagation(); fn(); };
@@ -11,7 +11,7 @@
     if (e.busy) return el("button", { class: "pill secondary", disabled: true }, el("span", { class: "spinner", "aria-hidden": "true" }), "Installing");
     if (e.status === "updateAvailable") return el("button", { class: "pill", onclick: stop(() => send({ type: "install", id: e.id })) }, "Update");
     if (e.status === "upToDate") return el("span", { class: "installed" }, icon("check", 14), "Installed");
-    return el("button", { class: "pill secondary", onclick: stop(() => send({ type: "install", id: e.id })) }, "Install");
+    return el("button", { class: "pill", onclick: stop(() => send({ type: "install", id: e.id })) }, "Install");
   }
 
   function card(e) {
@@ -73,6 +73,7 @@
     if (focused) { const q = document.getElementById("q"); q.focus(); q.setSelectionRange(focused.start, focused.start); }
   }
 
-  window.addEventListener("message", (ev) => { if (ev.data?.type === "state") { state = ev.data.state; render(); } });
+  // Only VS Code posts to this view, from the view's own origin; anything else is ignored.
+  window.addEventListener("message", (ev) => { if (ev.origin !== window.origin) return; if (ev.data?.type === "state") { state = ev.data.state; applyBrand(state?.brand); render(); } });
   send({ type: "ready" });
 })();

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Install, Update and Update all use the store's brand colour, lightened in dark themes; high contrast themes keep
+  VS Code's colours. **Install** is now a filled button, like **Get** in the store.
+
 ## 0.6.0
 
 - A new theme-aware sidebar and extension page, with thin line icons and a clear connection dot.

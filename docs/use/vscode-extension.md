@@ -86,7 +86,7 @@ Select a card to open the extension's own page in an editor tab:
 
 ![An extension's page, with README, versions and installation details](/images/vscode-ext-detail-dark.png)
 
-The look follows your VS Code theme, light or dark.
+The look follows your VS Code theme, light or dark. The **Install**, **Update** and **Update all** buttons use your store's brand colour, the one an admin sets under [Appearance](/admin/settings#appearance) in the store's settings, lightened in dark themes so it stays readable. High contrast themes keep VS Code's own colours. A change to the store's colour shows the next time you connect or choose **Refresh**.
 
 ![The same page in a light theme](/images/vscode-ext-detail-light.png)
 

@@ -32,7 +32,8 @@ const messageOf = (r, fallback) => (typeof r.data?.detail === "string" && r.data
 /**
  * What the store says about itself and how people sign in to it. Throws a readable error when the address
  * isn't a Kofra store.
- * Returns { server, name, tagline, logoUrl, requireSignIn, methods: { password, ldap, oidc } }.
+ * Returns { server, name, tagline, logoUrl, brand, requireSignIn, methods: { password, ldap, oidc } }, where brand is the store's
+ * primary colour (#RRGGBB) or null.
  */
 async function storeInfo(server, { fetchImpl = fetch } = {}) {
   const base = normalizeServer(server);
@@ -47,6 +48,7 @@ async function storeInfo(server, { fetchImpl = fetch } = {}) {
     name: store.data.name,
     tagline: store.data.tagline ?? null,
     logoUrl: typeof logo === "string" ? (/^https?:/.test(logo) ? logo : new URL(logo, base + "/").toString()) : null,
+    brand: typeof store.data.theme?.colors?.primary === "string" && /^#[0-9a-f]{6}$/i.test(store.data.theme.colors.primary) ? store.data.theme.colors.primary : null,
     requireSignIn: !!store.data.requireSignIn,
     methods: { password: m.password !== false, ldap: m.ldap?.label ?? null, oidc: m.oidc?.label ?? null },
   };

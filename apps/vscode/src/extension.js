@@ -7,9 +7,10 @@ const { downloadVsix, fetchAsset, iconDataUri, listExtensions, normalizeServer, 
 const { render: renderMarkdown } = require("./markdown.js");
 const account = require("./account.js");
 const { page, placeholder } = require("./html.js");
+const { brandColors } = require("./brand.js");
 
 const SECRET = "kofra.token";
-/** What we know about the connected store and who is signed in: { server, storeName, tagline, logoUrl, user, method, expiresAt }. */
+/** What we know about the connected store and who is signed in: { server, storeName, tagline, logoUrl, brand, user, method, expiresAt }. */
 const ACCOUNT = "kofra.account";
 
 function activate(context) {
@@ -66,7 +67,7 @@ function activate(context) {
     const a = who();
     return {
       connected: !!server(), host: server().replace(/^https?:\/\//, ""), error: state.error, needsSignIn: state.needsSignIn, loading: state.loading, filter: state.filter,
-      storeName: a?.storeName ?? null, storeLogo: a?.logoUrl && logo.url === a.logoUrl ? logo.data : null,
+      brand: brandColors(a?.brand), storeName: a?.storeName ?? null, storeLogo: a?.logoUrl && logo.url === a.logoUrl ? logo.data : null,
       user: a?.user ? (a.user.name || a.user.email) : null, signedIn: !!a?.user,
       updates: updatable().length, busyAny: busy.size > 0,
       items: state.items.map((e) => ({
@@ -95,14 +96,15 @@ function activate(context) {
       case "connect": return vscode.commands.executeCommand("kofra.connect");
       case "disconnect": return vscode.commands.executeCommand("kofra.disconnect");
       case "signIn": return vscode.commands.executeCommand("kofra.signIn");
-      case "search": state.filter = String(m.text ?? "").trim().slice(0, 200); return load();
+      case "search": state.filter = String(m.text ?? "").trim().slice(0, 200); return load({ store: false });
       case "updateAll": return vscode.commands.executeCommand("kofra.updateAll");
       case "install": { const e = find(m.id); return e && installOne(e); }
       case "open": return openDetail(String(m.id));
     }
   }
 
-  async function load({ quiet = false } = {}) {
+  /** Lists the store's extensions; unless store is false (a search), also picks up a change to its name, logo or colour. */
+  async function load({ quiet = false, store = true } = {}) {
     const url = server();
     await setContext("kofra.connected", !!url);
     await setContext("kofra.filtered", !!state.filter);
@@ -124,7 +126,21 @@ function activate(context) {
     pushList();
     for (const e of state.items) if (!icons.has(`${e.id}@${e.version}`)) iconFor(e).then(pushList);
     if (who()?.logoUrl && logo.url !== who().logoUrl) storeLogo().then(pushList);
+    if (store) refreshStore(url).then((changed) => { if (changed) { pushList(); for (const id of panels.keys()) pushDetail(id); } });
     for (const id of panels.keys()) pushDetail(id);
+  }
+
+  /** Picks up a change to the store's name, logo or colour. Resolves to whether anything changed; a failure changes nothing. */
+  async function refreshStore(url) {
+    const a = who();
+    if (!a) return false;
+    let info;
+    try { info = await account.storeInfo(url); } catch { return false; }
+    if (info.name === a.storeName && info.logoUrl === a.logoUrl && info.brand === (a.brand ?? null) && info.tagline === a.tagline) return false;
+    if (server() !== url) return false;
+    await context.globalState.update(ACCOUNT, { ...a, storeName: info.name, tagline: info.tagline, logoUrl: info.logoUrl, brand: info.brand });
+    if (info.logoUrl && logo.url !== info.logoUrl) await storeLogo();
+    return true;
   }
 
   /* ---------- the detail tab ---------- */
@@ -140,7 +156,7 @@ function activate(context) {
       rating: e.rating, ratingCount: e.ratingCount, engine: e.engine, status: statusFor(e), installedVersion: installedVersion(e.id) ?? null,
       busy: busy.has(e.id), error: entry.error ?? null, vscodeVersion: vscode.version, host: server().replace(/^https?:\/\//, ""),
       published: e.published, updated: e.updated, categories: e.categories, tags: e.tags, dependencies: e.dependencies, versions: e.versions,
-      readmeHtml: entry.readme, changelogHtml: entry.changelog, icon: await iconFor(e), ...placeholder(e.id, e.displayName),
+      readmeHtml: entry.readme, changelogHtml: entry.changelog, icon: await iconFor(e), ...placeholder(e.id, e.displayName), brand: brandColors(who()?.brand),
     };
   }
   async function pushDetail(id) {
@@ -246,7 +262,7 @@ function activate(context) {
     if (before && oldToken && oldToken !== result.token && (before.method === "password" || before.method === "browser")) await account.signOut(before.server, oldToken);
     if (result.token) await context.secrets.store(SECRET, result.token); else await context.secrets.delete(SECRET);
     await context.globalState.update(ACCOUNT, {
-      server: info.server, storeName: info.name, tagline: info.tagline, logoUrl: info.logoUrl,
+      server: info.server, storeName: info.name, tagline: info.tagline, logoUrl: info.logoUrl, brand: info.brand,
       user: result.user ? { name: result.user.name ?? null, email: result.user.email } : null, method: choice.id, expiresAt: result.expiresAt ?? null,
     });
     await vscode.workspace.getConfiguration("kofra").update("serverUrl", info.server, vscode.ConfigurationTarget.Global);
@@ -308,7 +324,7 @@ function activate(context) {
       state.filter = text.trim();
       await load();
     }),
-    vscode.commands.registerCommand("kofra.clearSearch", async () => { state.filter = ""; await load(); }),
+    vscode.commands.registerCommand("kofra.clearSearch", async () => { state.filter = ""; await load({ store: false }); }),
     vscode.commands.registerCommand("kofra.updateAll", async () => {
       for (const e of updatable()) await installOne(e);
     }),

@@ -4,7 +4,7 @@
 company's [Kofra](https://github.com/kofrahq/kofra) store without downloading `.vsix` files or hunting through chat
 threads for the latest version.
 
-![The Kofra view listing a store's extensions](https://raw.githubusercontent.com/kofrahq/kofra/main/docs/images/vscode-ext-list-dark.png)
+![Installing Kofra in VS Code, connecting to a store, then installing and updating its extensions](https://raw.githubusercontent.com/kofrahq/kofra/main/docs/images/vscode-ext-demo.gif)
 
 > **You need a Kofra store to use this.** Kofra is a free, self-hosted app store that organisations run on their own
 > network. If your team already has one, you only need its address. If not, see
@@ -18,13 +18,15 @@ threads for the latest version.
   **Update all** at once.
 - **A page for each extension**, with its README, changelog, every version (install an older one if a new release
   breaks something), installation details, and **Uninstall**.
+- **Your store's colours.** Install and Update buttons use the colour your store is branded with, and its logo
+  sits at the top of the view. Everything else follows your VS Code theme, light, dark or high contrast.
 - **Only what fits your editor.** Versions that need a newer VS Code than yours aren't offered for install.
 - **Sign in the way you already do**: the store's own accounts, LDAP / Active Directory, or single sign-on in your
   browser (Okta, Microsoft Entra ID, Google, Keycloak). No token to create or paste.
 - **Private extensions stay private.** The store decides what you see: extensions limited to other teams don't appear.
 - **Works with stores under a path**, such as `https://example.com/store`, as well as on their own address.
 
-![An extension's page, with its README, versions and install button](https://raw.githubusercontent.com/kofrahq/kofra/main/docs/images/vscode-ext-detail-dark.png)
+![An extension's page, with its README, versions and an Update button in the store's colour](https://raw.githubusercontent.com/kofrahq/kofra/main/docs/images/vscode-ext-detail-dark.png)
 
 ## Getting started
 

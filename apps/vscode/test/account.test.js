@@ -13,9 +13,17 @@ test("store details: name, logo made absolute under the store's path, and sign-i
     : json(200, { password: true, ldap: { label: "AD" }, oidc: null })();
   const info = await storeInfo("https://h.example.com/store/", { fetchImpl });
   assert.deepEqual(info, {
-    server: "https://h.example.com/store", name: "Acme", tagline: null, logoUrl: "https://h.example.com/store/brand/logo?v=1",
+    server: "https://h.example.com/store", name: "Acme", tagline: null, logoUrl: "https://h.example.com/store/brand/logo?v=1", brand: null,
     requireSignIn: true, methods: { password: true, ldap: "AD", oidc: null },
   });
+});
+
+test("store details carry the store's brand colour, and only a real colour", async () => {
+  const withTheme = (primary) => async (url) => String(url).endsWith("/api/v1/store")
+    ? json(200, { name: "Acme", theme: { colors: { primary } } })()
+    : json(200, {})();
+  assert.equal((await storeInfo("https://h.example.com", { fetchImpl: withTheme("#B45309") })).brand, "#B45309");
+  assert.equal((await storeInfo("https://h.example.com", { fetchImpl: withTheme("red; background: url(x)") })).brand, null);
 });
 
 test("a store that isn't set up, or isn't a store, says so", async () => {
