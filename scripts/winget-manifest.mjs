@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const ID = "Kofra.KofraDesktop";
-const REPO = "https://github.com/vineetjk/kofra";
+const REPO = "https://github.com/kofrahq/kofra";
 const SCHEMA = "1.12.0";
 // Kofra Desktop's MSI keeps this upgrade code across versions (apps/desktop-rs/src-tauri/tauri.conf.json).
 const UPGRADE_CODE = "{6F1F4A76-8A0C-4F8E-9F55-1C2C6E7D9A31}";
@@ -46,7 +46,7 @@ ManifestVersion: ${SCHEMA}
 Publisher: Kofra
 PublisherUrl: ${REPO}
 PublisherSupportUrl: ${REPO}/issues
-PrivacyUrl: https://vineetjk.github.io/kofra/privacy
+PrivacyUrl: https://kofrahq.github.io/kofra/privacy
 PackageName: Kofra Desktop
 PackageUrl: ${REPO}
 License: MIT
@@ -67,7 +67,7 @@ Tags:
 ReleaseNotesUrl: ${REPO}/releases/tag/v${version}
 Documentations:
   - DocumentLabel: Documentation
-    DocumentUrl: https://vineetjk.github.io/kofra/use/desktop
+    DocumentUrl: https://kofrahq.github.io/kofra/use/desktop
 ManifestType: defaultLocale
 ManifestVersion: ${SCHEMA}
 `;

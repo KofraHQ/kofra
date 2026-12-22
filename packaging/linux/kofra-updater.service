@@ -1,6 +1,6 @@
 [Unit]
 Description=Install a Kofra update requested by an administrator
-Documentation=https://github.com/vineetjk/kofra
+Documentation=https://github.com/kofrahq/kofra
 
 [Service]
 Type=oneshot

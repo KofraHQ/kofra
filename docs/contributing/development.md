@@ -9,7 +9,7 @@
 ## Run it
 
 ```bash
-git clone https://github.com/vineetjk/kofra && cd kofra
+git clone https://github.com/kofrahq/kofra && cd kofra
 npm ci
 npm run dev:demo      # http://localhost:8080 with sample data; reloads on change
 ```

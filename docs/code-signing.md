@@ -12,7 +12,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 From the first release after the SignPath Foundation approves Kofra, the Windows installers of
 each release are signed: the Kofra server installer (`.msi`) and the
 Kofra Desktop installers (`.msi` and setup `.exe`). Earlier releases are not signed. They are built from this repository's source
-by the GitHub Actions [release workflow](https://github.com/vineetjk/kofra/blob/main/.github/workflows/release.yml),
+by the GitHub Actions [release workflow](https://github.com/kofrahq/kofra/blob/main/.github/workflows/release.yml),
 and every signing request is approved by hand before a release is published.
 
 Only files built from Kofra's own source are signed. Third-party programs that ship inside an
@@ -41,4 +41,4 @@ SDK sends usage and crash reports only to your own Kofra store. The [privacy pag
 ## Reporting a problem
 
 If you think a signed Kofra file is malicious or was not built from this repository, please report
-it privately through [GitHub security advisories](https://github.com/vineetjk/kofra/security/advisories/new).
+it privately through [GitHub security advisories](https://github.com/kofrahq/kofra/security/advisories/new).

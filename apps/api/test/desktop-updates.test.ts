@@ -4,7 +4,7 @@ import { parseManifest } from "../src/desktop-updates.js";
 import { updateList } from "../../../scripts/desktop-update-list.mjs";
 import { freshApp } from "./helpers.js";
 
-const D = "https://github.com/vineetjk/kofra/releases/download/v0.6.0/";
+const D = "https://github.com/kofrahq/kofra/releases/download/v0.6.0/";
 const files = ["kofra-desktop-0.6.0-win-x64.exe", "kofra-desktop-0.6.0-win-x64.msi", "kofra-desktop-0.6.0-linux-x86_64.AppImage", "kofra-desktop-0.6.0-mac-universal.app.tar.gz"];
 const list = {
   version: "0.6.0",

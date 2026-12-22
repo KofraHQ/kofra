@@ -3,7 +3,7 @@ import { api, crateMark, desktop, esc, icon, storeOrigin, toast } from "/assets/
 export async function render(view, ctx) {
   ctx.setTitle("Kofra Desktop");
   ctx.setCrumbs([["Kofra Desktop"]]);
-  const DOCS = "https://vineetjk.github.io/kofra/download";
+  const DOCS = "https://kofrahq.github.io/kofra/download";
   const info = desktop ? await desktop.info() : null;
   let offer = { url: undefined, downloads: null };
   if (!desktop) { try { offer = await api("/api/v1/store/desktop"); } catch { /* the buttons fall back to the docs */ } }

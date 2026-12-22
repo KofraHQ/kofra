@@ -3,7 +3,7 @@
 ## Install
 
 Download `kofra-<version>-x64.msi` from the
-[Releases page](https://github.com/vineetjk/kofra/releases) and run it as an administrator, or
+[Releases page](https://github.com/kofrahq/kofra/releases) and run it as an administrator, or
 install silently:
 
 ```powershell

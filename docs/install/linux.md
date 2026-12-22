@@ -3,7 +3,7 @@
 ## Install
 
 Download `kofra_<version>_amd64.deb` (or `_arm64.deb` for ARM servers) from the
-[Releases page](https://github.com/vineetjk/kofra/releases) and install it:
+[Releases page](https://github.com/kofrahq/kofra/releases) and install it:
 
 ```bash
 sudo apt install ./kofra_0.1.0_amd64.deb

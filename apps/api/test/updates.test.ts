@@ -10,7 +10,7 @@ import { compareVersions, packageName, readStatus, requestFile } from "../src/up
 import { freshApp, setupStore, userAgent } from "./helpers.js";
 
 const release = (tag: string, assets: Record<string, string> = {}) => ({
-  tag_name: tag, html_url: `https://github.com/vineetjk/kofra/releases/tag/${tag}`, body: "- Faster uploads", published_at: "2026-12-01T00:00:00Z", draft: false, prerelease: false,
+  tag_name: tag, html_url: `https://github.com/kofrahq/kofra/releases/tag/${tag}`, body: "- Faster uploads", published_at: "2026-12-01T00:00:00Z", draft: false, prerelease: false,
   assets: Object.keys(assets).map((name) => ({ name, browser_download_url: assets[name] })),
 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -121,7 +121,7 @@ describe("apply-update", () => {
   const sha = (b: string) => createHash("sha256").update(b).digest("hex");
   const BODY = "pretend this is a .deb";
   const FILE = process.arch === "arm64" ? "kofra_0.2.0_arm64.deb" : "kofra_0.2.0_amd64.deb";
-  const BASE = "https://github.com/vineetjk/kofra/releases/download/v0.2.0/";
+  const BASE = "https://github.com/kofrahq/kofra/releases/download/v0.2.0/";
   const FIELDS = `Package: kofra\nVersion: 0.2.0\nArchitecture: ${process.arch === "arm64" ? "arm64" : "amd64"}\n`;
   const fast = { limits: { startMs: 4000 }, sleep: async () => {} };
 

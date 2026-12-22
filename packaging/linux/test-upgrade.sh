@@ -34,7 +34,7 @@ state() { dpkg-query -W -f='${db:Status-Abbrev}${Version}' kofra 2>/dev/null | t
 no_answer() { timeout 300 "$@" < <(sleep 900); }
 
 step "1. Install the published $OLD package"
-curl -fsSL -o "$OUT/old.deb" "https://github.com/vineetjk/kofra/releases/download/v$OLD/kofra_${OLD}_amd64.deb"
+curl -fsSL -o "$OUT/old.deb" "https://github.com/kofrahq/kofra/releases/download/v$OLD/kofra_${OLD}_amd64.deb"
 dpkg -i "$OUT/old.deb"
 up
 old_token="$(sed -n 's/^KOFRA_SETUP_TOKEN=//p' "$ENV")"

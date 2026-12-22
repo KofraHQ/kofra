@@ -4,7 +4,7 @@ version = "0.6.0"
 description = "Kofra Desktop: install and update apps from your organisation's Kofra store"
 authors = ["Vineet Karni"]
 license = "MIT"
-repository = "https://github.com/vineetjk/kofra"
+repository = "https://github.com/kofrahq/kofra"
 edition = "2021"
 rust-version = "1.92"
 

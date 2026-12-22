@@ -1,6 +1,6 @@
 import { defineConfig } from "vitepress";
 
-const repo = "https://github.com/vineetjk/kofra";
+const repo = "https://github.com/kofrahq/kofra";
 
 export default defineConfig({
   title: "Kofra",
@@ -182,6 +182,6 @@ export default defineConfig({
     editLink: { pattern: `${repo}/edit/main/docs/:path`, text: "Edit this page on GitHub" },
     search: { provider: "local" },
     outline: { level: [2, 3] },
-    footer: { message: `Kofra: your own app store. · <a href="/kofra/code-signing">Code signing policy</a> · <a href="/kofra/privacy">Privacy</a>`, copyright: `<a href="${repo}">github.com/vineetjk/kofra</a>` },
+    footer: { message: `Kofra: your own app store. · <a href="/kofra/code-signing">Code signing policy</a> · <a href="/kofra/privacy">Privacy</a>`, copyright: `<a href="${repo}">github.com/kofrahq/kofra</a>` },
   },
 });

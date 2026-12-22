@@ -6,9 +6,9 @@
 import { withBase } from "vitepress";
 import { computed, onMounted, ref } from "vue";
 
-const REPO = "vineetjk/kofra";
+const REPO = "kofrahq/kofra";
 const RELEASES = `https://github.com/${REPO}/releases`;
-const IMAGE = "ghcr.io/vineetjk/kofra";
+const IMAGE = "ghcr.io/kofrahq/kofra";
 
 interface Asset { name: string; size: number; browser_download_url: string; download_count: number }
 interface Release { tag_name: string; name: string | null; html_url: string; published_at: string; prerelease: boolean; draft: boolean; assets: Asset[] }
