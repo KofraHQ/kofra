@@ -147,6 +147,7 @@ export default defineConfig({
           { text: "Teams and private apps", link: "/admin/teams" },
           { text: "Approvals and approval flows", link: "/admin/review" },
           { text: "Source code and code scanning", link: "/admin/code-scanning" },
+          { text: "Import from a folder", link: "/admin/folder-import" },
           { text: "Featuring apps", link: "/admin/featuring" },
           { text: "Announcements", link: "/admin/announcements" },
           { text: "Audit log", link: "/admin/audit" },
