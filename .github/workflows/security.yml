@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p reports
           ~/go/bin/gitleaks git --redact --no-banner --report-format sarif --report-path reports/gitleaks.sarif .
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always() && hashFiles('reports/gitleaks.sarif') != ''
         with:
           sarif_file: reports/gitleaks.sarif
@@ -128,7 +128,7 @@ jobs:
       - name: List the findings in the log
         if: always() && hashFiles('reports/image-grype.sarif') != ''
         run: jq -r '.runs[].results[] | "\(.level)\t\(.ruleId)\t\(.message.text | split("\n")[0])"' reports/image-grype.sarif | sort -u
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always() && hashFiles('reports/image-grype.sarif') != ''
         with:
           sarif_file: reports/image-grype.sarif
