@@ -36,7 +36,7 @@ The server can't approve releases, change settings or manage people: tokens neve
 1. **Node.js 22 or later** on the computer that runs your editor. Check with `node --version`.
 2. **The server file.** Download `kofra-mcp-<version>.mjs` from the [Download page](/download#mcp-server) and keep
    it somewhere stable, such as `~/.kofra/kofra-mcp.mjs`. It's also in the repository at
-   [`integrations/mcp/kofra-mcp.mjs`](https://github.com/vineetjk/kofra/blob/main/integrations/mcp/kofra-mcp.mjs).
+   [`integrations/mcp/kofra-mcp.mjs`](https://github.com/kofrahq/kofra/blob/main/integrations/mcp/kofra-mcp.mjs).
 3. **An API token.** In your store, open **Account → API tokens** and create one named after where it's used (for
    example *MCP: work laptop*). Choose **Publish and read** to publish, or **Read only** if the assistant should
    only look things up.

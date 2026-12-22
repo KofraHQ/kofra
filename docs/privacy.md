@@ -62,4 +62,4 @@ points it at an internal copy. That request carries no information about the sto
 
 ## Contact
 
-Questions about Kofra's software, or about this page, go to [GitHub issues](https://github.com/vineetjk/kofra/issues).
+Questions about Kofra's software, or about this page, go to [GitHub issues](https://github.com/kofrahq/kofra/issues).

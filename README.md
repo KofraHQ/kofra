@@ -10,13 +10,13 @@ Kofra is a self-hosted, white-label app store for the tools your organisation bu
 Publish installers from CI or the browser, check them before anyone installs them,<br>
 and let people get the right build for their device from one trusted place.
 
-[![CI](https://github.com/vineetjk/kofra/actions/workflows/ci.yml/badge.svg)](https://github.com/vineetjk/kofra/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/vineetjk/kofra?include_prereleases&sort=semver&label=release)](https://github.com/vineetjk/kofra/releases)
+[![CI](https://github.com/kofrahq/kofra/actions/workflows/ci.yml/badge.svg)](https://github.com/kofrahq/kofra/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/kofrahq/kofra?include_prereleases&sort=semver&label=release)](https://github.com/kofrahq/kofra/releases)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-yes-172033)
 ![Platforms](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20Windows%20%C2%B7%20Docker-D97706)
-[![Install Kofra for VS Code](https://img.shields.io/visual-studio-marketplace/v/kofra.kofra?label=Install%20in%20VS%20Code&color=B45309)](https://vineetjk.github.io/kofra/vscode)
+[![Install Kofra for VS Code](https://img.shields.io/visual-studio-marketplace/v/kofra.kofra?label=Install%20in%20VS%20Code&color=B45309)](https://kofrahq.github.io/kofra/vscode)
 
-[**Documentation**](https://vineetjk.github.io/kofra/) · [**Try it in one command**](#install) · [**Publish an app**](#publish-an-app) · [**Roadmap**](https://vineetjk.github.io/kofra/roadmap) · [**Code signing policy**](https://vineetjk.github.io/kofra/code-signing)
+[**Documentation**](https://kofrahq.github.io/kofra/) · [**Try it in one command**](#install) · [**Publish an app**](#publish-an-app) · [**Roadmap**](https://kofrahq.github.io/kofra/roadmap) · [**Code signing policy**](https://kofrahq.github.io/kofra/code-signing)
 
 <br>
 
@@ -73,7 +73,7 @@ Kofra gives you an app store of your own:
   with checksums verified before anything runs
 - **[Kofra for VS Code](https://marketplace.visualstudio.com/items?itemName=kofra.kofra)** on the Visual Studio
   Marketplace: browse, install and update your store's extensions from the editor
-  ([open it in VS Code](https://vineetjk.github.io/kofra/vscode))
+  ([open it in VS Code](https://kofrahq.github.io/kofra/vscode))
 - **Install with pip, apt and dnf** from the store's own package repositories
 - Star ratings, reviews and likes
 - Everyone starts as a member; people **apply for developer access** to publish
@@ -158,7 +158,7 @@ a built-in database.
 **Docker, in one command**
 
 ```bash
-docker run -d --name kofra -p 8080:8080 -v kofra-data:/var/lib/kofra ghcr.io/vineetjk/kofra:latest
+docker run -d --name kofra -p 8080:8080 -v kofra-data:/var/lib/kofra ghcr.io/kofrahq/kofra:latest
 docker logs kofra   # shows the setup link
 ```
 
@@ -183,11 +183,11 @@ The installer starts the `kofra` service on port 8080 and prints a setup link.
 Run `kofra-<version>-x64.msi`. Kofra installs as a Windows service. The setup link is in
 `C:\ProgramData\Kofra\data\setup-link.txt`.
 
-Installers are on the [Releases](https://github.com/vineetjk/kofra/releases) page. Open the
+Installers are on the [Releases](https://github.com/kofrahq/kofra/releases) page. Open the
 setup link, name your store, pick a brand colour, create the admin account, and you're done.
 
 LDAP / Active Directory, single sign-on, HTTPS behind a proxy, external PostgreSQL, upgrades and backups are
-covered in the **[documentation](https://vineetjk.github.io/kofra/install/)**.
+covered in the **[documentation](https://kofrahq.github.io/kofra/install/)**.
 
 **Kofra Desktop on macOS**
 
@@ -200,7 +200,7 @@ brew install vineetjk/tap/kofra-desktop
 Or in one line, with a script that checks the download against the release's `SHA256SUMS` first:
 
 ```bash
-curl -fsSL https://vineetjk.github.io/kofra/install-macos.sh | sh
+curl -fsSL https://kofrahq.github.io/kofra/install-macos.sh | sh
 ```
 
 Or open the `.dmg` and drag **Kofra Desktop** to **Applications**. The Mac app isn't notarized by Apple yet, so
@@ -212,7 +212,7 @@ clear that flag for you.
 <summary><b>Try it with sample apps</b></summary>
 
 ```bash
-git clone https://github.com/vineetjk/kofra && cd kofra
+git clone https://github.com/kofrahq/kofra && cd kofra
 npm ci
 npm run dev:demo
 ```
@@ -231,7 +231,7 @@ per platform. Kofra shows which platform it detected for each file.
 `KOFRA_TOKEN`, and add one step after your build:
 
 ```yaml
-- uses: vineetjk/kofra/integrations/github-action@main
+- uses: kofrahq/kofra/integrations/github-action@main
   with:
     server: https://apps.example.com
     token: ${{ secrets.KOFRA_TOKEN }}
@@ -244,7 +244,7 @@ per platform. Kofra shows which platform it detected for each file.
 
 [`docs/examples/publish-msi-and-deb.yml`](docs/examples/publish-msi-and-deb.yml) is a complete
 workflow that builds an MSI and a `.deb` on every tag and publishes both. GitLab CI, Jenkins
-and plain scripts are covered in the **[publishing guide](https://vineetjk.github.io/kofra/publish/ci)**.
+and plain scripts are covered in the **[publishing guide](https://kofrahq.github.io/kofra/publish/ci)**.
 
 ## How it works
 
@@ -264,7 +264,7 @@ flowchart LR
   L[LDAP / Active Directory] -. sign-in and roles .-> K
 ```
 
-- One server process with a web UI and a [documented REST API](https://vineetjk.github.io/kofra/reference/api).
+- One server process with a web UI and a [documented REST API](https://kofrahq.github.io/kofra/reference/api).
 - A built-in PostgreSQL (embedded) keeps apps, releases, reviews and statistics. Uploaded files
   are stored on disk, addressed by their SHA-256.
 - Visitors' platforms come from browser client hints and the user agent. Files' platforms come
@@ -272,19 +272,19 @@ flowchart LR
 
 ## Documentation
 
-The full documentation is at **[vineetjk.github.io/kofra](https://vineetjk.github.io/kofra/)**:
+The full documentation is at **[kofrahq.github.io/kofra](https://kofrahq.github.io/kofra/)**:
 
 | Section | What's in it |
 | --- | --- |
-| [Getting started](https://vineetjk.github.io/kofra/guide/introduction) | What Kofra is, a two-minute quick start, and the concepts |
-| [Install](https://vineetjk.github.io/kofra/install/) | `.deb`, `.msi`, Docker, from source, first-run setup |
-| [Configure](https://vineetjk.github.io/kofra/configure/settings) | Settings reference, LDAP / Active Directory, single sign-on, HTTPS, PostgreSQL, the AI assistant |
-| [Operate](https://vineetjk.github.io/kofra/operate/upgrades) | Upgrades, backups, command line, troubleshooting |
-| [Publishing](https://vineetjk.github.io/kofra/publish/) | Browser, GitHub Actions and other CI, platform detection, tokens |
-| [Telemetry](https://vineetjk.github.io/kofra/telemetry/) | JavaScript and Python SDKs, the HTTP API, examples for .NET, C++, Go and firmware, the Insights console |
-| [Kofra Desktop](https://vineetjk.github.io/kofra/use/desktop) | Installing apps in one click, updates, deployment |
-| [Administration](https://vineetjk.github.io/kofra/admin/people) | People and roles, teams, approval flows and the network check, source code and code scanning, featuring apps, announcements, settings |
-| [REST API](https://vineetjk.github.io/kofra/reference/api) | Every endpoint, authentication, errors |
+| [Getting started](https://kofrahq.github.io/kofra/guide/introduction) | What Kofra is, a two-minute quick start, and the concepts |
+| [Install](https://kofrahq.github.io/kofra/install/) | `.deb`, `.msi`, Docker, from source, first-run setup |
+| [Configure](https://kofrahq.github.io/kofra/configure/settings) | Settings reference, LDAP / Active Directory, single sign-on, HTTPS, PostgreSQL, the AI assistant |
+| [Operate](https://kofrahq.github.io/kofra/operate/upgrades) | Upgrades, backups, command line, troubleshooting |
+| [Publishing](https://kofrahq.github.io/kofra/publish/) | Browser, GitHub Actions and other CI, platform detection, tokens |
+| [Telemetry](https://kofrahq.github.io/kofra/telemetry/) | JavaScript and Python SDKs, the HTTP API, examples for .NET, C++, Go and firmware, the Insights console |
+| [Kofra Desktop](https://kofrahq.github.io/kofra/use/desktop) | Installing apps in one click, updates, deployment |
+| [Administration](https://kofrahq.github.io/kofra/admin/people) | People and roles, teams, approval flows and the network check, source code and code scanning, featuring apps, announcements, settings |
+| [REST API](https://kofrahq.github.io/kofra/reference/api) | Every endpoint, authentication, errors |
 
 The site is built from [`docs/`](docs) with VitePress: `npm run docs:dev` previews it locally.
 
@@ -321,7 +321,7 @@ Release with `SHA256SUMS` and the scan's reports.
 
 Issues and pull requests are welcome, and [CONTRIBUTING.md](CONTRIBUTING.md) has how to get
 started. For anything larger than a fix, please open an issue first so we can agree on the approach. Run `npm test` and `npm run typecheck` before sending a
-pull request, and keep UI changes within the [UI rules](https://vineetjk.github.io/kofra/contributing/ui-rules): colours, fonts and
+pull request, and keep UI changes within the [UI rules](https://kofrahq.github.io/kofra/contributing/ui-rules): colours, fonts and
 radii come from the store theme (`--kofra-*` CSS variables), and every weight and colour has a
 stated reason.
 

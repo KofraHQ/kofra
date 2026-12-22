@@ -4,7 +4,7 @@ Use this on systems without a package, or to run a build of your own. You need N
 newer.
 
 ```bash
-git clone https://github.com/vineetjk/kofra && cd kofra
+git clone https://github.com/kofrahq/kofra && cd kofra
 npm ci
 npm run build
 KOFRA_DATA_DIR=/srv/kofra node dist/kofra/server.mjs serve

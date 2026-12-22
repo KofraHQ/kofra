@@ -9,15 +9,15 @@ All notable changes to Kofra. Versions follow [Semantic Versioning](https://semv
   platforms and categories from the folder and file names, shows what it found, and imports what you pick, through review
   by default. A place can be watched so new installers are imported every 10 minutes. S3 and SMB are read directly,
   without mounting; their keys and passwords are stored encrypted and never shown. Set `KOFRA_IMPORT_DIRS` for folders
-  on the server. SMB shares need the new SMB add-on on Linux: the Docker image `ghcr.io/vineetjk/kofra:smb`, or
+  on the server. SMB shares need the new SMB add-on on Linux: the Docker image `ghcr.io/kofrahq/kofra:smb`, or
   `apt install smbclient` (the `.deb` suggests it); Windows servers read shares without it. See
-  [Import from a folder](https://vineetjk.github.io/kofra/admin/folder-import).
+  [Import from a folder](https://kofrahq.github.io/kofra/admin/folder-import).
 - **Platform logos.** Windows, macOS, iOS, Linux, Android and Python show their logos wherever the store and
   Kofra Desktop name a platform: filters, cards, app pages and downloads. To show macOS and iOS without Apple's logo,
   set `APPLE_LOGO` to `false`. Credits are in `NOTICE.md` and Kofra Desktop's settings.
 - **Open and uninstall in Kofra Desktop.** An installed app's button says **Open**, and **…** beside it can install it
   again, show where it's installed, or uninstall it. See
-  [Kofra Desktop](https://vineetjk.github.io/kofra/use/desktop#open-and-uninstall).
+  [Kofra Desktop](https://kofrahq.github.io/kofra/use/desktop#open-and-uninstall).
 - **Clearer app buttons.** **Get** is filled, **Open** is outlined with a tick, and **View** is plain text with an
   arrow, in the store and Kofra Desktop, so an app you have no longer looks like one you can get.
 - One database migration, `0021_folder_import`, applied automatically at start.

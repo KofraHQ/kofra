@@ -32,7 +32,7 @@ Maintainer: Kofra maintainers <kofra@users.noreply.github.com>
 Installed-Size: ${SIZE}
 Depends: adduser, ca-certificates
 Suggests: smbclient
-Homepage: https://github.com/vineetjk/kofra
+Homepage: https://github.com/kofrahq/kofra
 Description: Self-hosted app store for teams and organisations
  Kofra is a white-label app store you run yourself. Publish Windows, Linux,
  macOS and Android apps, VS Code extensions, Python packages and firmware

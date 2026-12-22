@@ -1,14 +1,14 @@
 #!/bin/sh
 # Installs the latest Kofra Desktop on macOS from the GitHub release.
 #
-#   curl -fsSL https://vineetjk.github.io/kofra/install-macos.sh | sh
+#   curl -fsSL https://kofrahq.github.io/kofra/install-macos.sh | sh
 #
 # It downloads the .dmg and the release's SHA256SUMS, checks the .dmg against it, copies
 # "Kofra Desktop.app" to /Applications (replacing an older copy) and clears the quarantine flag, so
 # macOS doesn't stop the first launch. Nothing else on the Mac is changed.
 set -eu
 
-REPO="vineetjk/kofra"
+REPO="kofrahq/kofra"
 APP="Kofra Desktop.app"
 DEST="/Applications"
 

@@ -63,7 +63,7 @@ export async function render(view, ctx) {
 
       <section class="card panel" id="storage"><div class="panel-head"><h2>File storage</h2></div>
         <p>${s.storage?.kind === "s3" ? `Release files are kept in the S3 bucket <b>${esc(s.storage.bucket)}</b>${s.storage.endpoint ? ` at ${esc(s.storage.endpoint)}` : ""}.` : "Release files are kept on this server's disk."}</p>
-        <p class="help">This is set in the settings file. See <a href="https://vineetjk.github.io/kofra/configure/storage" target="_blank" rel="noopener">File storage</a> for S3, MinIO and other S3-compatible services.</p>
+        <p class="help">This is set in the settings file. See <a href="https://kofrahq.github.io/kofra/configure/storage" target="_blank" rel="noopener">File storage</a> for S3, MinIO and other S3-compatible services.</p>
       </section>
       <div class="form-actions settings-save"><span class="help">Changes apply to everyone as soon as you save.</span><button class="btn btn-primary" type="submit">Save settings</button></div>
     </form>

@@ -38,10 +38,10 @@ brew install vineetjk/tap/kofra-desktop
 the app to Applications and clears the quarantine flag, saying what it does as it goes:
 
 ```bash
-curl -fsSL https://vineetjk.github.io/kofra/install-macos.sh | sh
+curl -fsSL https://kofrahq.github.io/kofra/install-macos.sh | sh
 ```
 
-[Read the script](https://github.com/vineetjk/kofra/blob/main/docs/public/install-macos.sh) before you run it.
+[Read the script](https://github.com/kofrahq/kofra/blob/main/docs/public/install-macos.sh) before you run it.
 
 **Or from the disk image.** Open the `.dmg` and drag **Kofra Desktop** to **Applications**. The Mac app isn't
 notarized by Apple yet, so the first time you open it macOS says it can't check it for malware. To open it:

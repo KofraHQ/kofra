@@ -1,6 +1,6 @@
 [Unit]
 Description=Kofra self-hosted app store
-Documentation=https://github.com/vineetjk/kofra
+Documentation=https://github.com/kofrahq/kofra
 After=network-online.target
 Wants=network-online.target
 

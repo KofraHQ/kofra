@@ -701,7 +701,7 @@ export function settings(page, { signIn, signOut, changeStore }) {
   });
   page.querySelector("#in")?.addEventListener("click", signIn);
   page.querySelector("#out")?.addEventListener("click", signOut);
-  page.querySelector("#docs").onclick = () => invoke("open_external", { url: "https://vineetjk.github.io/kofra/use/desktop" });
+  page.querySelector("#docs").onclick = () => invoke("open_external", { url: "https://kofrahq.github.io/kofra/use/desktop" });
   page.querySelectorAll("#seg button").forEach((btn) => (btn.onclick = async () => {
     await invoke("set_appearance", { appearance: btn.dataset.mode });
     state.boot.appearance = btn.dataset.mode;

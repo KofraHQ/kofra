@@ -21,7 +21,7 @@ hero:
       link: /install/
     - theme: alt
       text: View on GitHub
-      link: https://github.com/vineetjk/kofra
+      link: https://github.com/kofrahq/kofra
 
 features:
   - title: Any kind of app

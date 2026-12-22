@@ -1,14 +1,14 @@
 # Kofra for VS Code
 
 **Your organisation's private extensions, in VS Code's sidebar.** Browse, install and update the extensions in your
-company's [Kofra](https://github.com/vineetjk/kofra) store without downloading `.vsix` files or hunting through chat
+company's [Kofra](https://github.com/kofrahq/kofra) store without downloading `.vsix` files or hunting through chat
 threads for the latest version.
 
-![Installing Kofra in VS Code, connecting to a store, then installing and updating its extensions](https://raw.githubusercontent.com/vineetjk/kofra/main/docs/images/vscode-ext-demo.gif)
+![Installing Kofra in VS Code, connecting to a store, then installing and updating its extensions](https://raw.githubusercontent.com/kofrahq/kofra/main/docs/images/vscode-ext-demo.gif)
 
 > **You need a Kofra store to use this.** Kofra is a free, self-hosted app store that organisations run on their own
 > network. If your team already has one, you only need its address. If not, see
-> [Kofra on GitHub](https://github.com/vineetjk/kofra) to set one up. The extension does nothing until you connect it.
+> [Kofra on GitHub](https://github.com/kofrahq/kofra) to set one up. The extension does nothing until you connect it.
 
 ## Features
 
@@ -26,7 +26,7 @@ threads for the latest version.
 - **Private extensions stay private.** The store decides what you see: extensions limited to other teams don't appear.
 - **Works with stores under a path**, such as `https://example.com/store`, as well as on their own address.
 
-![An extension's page, with its README, versions and an Update button in the store's colour](https://raw.githubusercontent.com/vineetjk/kofra/main/docs/images/vscode-ext-detail-dark.png)
+![An extension's page, with its README, versions and an Update button in the store's colour](https://raw.githubusercontent.com/kofrahq/kofra/main/docs/images/vscode-ext-detail-dark.png)
 
 ## Getting started
 
@@ -40,7 +40,7 @@ threads for the latest version.
    - **Continue without signing in**, if your store is open to everyone.
    - **Use an API token instead**, if you'd rather paste a read-only token from the store.
 
-![Choosing how to sign in](https://raw.githubusercontent.com/vineetjk/kofra/main/docs/images/vscode-signin-choose.png)
+![Choosing how to sign in](https://raw.githubusercontent.com/kofrahq/kofra/main/docs/images/vscode-signin-choose.png)
 
 That's it: the store's extensions appear in the view. The store's logo, name and who you're signed in as show at the
 top.
@@ -94,9 +94,9 @@ Both are user settings: a workspace can't point the extension at a different sto
   VS Code's built-in update button, and they don't appear in the Extensions view's search box.
 - **VSCodium and other open-source builds.** These can use your store as their extension gallery directly, without
   this extension. See
-  [Use the store as your editor's extension gallery](https://vineetjk.github.io/kofra/use/vscode-registry).
+  [Use the store as your editor's extension gallery](https://kofrahq.github.io/kofra/use/vscode-registry).
 - **No Marketplace access at work?** Your store's admin can upload this extension's `.vsix` (from
-  [Kofra's releases](https://github.com/vineetjk/kofra/releases)) to the store itself. You then install and update it
+  [Kofra's releases](https://github.com/kofrahq/kofra/releases)) to the store itself. You then install and update it
   from there like any other extension.
 
 ## Troubleshooting
@@ -110,9 +110,9 @@ Both are user settings: a workspace can't point the extension at a different sto
 
 ## Links
 
-- [Kofra for VS Code documentation](https://vineetjk.github.io/kofra/use/vscode-extension)
-- [Kofra documentation](https://vineetjk.github.io/kofra/)
-- [Report a problem](https://github.com/vineetjk/kofra/issues)
-- [Changelog](https://github.com/vineetjk/kofra/blob/main/apps/vscode/CHANGELOG.md)
+- [Kofra for VS Code documentation](https://kofrahq.github.io/kofra/use/vscode-extension)
+- [Kofra documentation](https://kofrahq.github.io/kofra/)
+- [Report a problem](https://github.com/kofrahq/kofra/issues)
+- [Changelog](https://github.com/kofrahq/kofra/blob/main/apps/vscode/CHANGELOG.md)
 
-Kofra is open source under the [MIT licence](https://github.com/vineetjk/kofra/blob/main/LICENSE).
+Kofra is open source under the [MIT licence](https://github.com/kofrahq/kofra/blob/main/LICENSE).

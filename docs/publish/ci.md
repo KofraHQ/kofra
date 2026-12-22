@@ -12,7 +12,7 @@ app once in the browser first (see [Publish from the browser](./)).
 3. Add a step after your build:
 
 ```yaml
-- uses: vineetjk/kofra/integrations/github-action@main
+- uses: kofrahq/kofra/integrations/github-action@main
   with:
     server: https://apps.example.com
     token: ${{ secrets.KOFRA_TOKEN }}
@@ -60,16 +60,16 @@ publishes both as one release:
 ### Pinning the Action
 
 `@main` follows the latest Action. To pin it, use a release tag or a commit SHA, for example
-`vineetjk/kofra/integrations/github-action@v0.1.0`.
+`kofrahq/kofra/integrations/github-action@v0.1.0`.
 
 ## Any CI: the publish script
 
 The Action wraps
-[`publish.sh`](https://github.com/vineetjk/kofra/blob/main/integrations/github-action/publish.sh),
+[`publish.sh`](https://github.com/kofrahq/kofra/blob/main/integrations/github-action/publish.sh),
 which needs only bash and curl, so it runs in any CI:
 
 ```bash
-curl -fsSLo publish.sh https://raw.githubusercontent.com/vineetjk/kofra/main/integrations/github-action/publish.sh
+curl -fsSLo publish.sh https://raw.githubusercontent.com/kofrahq/kofra/main/integrations/github-action/publish.sh
 KOFRA_SERVER=https://apps.example.com \
 KOFRA_TOKEN="$KOFRA_TOKEN" \
 KOFRA_APP=my-tool \
@@ -94,7 +94,7 @@ publish:
     - if: $CI_COMMIT_TAG
   script:
     - apk add --no-cache bash curl
-    - wget -qO publish.sh https://raw.githubusercontent.com/vineetjk/kofra/main/integrations/github-action/publish.sh
+    - wget -qO publish.sh https://raw.githubusercontent.com/kofrahq/kofra/main/integrations/github-action/publish.sh
     - KOFRA_SERVER=$KOFRA_SERVER KOFRA_TOKEN=$KOFRA_TOKEN KOFRA_APP=my-tool
       KOFRA_VERSION=$CI_COMMIT_TAG KOFRA_FILES="dist/*" bash publish.sh
 ```
@@ -109,7 +109,7 @@ stage('Publish') {
   steps {
     withCredentials([string(credentialsId: 'kofra-token', variable: 'KOFRA_TOKEN')]) {
       sh '''
-        curl -fsSLo publish.sh https://raw.githubusercontent.com/vineetjk/kofra/main/integrations/github-action/publish.sh
+        curl -fsSLo publish.sh https://raw.githubusercontent.com/kofrahq/kofra/main/integrations/github-action/publish.sh
         KOFRA_SERVER=https://apps.example.com KOFRA_APP=my-tool \
         KOFRA_VERSION="$TAG_NAME" KOFRA_FILES="dist/*" bash publish.sh
       '''
@@ -128,7 +128,7 @@ stage('Publish') {
   inputs:
     targetType: inline
     script: |
-      curl -fsSLo publish.sh https://raw.githubusercontent.com/vineetjk/kofra/main/integrations/github-action/publish.sh
+      curl -fsSLo publish.sh https://raw.githubusercontent.com/kofrahq/kofra/main/integrations/github-action/publish.sh
       KOFRA_SERVER=https://apps.example.com KOFRA_APP=my-tool \
       KOFRA_VERSION="$(Build.SourceBranchName)" KOFRA_FILES="dist/*" bash publish.sh
 ```

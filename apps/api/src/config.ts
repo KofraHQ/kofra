@@ -313,7 +313,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     installMethod: ["deb", "msi", "docker"].includes(get("KOFRA_INSTALL_METHOD") ?? "") ? (get("KOFRA_INSTALL_METHOD") as "deb" | "msi" | "docker") : "manual",
     updateCheck: bool("KOFRA_UPDATE_CHECK", true),
     importBuiltIn: bool("KOFRA_IMPORT_BUILTIN", true),
-    updateRepo: /^[\w.-]+\/[\w.-]+$/.test(get("KOFRA_UPDATE_REPO") ?? "") ? get("KOFRA_UPDATE_REPO")! : "vineetjk/kofra",
+    updateRepo: /^[\w.-]+\/[\w.-]+$/.test(get("KOFRA_UPDATE_REPO") ?? "") ? get("KOFRA_UPDATE_REPO")! : "kofrahq/kofra",
     scancentralClient: get("KOFRA_SCANCENTRAL_CLIENT")?.trim() || "scancentral",
     s3: s3Bucket && get("KOFRA_S3_ACCESS_KEY") && get("KOFRA_S3_SECRET_KEY")
       ? {

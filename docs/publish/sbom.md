@@ -28,7 +28,7 @@ tag-value aren't read yet; convert them to JSON first. The file can be up to 100
     path: .
     format: cyclonedx-json
     output-file: sbom.cdx.json
-- uses: vineetjk/kofra/integrations/github-action@main
+- uses: kofrahq/kofra/integrations/github-action@main
   with:
     server: https://apps.example.com
     token: ${{ secrets.KOFRA_TOKEN }}

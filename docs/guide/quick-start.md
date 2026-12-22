@@ -7,7 +7,7 @@ installing it on a server.
 
 ```bash
 docker run -d --name kofra -p 8080:8080 -e KOFRA_DEMO=1 \
-  -v kofra-data:/var/lib/kofra ghcr.io/vineetjk/kofra:latest
+  -v kofra-data:/var/lib/kofra ghcr.io/kofrahq/kofra:latest
 docker logs kofra
 ```
 
@@ -18,7 +18,7 @@ The log prints a **setup link**. Open it.
 You need [Node.js 22](https://nodejs.org) or newer.
 
 ```bash
-git clone https://github.com/vineetjk/kofra && cd kofra
+git clone https://github.com/kofrahq/kofra && cd kofra
 npm ci
 npm run dev:demo
 ```

@@ -54,7 +54,7 @@ The [GitHub Action](./ci#inputs) takes `rollout-percent` and `rollout-teams`, an
 reads `KOFRA_ROLLOUT_PERCENT` and `KOFRA_ROLLOUT_TEAMS`:
 
 ```yaml
-- uses: vineetjk/kofra/integrations/github-action@main
+- uses: kofrahq/kofra/integrations/github-action@main
   with:
     server: https://apps.example.com
     token: ${{ secrets.KOFRA_TOKEN }}

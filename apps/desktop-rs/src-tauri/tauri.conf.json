@@ -37,7 +37,7 @@
     "active": true,
     "targets": ["deb", "appimage", "msi", "nsis", "dmg", "app"],
     "publisher": "Kofra",
-    "homepage": "https://github.com/vineetjk/kofra",
+    "homepage": "https://github.com/kofrahq/kofra",
     "category": "Utility",
     "shortDescription": "Install and update apps from your Kofra store",
     "longDescription": "Kofra Desktop is your organisation's Kofra app store as a desktop app. Browse, install and update apps in one click, with checksums verified before anything runs.",
