@@ -45,7 +45,7 @@ jobs:
       run:
         working-directory: apps/desktop-rs/src-tauri
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Linux libraries for the webview and tray
         if: runner.os == 'Linux'
         run: |
