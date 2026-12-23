@@ -162,7 +162,8 @@ jobs:
           - { name: Linux, slug: linux, os: ubuntu-22.04, targets: "", args: "--bundles deb,appimage" }
           - { name: Windows, slug: windows, os: windows-latest, targets: "", args: "--bundles nsis,msi" }
           - { name: Windows ARM64, slug: windows-arm64, os: windows-latest, targets: aarch64-pc-windows-msvc, args: "--target aarch64-pc-windows-msvc --bundles nsis" }
-          - { name: macOS, slug: macos, os: macos-latest, targets: "aarch64-apple-darwin,x86_64-apple-darwin", args: "--target universal-apple-darwin --bundles app,dmg" }
+          # An Intel Mac: GitHub often has no Apple chip Mac free. The app is built for both kinds either way.
+          - { name: macOS, slug: macos, os: macos-26-intel, targets: "aarch64-apple-darwin,x86_64-apple-darwin", args: "--target universal-apple-darwin --bundles app,dmg" }
     defaults:
       run:
         shell: bash
