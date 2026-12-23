@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   DeclareArtifact,
@@ -69,7 +68,7 @@ artifacts:
 
 describe("setup request", () => {
   it("requires a long enough admin password", () => {
-    const r = SetupRequest.safeParse({ admin: { email: "a@example.com", password: randomBytes(3).toString("hex").slice(0, 5) }, store: { name: "Acme" } });
+    const r = SetupRequest.safeParse({ admin: { email: "a@example.com", password: "x".repeat(5) }, store: { name: "Acme" } });
     expect(r.success).toBe(false);
   });
 });
