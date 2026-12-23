@@ -2,7 +2,23 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
-## Unreleased
+## 0.7.0
+
+Stores can import installers in bulk from a folder, S3 bucket or SMB share, Kofra Desktop can open and uninstall apps,
+and Kofra has a new home at [github.com/KofraHQ/kofra](https://github.com/KofraHQ/kofra).
+
+**Before upgrading:**
+
+- **One database migration** (`0021_folder_import`), applied automatically at start. Back up the database first: going
+  back to 0.6.0 after it has run is not supported.
+- **Docker images have a new address.** From this release they are published as `ghcr.io/kofrahq/kofra`. The old
+  `ghcr.io/vineetjk/kofra` stays at 0.6.0, so change the image name in your compose file or `docker run` command.
+- **Kofra moved from `vineetjk/kofra` to `KofraHQ/kofra` on GitHub.** GitHub redirects the old repository address, so
+  installed stores still find updates. The documentation is now at
+  [kofrahq.github.io/kofra](https://kofrahq.github.io/kofra/), and its old address no longer works. If you set
+  `KOFRA_UPDATE_REPO` to `vineetjk/kofra`, change it to `kofrahq/kofra`.
+
+### Added
 
 - **Import from a folder, S3 bucket or SMB share.** Admins can bring installers from a NAS share laid out by platform
   and category, an S3 or S3-compatible bucket, or an SMB share into the store in one go: Kofra reads apps, versions,
@@ -18,9 +34,13 @@ All notable changes to Kofra. Versions follow [Semantic Versioning](https://semv
 - **Open and uninstall in Kofra Desktop.** An installed app's button says **Open**, and **…** beside it can install it
   again, show where it's installed, or uninstall it. See
   [Kofra Desktop](https://kofrahq.github.io/kofra/use/desktop#open-and-uninstall).
+
+### Changed
+
 - **Clearer app buttons.** **Get** is filled, **Open** is outlined with a tick, and **View** is plain text with an
   arrow, in the store and Kofra Desktop, so an app you have no longer looks like one you can get.
-- One database migration, `0021_folder_import`, applied automatically at start.
+- **The VS Code extension uses your store's brand colour** for its buttons and highlights. High contrast themes keep
+  VS Code's colours.
 
 ## 0.6.0
 

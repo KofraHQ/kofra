@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Install, Update and Update all use the store's brand colour, lightened in dark themes; high contrast themes keep
   VS Code's colours. **Install** is now a filled button, like **Get** in the store.
