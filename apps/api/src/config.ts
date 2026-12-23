@@ -184,6 +184,8 @@ export interface Config {
   updateRepo: string;
   /** The ScanCentral SAST client command, set on the server so the web console can't choose a program to run. */
   scancentralClient: string;
+  /** Fortify's sourceanalyzer command for scans on this server. Set on the server for the same reason. */
+  sourceanalyzer: string;
   /** With an external PostgreSQL and an old built-in database folder, copy the data across once. */
   importBuiltIn: boolean;
 }
@@ -315,6 +317,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     importBuiltIn: bool("KOFRA_IMPORT_BUILTIN", true),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test(get("KOFRA_UPDATE_REPO") ?? "") ? get("KOFRA_UPDATE_REPO")! : "kofrahq/kofra",
     scancentralClient: get("KOFRA_SCANCENTRAL_CLIENT")?.trim() || "scancentral",
+    sourceanalyzer: get("KOFRA_SOURCEANALYZER")?.trim() || "sourceanalyzer",
     s3: s3Bucket && get("KOFRA_S3_ACCESS_KEY") && get("KOFRA_S3_SECRET_KEY")
       ? {
           bucket: s3Bucket,

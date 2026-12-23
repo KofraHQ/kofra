@@ -65,7 +65,7 @@ Kofra exports the path at the revision the publisher picks, or the newest one, a
 
 ## The scanner
 
-Turn on **Scan before review** and choose one of three scanners.
+Turn on **Scan before review** and choose one of four scanners.
 
 ### Fortify SSC with ScanCentral SAST (on-premises)
 
@@ -93,6 +93,40 @@ Kofra uploads the snapshot to Fortify on Demand's API and polls until the static
 - **Settings for applications Kofra creates:** the owner, assessment type, entitlement, technology stack and language
   level IDs. Find them in the portal or ask your Fortify admin.
 
+### Fortify on this server (sourceanalyzer)
+
+Kofra runs Fortify's own analyzer, `sourceanalyzer`, on the Kofra server and reads its results file. You don't need SSC,
+ScanCentral or Fortify on Demand, and the code never leaves the server.
+
+Before you start:
+
+- Install **Fortify Static Code Analyzer** (now called OpenText SAST) on the Kofra server, with its license and
+  Rulepacks. The user Kofra runs as must be able to run it. The Kofra Docker image doesn't include it.
+- If `sourceanalyzer` isn't on the server's `PATH`, set `KOFRA_SOURCEANALYZER` to its full path, for example
+  `/opt/fortify/bin/sourceanalyzer`. It's a server setting, so nobody can change which program Kofra runs from the web
+  console.
+- Check the server's memory. Fortify scans can need many gigabytes, on top of what Kofra uses.
+- With several Kofra servers on one database, install it on all of them. Any of them can pick up a scan.
+
+| Setting | What it does |
+| --- | --- |
+| **Memory limit** | The most memory a scan may use, in GB (`-Xmx`). Empty lets Fortify decide from the server's memory |
+| **Time limit** | A scan that takes longer is stopped. The default is 240 minutes |
+| **Accept scans that leave out code that needs a build** | See below. Off by default |
+
+Each server runs one scan at a time; other releases wait as **Waiting to scan**. If the server restarts during a scan,
+the scan starts again.
+
+**Code that needs a build.** Kofra never builds publishers' code, so their build scripts don't run on your server.
+Fortify can't read C and C++ without a build, and it may leave out other compiled languages. It still reports success,
+so a release could pass without that code being looked at. Kofra compares the files Fortify read with the source code,
+and when compiled code is missing the release shows **Couldn't scan** with the names of some of the files. If you
+accept these scans, the release is judged on the rest, and publishers and reviewers see what was left out.
+
+**Severities** are Fortify Priority Order, worked out from each rule's impact, accuracy and probability and the issue's
+confidence. SSC and Audit Workbench use the same order, but their filters and audits can hide or change issues, so
+counts can differ.
+
 ### Test scanner
 
 A built-in checker for trying the flow. It looks for a few obvious problems, such as passwords written in the code,
@@ -104,6 +138,8 @@ By default, Kofra creates a Fortify application for each Kofra app and a version
 named from the templates: `{app}` is the app's name, `{slug}` its short name and `{version}` the release's version. Turn
 off **Create it in Fortify when it doesn't exist** to only use entries that exist already.
 
+Scans with Fortify on this server have no applications or versions, so this part doesn't apply to them.
+
 Under **Fortify entries for apps**, map a Kofra app to an existing Fortify application and version instead.
 
 ### The pass rule
@@ -114,7 +150,8 @@ default allows no Critical and no High issues. A release goes to review only whe
 ### Save and test
 
 **Save and test** saves the settings, then checks the address and credentials without starting a scan. It doesn't
-check that the ScanCentral client runs or that your Fortify on Demand IDs are right. GitLab's **Save and test** works
+check that the ScanCentral client runs or that your Fortify on Demand IDs are right. For Fortify on this server, it runs
+`sourceanalyzer -version`, which doesn't check the license. GitLab's **Save and test** works
 the same way.
 
 Kofra calls internal hosts such as an on-premises GitLab or SSC. It refuses cloud metadata and link-local addresses
@@ -141,4 +178,5 @@ on a test project before you turn on **Ask for the source code with every releas
 | SVN export, revisions and logins | Against a real SVN server |
 | Fortify SSC and ScanCentral | Against a stand-in SSC API and a stand-in `scancentral` command |
 | Fortify on Demand | Against a stand-in Fortify on Demand API |
+| Fortify on this server | Reading results: against results files from real Fortify scans. Running scans: against a stand-in `sourceanalyzer` command, not a licensed one |
 | Test scanner | Fully |

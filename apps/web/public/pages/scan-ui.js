@@ -50,6 +50,7 @@ export function reviewScanHTML(r) {
       ${countsHTML(s.counts, null)}
       ${s.ruleText ? `<span class="text-muted">Rule: ${esc(s.ruleText)}</span>` : ""}
     </div>
+    ${s.note ? `<p class="scan-summary-note">${icon("triangle-alert")}<span>${esc(s.note)}.</span></p>` : ""}
     <div class="scan-summary-foot">${sourceLine(s.source)}
       <span class="scan-links"><a class="btn btn-ghost btn-sm" href="/api/v1/releases/${r.id}/source" download>${icon("download")}<span>Source code</span></a>
       <button class="btn btn-ghost btn-sm" type="button" data-scan-report="${r.id}">${icon("file-code")}<span>Scan report</span></button>
@@ -90,8 +91,9 @@ export async function showScanReport(view, id, { canFix = false, onChange } = {}
       ${s ? statusBadge(s.status) : ""}</div>
     ${s ? `
     ${failed ? `<div class="alert alert-danger">${icon("circle-x")}<span>This version didn't meet the store's rule (${esc(s.ruleText ?? "")}), so it hasn't gone to review. Fix the issues below and send the new code; nothing else needs filling in again.</span></div>` : ""}
-    ${errored ? `<div class="alert alert-warning">${icon("triangle-alert")}<span>The scan couldn't run: ${esc(s.error ?? "unknown error")}</span></div>` : ""}
+    ${errored ? `<div class="alert alert-warning">${icon("triangle-alert")}<span>This code couldn't be scanned: ${esc(s.error ?? "unknown error")}</span></div>` : ""}
     ${s.status === "passed" ? `<div class="alert alert-success">${icon("circle-check")}<span>The code meets the store's rule (${esc(s.ruleText ?? "")}).</span></div>` : ""}
+    ${s.note ? `<div class="alert alert-warning">${icon("triangle-alert")}<span>${esc(s.note)}.</span></div>` : ""}
     <div class="scan-meta">${countsHTML(s.counts, s.rule)}${sourceLine(s.source)}</div>
     ${s.counts ? issuesHTML(s.issues) : ""}
     ${d.history.length ? `<details class="scan-history"><summary>Earlier scans (${d.history.length})</summary><ul>${d.history.map((h) => `<li>${statusBadge(h.status)}${countsHTML(h.counts, h.rule)}${sourceLine(h.source)}<span class="text-muted">${esc(timeAgo(h.startedAt))}</span></li>`).join("")}</ul></details>` : ""}`

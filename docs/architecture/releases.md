@@ -19,8 +19,8 @@ source code.
    it may contact, and the release gets an [SBOM](/publish/sbom), sent by the publisher or made by Kofra from lock
    files.
 3. **Code scan.** When the release has source code (from GitLab, SVN or a zip) and scanning is on, it goes to
-   **Scanning**. Fortify SSC with ScanCentral, Fortify on Demand or the built-in test scanner checks it against the
-   store's pass rule. A failure sends the report and an email to the publisher, who sends fixed code without filling
+   **Scanning**. Fortify (SSC with ScanCentral, on Demand, or `sourceanalyzer` on the server) or the built-in test
+   scanner checks it against the store's pass rule. A failure sends the report and an email to the publisher, who sends fixed code without filling
    in the form again.
 4. **Review.** If the app type's [approval flow](/admin/review#approval-flows) asks for it, the release waits in **In review** until
    each step is approved. Nobody can approve their own release, and a release can't be approved while its network

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Readable } from "node:stream";
@@ -11,6 +11,7 @@ import { Mailer, inBackground } from "./mail.js";
 import { outboundUrl } from "./outbound.js";
 import type { Db } from "./db.js";
 import { type SnapshotView, canSeeSource, fetchSource, latestSnapshot, saveSnapshot, sourceRequestOf } from "./source.js";
+import { ScanStopped, analyze, analyzerVersion, stopAnalyzers } from "./sourceanalyzer.js";
 import type { StoredFile } from "./storage.js";
 import { FileTooLargeError } from "./storage.js";
 import { policyOf } from "./store.js";
@@ -30,6 +31,8 @@ import { listZip, readZipEntry, safeEntryPath } from "./zip.js";
  *   - ssc: Fortify Software Security Center with ScanCentral SAST. Kofra runs the ScanCentral client on the source
  *     to submit it, follows the job in SSC, then reads the issues from the application version in SSC.
  *   - fod: Fortify on Demand. Kofra uploads the zip as a static scan of a release, follows it, then reads the issues.
+ *   - sca: Fortify's sourceanalyzer, installed on the Kofra server. Kofra runs it on the source itself and reads its
+ *     results file, so no SSC, ScanCentral or Fortify on Demand is needed.
  *   - test: a stand-in built into Kofra that reads the source for a few well-known problems (hard-coded passwords,
  *     eval, weak hashes…). It's only for trying the flow; it is not a security scan.
  */
@@ -44,7 +47,7 @@ export type Counts = Record<Severity, number>;
 
 export interface ScannerSettings {
   enabled: boolean;
-  provider: "ssc" | "fod" | "test";
+  provider: "ssc" | "fod" | "sca" | "test";
   rule: Rule;
   ssc?: { url: string; tokenSealed?: string; controllerUrl?: string; application: string; version: string; autoCreate: boolean; issueTemplate?: string };
   fod?: {
@@ -52,8 +55,17 @@ export interface ScannerSettings {
     /** What a new application and its static scan need in FoD. Only used when Kofra creates them. */
     setup?: { ownerId?: number; assessmentTypeId?: number; entitlementId?: number; technologyStackId?: number; languageLevelId?: number };
   };
+  sca?: ScaSettings;
   /** Apps an admin pointed at an existing Fortify entry, instead of the one Kofra names or creates. */
   mappings?: Mapping[];
+}
+
+export interface ScaSettings {
+  /** The most memory a scan may use. Left out, Fortify decides from the server's memory. */
+  memoryGb?: number;
+  timeoutMinutes: number;
+  /** Judge a scan even when Fortify left out code that it can only read during a build, such as C and C++. */
+  allowSkipped: boolean;
 }
 
 export interface Mapping { slug: string; application: string; version: string }
@@ -68,7 +80,7 @@ export async function scanningOn(ctx: Ctx): Promise<ScannerSettings | undefined>
   return s?.enabled ? s : undefined;
 }
 
-const PROVIDER_LABEL = { ssc: "Fortify (SSC with ScanCentral SAST)", fod: "Fortify on Demand", test: "Test scanner (not Fortify)" } as const;
+const PROVIDER_LABEL = { ssc: "Fortify (SSC with ScanCentral SAST)", fod: "Fortify on Demand", sca: "Fortify on this server (sourceanalyzer)", test: "Test scanner (not Fortify)" } as const;
 
 export function ruleText(r: Rule): string {
   const parts = SEVERITIES.filter((k) => r[k] !== null).map((k) => (r[k] === 0 ? `no ${cap(k)}` : `at most ${r[k]} ${cap(k)}`));
@@ -87,7 +99,7 @@ const Url = z.string().trim().max(500).regex(/^https?:\/\/[^\s/]+[^\s]*$/i, "Ent
 const Template = z.string().trim().min(1).max(200).regex(/^[^"\\]*$/, "Quotes and backslashes can't be used");
 const ScannerBody = z.object({
   enabled: z.boolean(),
-  provider: z.enum(["ssc", "fod", "test"]),
+  provider: z.enum(["ssc", "fod", "sca", "test"]),
   rule: z.object({ critical: Limit, high: Limit, medium: Limit, low: Limit }).default(DEFAULT_RULE),
   ssc: z.object({
     url: Url, token: z.string().max(4000).optional(), controllerUrl: z.union([Url, z.literal("")]).default(""),
@@ -102,6 +114,9 @@ const ScannerBody = z.object({
       technologyStackId: z.number().int().positive().optional(), languageLevelId: z.number().int().positive().optional(),
     }).default({}),
   }).optional(),
+  sca: z.object({
+    memoryGb: z.number().int().min(1).max(1024).optional(), timeoutMinutes: z.number().int().min(5).max(2880).default(240), allowSkipped: z.boolean().default(false),
+  }).optional(),
   mappings: z.array(z.object({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,80}$/), application: Template, version: Template }))
     .max(1000).default([]).refine((l) => new Set(l.map((m) => m.slug)).size === l.length, "An app is mapped twice"),
 });
@@ -109,7 +124,7 @@ const ScannerBody = z.object({
 /* ---------------- what scanners return ---------------- */
 
 export interface Issue { severity: string; category: string; file: string; line: number | null; message?: string; advice?: string }
-type Poll = { state: "running"; note?: string } | { state: "done"; counts: Counts; issues: Issue[]; reportUrl?: string } | { state: "error"; error: string };
+type Poll = { state: "running"; note?: string } | { state: "done"; counts: Counts; issues: Issue[]; reportUrl?: string; note?: string } | { state: "error"; error: string };
 
 interface Job { scanId: string; snapshotKey: string; slug: string; appName: string; version: string; state: Record<string, unknown>; mapping?: Mapping }
 
@@ -129,6 +144,23 @@ const countOf = (list: Issue[]): Counts => {
   for (const i of list) { const k = i.severity.toLowerCase() as Severity; if (k in c) c[k]++; }
   return c;
 };
+
+/** GitLab's archives put everything in one top folder (project-sha/); it isn't part of the file's path. */
+const inProject = (name: string) => (/^[^/]+-[0-9a-f]{40}\//.test(name) ? name.slice(name.indexOf("/") + 1) : name);
+
+/** Unpacks a snapshot into a folder and returns the names of its files. */
+async function unpack(ctx: Ctx, key: string, dir: string): Promise<string[]> {
+  const buf = await readAll((await ctx.storage.open(key)).stream);
+  const names: string[] = [];
+  for (const e of listZip(buf).values()) {
+    const name = safeEntryPath(e.name);
+    if (!name) continue;
+    await mkdir(dirname(join(dir, name)), { recursive: true });
+    await writeFile(join(dir, name), readZipEntry(buf, e, 512 * 1024 ** 2));
+    names.push(name);
+  }
+  return names;
+}
 
 async function readAll(stream: Readable): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -164,8 +196,7 @@ const testProvider = (ctx: Ctx): Provider => ({
     for (const e of listZip(buf).values()) {
       const name = safeEntryPath(e.name);
       if (!name || !TEXT.test(name) || e.size > 2 * 1024 ** 2 || /(^|\/)(node_modules|vendor|\.git)\//.test(name)) continue;
-      // GitLab's archives put everything in one top folder (project-sha/); it isn't part of the file's path.
-      const file = /^[^/]+-[0-9a-f]{40}\//.test(name) ? name.slice(name.indexOf("/") + 1) : name;
+      const file = inProject(name);
       const lines = readZipEntry(buf, e).toString("utf8").split(/\r?\n/);
       lines.forEach((text, i) => {
         for (const c of CHECKS) if (c.re.test(text)) issues.push({ severity: c.severity, category: c.category, file, line: i + 1, message: c.message, advice: c.advice });
@@ -394,16 +425,10 @@ function sscProvider(ctx: Ctx, cfg: NonNullable<ScannerSettings["ssc"]>): Provid
     },
     async submit(job) {
       const v = await versionId(job);
-      const buf = await readAll((await ctx.storage.open(job.snapshotKey)).stream);
       const dir = await mkdtemp(join(tmpdir(), "kofra-ssc-"));
       try {
         const src = join(dir, "src");
-        for (const e of listZip(buf).values()) {
-          const name = safeEntryPath(e.name);
-          if (!name) continue;
-          await mkdir(dirname(join(src, name)), { recursive: true });
-          await writeFile(join(src, name), readZipEntry(buf, e, 512 * 1024 ** 2));
-        }
+        await unpack(ctx, job.snapshotKey, src);
         const where = cfg.controllerUrl ? ["-url", cfg.controllerUrl] : ["-sscurl", ssc, "-ssctoken", token()];
         const out = await run([...where, "start", "-bt", "none", "-upload", "-application", v.app, "-version", v.ver, "-uptoken", token()], src);
         const jobToken = /token:\s*([0-9a-f-]{36})/i.exec(out)?.[1];
@@ -445,9 +470,52 @@ function sscProvider(ctx: Ctx, cfg: NonNullable<ScannerSettings["ssc"]>): Provid
   };
 }
 
+/* ---------------- Fortify's sourceanalyzer on this server ---------------- */
+
+/*
+ * Kofra unpacks the snapshot and runs sourceanalyzer on it, one scan at a time because each needs a lot of memory.
+ * The scan runs inside submit(), so it has no id to follow; step() keeps the row claimed while it runs, and a scan
+ * that a server restart cut short is started again.
+ *
+ * Nothing is built, so publishers' build scripts never run on the server. Fortify leaves out code it can only read
+ * during a build, C and C++ above all, and still reports success. Such a scan would pass without looking at that
+ * code, so it counts as "couldn't scan" unless an admin accepts it, and then the report names what was left out.
+ */
+const COMPILED = /\.(c|cc|cpp|cxx|m|mm|swift|cs|vb|java|kt|scala|go)$/i;
+
+function scaProvider(ctx: Ctx, cfg: ScaSettings): Provider {
+  return {
+    async test() {
+      const version = await analyzerVersion(ctx.config.sourceanalyzer);
+      return `sourceanalyzer runs on this server${version ? `: ${version}` : "."}`;
+    },
+    async submit(job) {
+      const dir = await realpath(await mkdtemp(join(tmpdir(), "kofra-sca-")));
+      try {
+        const src = join(dir, "src");
+        await mkdir(src);
+        const names = await unpack(ctx, job.snapshotKey, src);
+        const r = await analyze({ command: ctx.config.sourceanalyzer, memoryGb: cfg.memoryGb, timeoutMinutes: cfg.timeoutMinutes }, src, join(dir, "work"), `kofra-${job.scanId}`);
+        if (!r.files.length) throw new Error("Fortify found no code it can read in this source without a build");
+        const read = new Set(r.files.map((f) => f.toLowerCase()));
+        const skipped = names.filter((n) => COMPILED.test(n) && !/(^|\/)(node_modules|vendor|\.git)\//.test(n) && !read.has(n.toLowerCase())).map(inProject);
+        const note = skipped.length ? `Fortify left out ${skipped.length} source ${skipped.length === 1 ? "file" : "files"} that it can only read during a build${skipped.length > 3 ? ", such as" : ":"} ${skipped.slice(0, 3).join(", ")}` : undefined;
+        if (note && !cfg.allowSkipped) throw new Error(`${note}. An admin can accept scans like this in Code scanning, or use ScanCentral or Fortify on Demand instead.`);
+        const issues: Issue[] = sortIssues(r.issues.map((i) => ({ ...i, file: inProject(i.file) })));
+        const kept = issues.slice(0, MAX_ISSUES).map((i) => ({ ...i, message: i.message && plain(i.message).slice(0, 1000), advice: i.advice && plain(i.advice).slice(0, 2000) }));
+        return { externalId: `local-${job.scanId.slice(0, 8)}`, result: { state: "done", counts: countOf(issues), issues: kept, note } };
+      } finally {
+        await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch((err) => ctx.log?.warn({ err: String(err), dir }, "Couldn't remove a scan's temporary folder"));
+      }
+    },
+    async poll() { return { state: "error", error: "This scan didn't finish. Try it again." }; },
+  };
+}
+
 function providerFor(ctx: Ctx, s: ScannerSettings): Provider {
   if (s.provider === "test") return testProvider(ctx);
   if (s.provider === "fod") { if (!s.fod) throw new Error("Fortify on Demand isn't set up"); return fodProvider(ctx, s.fod); }
+  if (s.provider === "sca") return scaProvider(ctx, s.sca ?? { timeoutMinutes: 240, allowSkipped: false });
   if (!s.ssc) throw new Error("Fortify SSC isn't set up");
   return sscProvider(ctx, s.ssc);
 }
@@ -496,7 +564,7 @@ export function runScans(ctx: Ctx) {
 export function startScanTimer(app: FastifyInstance, ctx: Ctx) {
   const t = setInterval(() => runScans(ctx), POLL_MS);
   t.unref();
-  app.addHook("onClose", async () => clearInterval(t));
+  app.addHook("onClose", async () => { clearInterval(t); stopAnalyzers(); });
 }
 
 interface ScanRow {
@@ -521,7 +589,25 @@ async function step(ctx: Ctx, id: string) {
   let result: Poll;
   try {
     const p = providerFor(ctx, settings);
-    if (s.status === "queued") {
+    if (s.provider === "sca") {
+      // A scan that takes the server down with it, by using all its memory for example, isn't started forever.
+      const starts = Number(job.state.starts ?? 0);
+      if (starts >= 3) return fail("The server stopped during this scan three times, so it wasn't started again. The server may need more memory, or a lower memory limit in Code scanning.");
+      // The scan runs here and now, for minutes or hours. The row is claimed for two minutes at a time, so that no other
+      // server on the same database picks it up, and one that lost its server is due again soon.
+      const claimed = await ctx.db.one("UPDATE source_scans SET status = 'running', started_at = now(), next_poll_at = now() + interval '2 minutes', state = state || $2::jsonb WHERE id = $1 AND status IN ('queued', 'running') AND next_poll_at <= now() RETURNING id", [id, JSON.stringify({ starts: starts + 1 })]);
+      if (!claimed) return;
+      const beat = setInterval(() => {
+        ctx.db.query("UPDATE source_scans SET next_poll_at = now() + interval '2 minutes' WHERE id = $1 AND status = 'running'", [id]).catch((err) => ctx.log?.warn({ err: String(err) }, "Couldn't renew a code scan's claim"));
+      }, POLL_MS);
+      try {
+        const sent = await p.submit(job);
+        await ctx.db.query("UPDATE source_scans SET external_id = $2 WHERE id = $1", [id, sent.externalId]);
+        result = sent.result!;
+      } finally {
+        clearInterval(beat);
+      }
+    } else if (s.status === "queued") {
       const sent = await p.submit(job);
       await ctx.db.query("UPDATE source_scans SET status = 'running', external_id = $2, state = $3, report_url = $4, started_at = now(), next_poll_at = now() + interval '30 seconds' WHERE id = $1",
         [id, sent.externalId, { ...job.state, ...(sent.state ?? {}) }, sent.reportUrl ?? null]);
@@ -531,6 +617,7 @@ async function step(ctx: Ctx, id: string) {
       result = await p.poll({ ...job, externalId: s.external_id! });
     }
   } catch (err) {
+    if (err instanceof ScanStopped) return;
     return fail(String((err as Error).message ?? err));
   }
   if (result.state === "running") {
@@ -540,8 +627,8 @@ async function step(ctx: Ctx, id: string) {
   if (result.state === "error") return fail(result.error);
   const ok = passes(result.counts, settings.rule);
   await ctx.db.tx(async (db) => {
-    await db.query("UPDATE source_scans SET status = $2, counts = $3, issues = $4, rule = $5, report_url = coalesce($6, report_url), error = NULL, finished_at = now() WHERE id = $1",
-      [id, ok ? "passed" : "failed", result.counts, JSON.stringify(result.issues), settings.rule, result.reportUrl ?? null]);
+    await db.query("UPDATE source_scans SET status = $2, counts = $3, issues = $4, rule = $5, report_url = coalesce($6, report_url), state = state || $7::jsonb, error = NULL, finished_at = now() WHERE id = $1",
+      [id, ok ? "passed" : "failed", result.counts, JSON.stringify(result.issues), settings.rule, result.reportUrl ?? null, JSON.stringify(result.note ? { note: result.note } : {})]);
     if (s.release_state !== "scanning") return;
     const next = ok ? (s.flow ? "in_review" : "published") : "scan_failed";
     await db.query("UPDATE releases SET state = $2, published_at = CASE WHEN $2 = 'published' THEN now() ELSE published_at END WHERE id = $1", [s.release_id, next]);
@@ -592,6 +679,7 @@ export function scanRoutes(app: FastifyInstance, ctx: Ctx) {
     enabled: s.enabled, provider: s.provider, rule: s.rule,
     ssc: s.ssc ? { url: s.ssc.url, controllerUrl: s.ssc.controllerUrl ?? "", client: ctx.config.scancentralClient, application: s.ssc.application, version: s.ssc.version, autoCreate: s.ssc.autoCreate !== false, issueTemplate: s.ssc.issueTemplate ?? "", hasToken: !!s.ssc.tokenSealed } : null,
     fod: s.fod ? { apiUrl: s.fod.apiUrl, portalUrl: s.fod.portalUrl ?? "", clientId: s.fod.clientId, application: s.fod.application, release: s.fod.release, autoCreate: s.fod.autoCreate !== false, setup: s.fod.setup ?? {}, hasSecret: !!s.fod.secretSealed } : null,
+    sca: { command: ctx.config.sourceanalyzer, memoryGb: s.sca?.memoryGb ?? null, timeoutMinutes: s.sca?.timeoutMinutes ?? 240, allowSkipped: !!s.sca?.allowSkipped },
     mappings: s.mappings ?? [],
   } : null;
   const seal = (next: string | undefined, prev: string | undefined) => (next === undefined ? prev : next ? ctx.secrets.encrypt(next) : undefined);
@@ -607,6 +695,7 @@ export function scanRoutes(app: FastifyInstance, ctx: Ctx) {
         apiUrl: outboundUrl(body.fod.apiUrl, "Fortify on Demand"), portalUrl: body.fod.portalUrl || undefined, clientId: body.fod.clientId, secretSealed: seal(body.fod.secret, prev?.fod?.secretSealed),
         application: body.fod.application, release: body.fod.release, autoCreate: body.fod.autoCreate, setup: body.fod.setup,
       } : prev?.fod,
+      sca: body.sca ?? prev?.sca,
       mappings: body.mappings,
     };
     if (next.provider === "ssc" && (!next.ssc?.url || !next.ssc.tokenSealed)) throw new HttpError(422, "SSC: add the address and a token");
@@ -732,12 +821,12 @@ async function ownRelease(ctx: Ctx, u: CurrentUser, id: string, adminToo = false
 
 /** The newest scan of a release, with the attempts before it, for the report. */
 export async function scanDetail(ctx: Ctx, releaseId: string) {
-  const rows = await ctx.db.query<{ id: string; provider: string; status: string; counts: Counts | null; issues: Issue[]; rule: Rule | null; error: string | null; report_url: string | null; created_at: string; finished_at: string | null; kind: string; repo: string; ref: string | null; revision: string | null }>(
-    `SELECT x.id, x.provider, x.status, x.counts, x.issues, x.rule, x.error, x.report_url, x.created_at, x.finished_at, n.kind, n.repo, n.ref, n.revision
+  const rows = await ctx.db.query<{ id: string; provider: string; status: string; counts: Counts | null; issues: Issue[]; rule: Rule | null; error: string | null; report_url: string | null; note: string | null; created_at: string; finished_at: string | null; kind: string; repo: string; ref: string | null; revision: string | null }>(
+    `SELECT x.id, x.provider, x.status, x.counts, x.issues, x.rule, x.error, x.report_url, x.state->>'note' AS note, x.created_at, x.finished_at, n.kind, n.repo, n.ref, n.revision
        FROM source_scans x JOIN source_snapshots n ON n.id = x.snapshot_id WHERE x.release_id = $1 ORDER BY x.created_at DESC LIMIT 20`, [releaseId]);
   const out = (x: (typeof rows)[number], full: boolean) => ({
     id: x.id, provider: x.provider, providerLabel: PROVIDER_LABEL[x.provider as keyof typeof PROVIDER_LABEL] ?? x.provider, status: x.status,
-    counts: x.counts, rule: x.rule, ruleText: x.rule ? ruleText(x.rule) : null, error: x.error, reportUrl: x.report_url, startedAt: x.created_at, finishedAt: x.finished_at,
+    counts: x.counts, rule: x.rule, ruleText: x.rule ? ruleText(x.rule) : null, error: x.error, reportUrl: x.report_url, note: x.note, startedAt: x.created_at, finishedAt: x.finished_at,
     source: { kind: x.kind, repo: x.repo, ref: x.ref, revision: x.revision },
     ...(full ? { issues: x.issues } : {}),
   });
@@ -745,11 +834,11 @@ export async function scanDetail(ctx: Ctx, releaseId: string) {
 }
 
 /** The short version for the review queue: who scanned, the counts, the source. */
-export async function scanSummaries(ctx: Ctx, releaseIds: string[]): Promise<Map<string, { provider: string; providerLabel: string; status: string; counts: Counts | null; ruleText: string | null; reportUrl: string | null; finishedAt: string | null; attempts: number; source: SnapshotView | null }>> {
+export async function scanSummaries(ctx: Ctx, releaseIds: string[]): Promise<Map<string, { provider: string; providerLabel: string; status: string; counts: Counts | null; ruleText: string | null; reportUrl: string | null; note: string | null; finishedAt: string | null; attempts: number; source: SnapshotView | null }>> {
   const out = new Map();
   if (!releaseIds.length) return out;
-  const rows = await ctx.db.query<{ release_id: string; provider: string; status: string; counts: Counts | null; rule: Rule | null; report_url: string | null; finished_at: string | null; attempts: number }>(
-    `SELECT DISTINCT ON (release_id) release_id, provider, status, counts, rule, report_url, finished_at,
+  const rows = await ctx.db.query<{ release_id: string; provider: string; status: string; counts: Counts | null; rule: Rule | null; report_url: string | null; note: string | null; finished_at: string | null; attempts: number }>(
+    `SELECT DISTINCT ON (release_id) release_id, provider, status, counts, rule, report_url, state->>'note' AS note, finished_at,
             (SELECT count(*)::int FROM source_scans y WHERE y.release_id = x.release_id) AS attempts
        FROM source_scans x WHERE release_id = ANY($1) ORDER BY release_id, created_at DESC`, [releaseIds]);
   const snaps = await ctx.db.query<SnapshotView & { release_id: string }>(
@@ -762,7 +851,7 @@ export async function scanSummaries(ctx: Ctx, releaseIds: string[]): Promise<Map
     const { release_id: _r, ...source } = s ?? ({} as SnapshotView & { release_id: string });
     out.set(id, {
       provider: x?.provider ?? null, providerLabel: x ? PROVIDER_LABEL[x.provider as keyof typeof PROVIDER_LABEL] : null, status: x?.status ?? null, counts: x?.counts ?? null,
-      ruleText: x?.rule ? ruleText(x.rule) : null, reportUrl: x?.report_url ?? null, finishedAt: x?.finished_at ?? null, attempts: x?.attempts ?? 0, source: s ? source : null,
+      ruleText: x?.rule ? ruleText(x.rule) : null, reportUrl: x?.report_url ?? null, note: x?.note ?? null, finishedAt: x?.finished_at ?? null, attempts: x?.attempts ?? 0, source: s ? source : null,
     });
   }
   return out;
