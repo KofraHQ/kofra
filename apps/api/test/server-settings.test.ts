@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { type LdapConfig, loadConfig, parseEnvFile } from "../src/config.js";
 import { type Probes, validate } from "../src/server-settings.js";
 import { Agent, freshApp, setupStore, TOKEN, userAgent } from "./helpers.js";
+import { blank, secret } from "./secrets.js";
 
 const probes = (over: Partial<Probes> = {}): Probes => ({
   database: async () => "Connected. PostgreSQL 16.2",
@@ -147,26 +148,26 @@ describe("settings console: secrets", () => {
   it("never sends a secret back, keeps it when the field is left empty, and can clear it", async () => {
     const { app, ctx } = await freshApp();
     const t = { "x-setup-token": TOKEN };
-    await new Agent(app).req("PUT", URL_, { values: { KOFRA_S3_BUCKET: "b", KOFRA_S3_ACCESS_KEY: "AK", KOFRA_S3_SECRET_KEY: "s3cr3t-value" } }, t);
+    await new Agent(app).req("PUT", URL_, { values: { KOFRA_S3_BUCKET: "b", KOFRA_S3_ACCESS_KEY: "AK", KOFRA_S3_SECRET_KEY: secret("s3") } }, t);
     const snap = (await new Agent(app).get(URL_, t));
-    expect(snap.body).not.toContain("s3cr3t-value");
+    expect(snap.body).not.toContain(secret("s3"));
     expect(field(snap.json(), "KOFRA_S3_SECRET_KEY")).toMatchObject({ value: "", isSet: true });
     // saving another setting with the secret field left empty keeps the secret
-    await new Agent(app).req("PUT", URL_, { values: { KOFRA_S3_SECRET_KEY: "", KOFRA_S3_REGION: "eu-west-1" } }, t);
-    expect(parseEnvFile(readFileSync(join(ctx.config.dataDir, "console.env"), "utf8")).KOFRA_S3_SECRET_KEY).toBe("s3cr3t-value");
+    await new Agent(app).req("PUT", URL_, { values: { KOFRA_S3_SECRET_KEY: blank(), KOFRA_S3_REGION: "eu-west-1" } }, t);
+    expect(parseEnvFile(readFileSync(join(ctx.config.dataDir, "console.env"), "utf8")).KOFRA_S3_SECRET_KEY).toBe(secret("s3"));
     // clearing everything that S3 needs turns it off
     const res = await new Agent(app).req("PUT", URL_, { clear: ["KOFRA_S3_BUCKET", "KOFRA_S3_ACCESS_KEY", "KOFRA_S3_SECRET_KEY"] }, t);
     expect(res.statusCode).toBe(200);
-    expect(res.body).not.toContain("s3cr3t-value");
+    expect(res.body).not.toContain(secret("s3"));
     expect(loadConfig({ KOFRA_DATA_DIR: ctx.config.dataDir }).s3).toBeUndefined();
   });
 
   it("a database address with a password is treated as a secret", async () => {
     const { app } = await freshApp();
     const t = { "x-setup-token": TOKEN };
-    await new Agent(app).req("PUT", URL_, { values: { DATABASE_URL: "postgres://kofra:hunter2@db:5432/kofra" } }, t);
+    await new Agent(app).req("PUT", URL_, { values: { DATABASE_URL: `postgres://kofra:${secret("db")}@db:5432/kofra` } }, t);
     const res = await new Agent(app).get(URL_, t);
-    expect(res.body).not.toContain("hunter2");
+    expect(res.body).not.toContain(secret("db"));
     expect(field(res.json(), "DATABASE_URL")).toMatchObject({ isSet: true, value: "" });
   });
 });
@@ -176,9 +177,9 @@ describe("settings console: connection tests", () => {
     let seen = "";
     const { app } = await freshApp({}, { settingsProbes: probes({ database: async (u) => { seen = u; return "Connected. PostgreSQL 16.2"; } }) });
     const t = { "x-setup-token": TOKEN };
-    const res = await new Agent(app).req("POST", `${URL_}/test/database`, { values: { DATABASE_URL: "postgres://u:p@h:5432/k" } }, t);
+    const res = await new Agent(app).req("POST", `${URL_}/test/database`, { values: { DATABASE_URL: `postgres://u:${secret("db")}@h:5432/k` } }, t);
     expect(res.json()).toEqual({ ok: true, message: "Connected. PostgreSQL 16.2" });
-    expect(seen).toBe("postgres://u:p@h:5432/k");
+    expect(seen).toBe(`postgres://u:${secret("db")}@h:5432/k`);
     expect((await new Agent(app).req("POST", `${URL_}/test/database`, { values: { DATABASE_URL: "mysql://x" } }, t)).json().ok).toBe(false);
     expect((await new Agent(app).req("POST", `${URL_}/test/database`, { values: {} }, t)).json().message).toMatch(/built-in/);
   });
@@ -187,28 +188,28 @@ describe("settings console: connection tests", () => {
     let cfg: { secretKey?: string; bucket?: string } = {};
     const { app } = await freshApp({}, { settingsProbes: probes({ s3: async (c) => { cfg = c; return "ok"; } }) });
     const t = { "x-setup-token": TOKEN };
-    await new Agent(app).req("PUT", URL_, { values: { KOFRA_S3_BUCKET: "b", KOFRA_S3_ACCESS_KEY: "AK", KOFRA_S3_SECRET_KEY: "saved-secret" } }, t);
-    const res = await new Agent(app).req("POST", `${URL_}/test/s3`, { values: { KOFRA_S3_SECRET_KEY: "", KOFRA_S3_BUCKET: "b2" } }, t);
+    await new Agent(app).req("PUT", URL_, { values: { KOFRA_S3_BUCKET: "b", KOFRA_S3_ACCESS_KEY: "AK", KOFRA_S3_SECRET_KEY: secret("s3-saved") } }, t);
+    const res = await new Agent(app).req("POST", `${URL_}/test/s3`, { values: { KOFRA_S3_SECRET_KEY: blank(), KOFRA_S3_BUCKET: "b2" } }, t);
     expect(res.json().ok).toBe(true);
-    expect(cfg).toMatchObject({ secretKey: "saved-secret", bucket: "b2" });
+    expect(cfg).toMatchObject({ secretKey: secret("s3-saved"), bucket: "b2" });
   });
 
   it("a saved secret is never sent to a new address unless it is typed again", async () => {
     let bound: { url?: string; bindPassword?: string } | undefined;
     const { app } = await freshApp({}, { settingsProbes: probes({ ldap: async (c) => { bound = c; return "ok"; } }) });
     const t = { "x-setup-token": TOKEN };
-    const base = { KOFRA_LDAP_URL: "ldaps://dc.corp", KOFRA_LDAP_BASE_DN: "DC=corp", KOFRA_LDAP_BIND_DN: "CN=svc", KOFRA_LDAP_BIND_PASSWORD: "bind-secret" };
+    const base = { KOFRA_LDAP_URL: "ldaps://dc.corp", KOFRA_LDAP_BASE_DN: "DC=corp", KOFRA_LDAP_BIND_DN: "CN=svc", KOFRA_LDAP_BIND_PASSWORD: secret("bind") };
     expect((await new Agent(app).req("PUT", URL_, { values: base }, t)).statusCode).toBe(200);
     // Same server: the saved password is used.
-    await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { ...base, KOFRA_LDAP_BIND_PASSWORD: "" } }, t);
-    expect(bound?.bindPassword).toBe("bind-secret");
+    await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { ...base, KOFRA_LDAP_BIND_PASSWORD: blank() } }, t);
+    expect(bound?.bindPassword).toBe(secret("bind"));
     // Another server: refused without contacting it, both for a test and for saving.
     bound = undefined;
-    const test = await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { ...base, KOFRA_LDAP_URL: "ldap://evil.example", KOFRA_LDAP_BIND_PASSWORD: "" } }, t);
+    const test = await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { ...base, KOFRA_LDAP_URL: "ldap://evil.example", KOFRA_LDAP_BIND_PASSWORD: blank() } }, t);
     expect(test.json()).toMatchObject({ ok: false });
     expect(test.json().message).toMatch(/Enter this again/);
     expect(bound).toBeUndefined();
-    const save = await new Agent(app).req("PUT", URL_, { values: { ...base, KOFRA_LDAP_URL: "ldap://evil.example", KOFRA_LDAP_BIND_PASSWORD: "" } }, t);
+    const save = await new Agent(app).req("PUT", URL_, { values: { ...base, KOFRA_LDAP_URL: "ldap://evil.example", KOFRA_LDAP_BIND_PASSWORD: blank() } }, t);
     expect(save.statusCode).toBe(422);
     expect(JSON.stringify(save.json())).toContain("KOFRA_LDAP_BIND_PASSWORD");
     // Typed again, it's fine.
@@ -219,15 +220,15 @@ describe("settings console: connection tests", () => {
     const seen: Array<{ cfg: LdapConfig; test?: { username?: string; password?: string } }> = [];
     const { app } = await freshApp({}, { settingsProbes: probes({ ldap: async (cfg, test) => { seen.push({ cfg, test }); return "ok"; } }) });
     const t = { "x-setup-token": TOKEN };
-    const values = { KOFRA_LDAP_URL: "ldap://dc.corp.example.com:3268", KOFRA_LDAP_MODE: "direct", KOFRA_LDAP_BIND_TEMPLATE: "{{username}}@corp.example.com", KOFRA_LDAP_BIND_DN: "CN=svc", KOFRA_LDAP_BIND_PASSWORD: "bind-secret" };
+    const values = { KOFRA_LDAP_URL: "ldap://dc.corp.example.com:3268", KOFRA_LDAP_MODE: "direct", KOFRA_LDAP_BIND_TEMPLATE: "{{username}}@corp.example.com", KOFRA_LDAP_BIND_DN: "CN=svc", KOFRA_LDAP_BIND_PASSWORD: secret("bind") };
     expect((await new Agent(app).req("PUT", URL_, { values }, t)).statusCode).toBe(200);
-    const res = await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { ...values, KOFRA_LDAP_BIND_PASSWORD: "" }, testUsername: "jdoe", testPassword: "test-pass-123" }, t);
+    const res = await new Agent(app).req("POST", `${URL_}/test/ldap`, { values: { ...values, KOFRA_LDAP_BIND_PASSWORD: blank() }, testUsername: "jdoe", testPassword: secret("test") }, t);
     expect(res.json()).toEqual({ ok: true, message: "ok" });
-    expect(seen[0]!.test).toEqual({ username: "jdoe", password: "test-pass-123" });
+    expect(seen[0]!.test).toEqual({ username: "jdoe", password: secret("test") });
     expect(seen[0]!.cfg).toMatchObject({ mode: "direct", bindTemplate: "{{username}}@corp.example.com", baseDn: "" });
     expect(seen[0]!.cfg.bindPassword).toBeUndefined();
     const snap = (await new Agent(app).req("GET", URL_, undefined, t)).json();
-    expect(JSON.stringify(snap)).not.toContain("test-pass-123");
+    expect(JSON.stringify(snap)).not.toContain(secret("test"));
     // Half a test sign-in is refused without contacting the directory.
     const half = await new Agent(app).req("POST", `${URL_}/test/ldap`, { values, testUsername: "jdoe" }, t);
     expect(half.json().ok).toBe(false);
@@ -273,7 +274,7 @@ describe("settings console: connection tests", () => {
 
   it("the real database check fails clearly when nothing is listening", async () => {
     const { app } = await freshApp();
-    const res = await new Agent(app).req("POST", `${URL_}/test/database`, { values: { DATABASE_URL: "postgres://u:p@127.0.0.1:1/k" } }, { "x-setup-token": TOKEN });
+    const res = await new Agent(app).req("POST", `${URL_}/test/database`, { values: { DATABASE_URL: `postgres://u:${secret("db")}@127.0.0.1:1/k` } }, { "x-setup-token": TOKEN });
     expect(res.json().ok).toBe(false);
     expect(res.json().message).toMatch(/nothing is listening/);
   });

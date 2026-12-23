@@ -1,6 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
 const { storeInfo, signInWithPassword, startBrowserSignIn, waitForBrowserSignIn } = require("../src/account.js");
 
 const json = (status, body) => async () => ({ ok: status >= 200 && status < 300, status, json: async () => body });
@@ -32,7 +33,7 @@ test("a store that isn't set up, or isn't a store, says so", async () => {
 });
 
 test("password sign-in explains each failure", async () => {
-  const go = (f) => signInWithPassword("https://h.example.com", { username: "a", password: "b", client: "VS Code" }, { fetchImpl: f });
+  const go = (f) => signInWithPassword("https://h.example.com", { username: "a", password: randomUUID(), client: "VS Code" }, { fetchImpl: f });
   await assert.rejects(go(json(401, {})), /Wrong username or password/);
   await assert.rejects(go(json(429, { detail: "Too many sign-in attempts. Try again in a few minutes." })), /Too many/);
   await assert.rejects(go(json(404, {})), /too old/);

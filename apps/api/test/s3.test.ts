@@ -8,7 +8,7 @@ import { signV4, S3Storage } from "../src/s3.js";
 import { LocalStorage } from "../src/storage.js";
 import { freshApp, releaseForm, setupStore, userAgent } from "./helpers.js";
 
-const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+const sha256hex = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 const drain = async (s: Readable) => { const c: Buffer[] = []; for await (const x of s) c.push(x as Buffer); return Buffer.concat(c); };
 
 /** An in-memory stand-in for an S3 service. It refuses requests that aren't signed or whose body doesn't match the hash they declare. */
@@ -22,7 +22,7 @@ function fakeS3(bucket = "files") {
     const h = new Headers(init?.headers);
     const body = init?.body ? Buffer.from(init.body as Uint8Array) : Buffer.alloc(0);
     if (!/^AWS4-HMAC-SHA256 Credential=AK\/\d{8}\/us-east-1\/s3\/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$/.test(h.get("authorization") ?? "")) return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
-    if (h.get("x-amz-content-sha256") !== sha(body)) return new Response("<Error><Code>XAmzContentSHA256Mismatch</Code></Error>", { status: 400 });
+    if (h.get("x-amz-content-sha256") !== sha256hex(body)) return new Response("<Error><Code>XAmzContentSHA256Mismatch</Code></Error>", { status: 400 });
     const key = decodeURIComponent(url.pathname).replace(new RegExp(`^/${bucket}/?`), "");
     log.push(`${method} ${key}${url.search}`);
     if (!key) return new Response("<ListBucketResult/>", { status: 200 });
@@ -49,12 +49,12 @@ describe("request signing", () => {
   // Amazon's published examples for Signature Version 4 (docs: "Authenticating Requests: Using the Authorization Header").
   const creds = { region: "us-east-1", accessKey: "AKIAIOSFODNN7EXAMPLE", secretKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", now: new Date("2013-05-24T00:00:00Z") };
   it("matches Amazon's GET Object example", () => {
-    const r = signV4({ ...creds, method: "GET", host: "examplebucket.s3.amazonaws.com", path: "/test.txt", headers: { Range: "bytes=0-9" }, payloadHash: sha("") });
+    const r = signV4({ ...creds, method: "GET", host: "examplebucket.s3.amazonaws.com", path: "/test.txt", headers: { Range: "bytes=0-9" }, payloadHash: sha256hex("") });
     expect(r.authorization).toContain("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41");
   });
   it("matches Amazon's PUT Object example", () => {
     const body = "Welcome to Amazon S3.";
-    const r = signV4({ ...creds, method: "PUT", host: "examplebucket.s3.amazonaws.com", path: "/test%24file.text", headers: { Date: "Fri, 24 May 2013 00:00:00 GMT", "x-amz-storage-class": "REDUCED_REDUNDANCY" }, payloadHash: sha(body) });
+    const r = signV4({ ...creds, method: "PUT", host: "examplebucket.s3.amazonaws.com", path: "/test%24file.text", headers: { Date: "Fri, 24 May 2013 00:00:00 GMT", "x-amz-storage-class": "REDUCED_REDUNDANCY" }, payloadHash: sha256hex(body) });
     expect(r.authorization).toContain("Signature=98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd");
   });
 });
@@ -68,8 +68,8 @@ describe("S3-compatible storage", () => {
     await store.check();
     const data = randomBytes(5000);
     const stored = await store.put(Readable.from([data]), 1_000_000);
-    expect(stored).toEqual({ key: sha(data), size: 5000, sha256: sha(data) });
-    expect([...s3.objects.keys()]).toEqual([`kofra/${sha(data).slice(0, 2)}/${sha(data)}`]);
+    expect(stored).toEqual({ key: sha256hex(data), size: 5000, sha256: sha256hex(data) });
+    expect([...s3.objects.keys()]).toEqual([`kofra/${sha256hex(data).slice(0, 2)}/${sha256hex(data)}`]);
     const again = await store.put(Readable.from([data]), 1_000_000);
     expect(again.key).toBe(stored.key);
     expect(s3.log.filter((l) => l.startsWith("PUT")).length).toBe(1);
@@ -87,6 +87,18 @@ describe("S3-compatible storage", () => {
     expect(s3.log.filter((l) => l.includes("partNumber")).length).toBe(2);
     expect((await drain((await store.open(stored.key)).stream)).equals(big)).toBe(true);
     await expect(store.put(Readable.from([big]), 1000)).rejects.toThrow(/larger than/);
+  });
+
+  it("refuses a part tag that isn't the plain form, and cancels the upload", async () => {
+    const s3 = fakeS3();
+    const odd = (async (input: string | URL | Request, init?: RequestInit) => {
+      const res = await s3.fetcher(input, init);
+      if (!res.headers.get("etag")) return res;
+      return new Response("", { status: 200, headers: { etag: '"p1"</ETag><Part>' } });
+    }) as typeof fetch;
+    const store = new S3Storage(CFG, { tmpDir: tmpDir(), fetch: odd });
+    await expect(store.put(Readable.from([randomBytes(17 * 1024 * 1024)]), 100 * 1024 * 1024)).rejects.toThrow(/no usable part tag/);
+    expect(s3.log.some((l) => l.startsWith("DELETE") && l.includes("uploadId"))).toBe(true);
   });
 
   it("falls back to files still on the server's disk", async () => {
@@ -128,7 +140,7 @@ describe("the store on S3", () => {
     const dl = await pub.get(`/download/${file.id}`);
     expect(dl.statusCode).toBe(200);
     expect(dl.body).toBe("installer bytes");
-    expect(file.sha256).toBe(sha("installer bytes"));
+    expect(file.sha256).toBe(sha256hex("installer bytes"));
     expect((await admin.get("/api/v1/store/settings")).json().storage).toEqual({ kind: "s3", bucket: "files", endpoint: "https://s3.example.com" });
   });
 });

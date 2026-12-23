@@ -134,7 +134,8 @@ export class S3Storage implements Storage {
         const body = await readRange(path, offset, Math.min(PART, size - offset));
         const res = await this.expect(await this.call("PUT", objectPath, { query: { partNumber: String(n), uploadId }, body }), `uploading part ${n}`);
         const etag = res.headers.get("etag");
-        if (!etag) throw new Error("file storage: the service returned no part tag");
+        // A part tag goes back to the service inside XML, so only accept the plain form S3 uses ("hex", sometimes with a suffix).
+        if (!etag || !ETAG.test(etag)) throw new Error("file storage: the service returned no usable part tag");
         etags.push(etag);
       }
       const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e}</ETag></Part>`).join("")}</CompleteMultipartUpload>`;
@@ -161,6 +162,8 @@ export class S3Storage implements Storage {
     await this.expect(await this.call("GET", this.bucketPath(), { query: { "list-type": "2", "max-keys": "1" } }), "reaching the bucket");
   }
 }
+
+const ETAG = /^"?[A-Za-z0-9._-]{1,128}"?$/;
 
 async function readRange(path: string, start: number, length: number): Promise<Buffer> {
   const fh = await open(path, "r");

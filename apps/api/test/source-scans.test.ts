@@ -8,6 +8,7 @@ import { mailIdle } from "../src/mail.js";
 import { runScans } from "../src/scan.js";
 import { listZip, readZipEntry, writeZip } from "../src/zip.js";
 import { type Agent, ORIGIN, freshApp, setupStore, userAgent } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 /*
  * Source code with releases, and the scan before review. Fortify, GitLab and SVN servers aren't reachable from
@@ -133,16 +134,16 @@ describe("source code and the scan gate", () => {
     const r = await admin.put("/api/v1/admin/source", {
       requireSource: false, allowZip: true,
       gitlab: { baseUrl: "https://gitlab.example.com/", clientId: "kofra-app", clientSecret: "gl-client-secret", serviceToken: "glpat-service-token" },
-      svn: { baseUrl: "https://svn.example.com/repos", username: "svc-kofra", password: "svn-pass-123", allowPersonal: false },
+      svn: { baseUrl: "https://svn.example.com/repos", username: "svc-kofra", password: secret("svn"), allowPersonal: false },
     });
     expect(r.statusCode).toBe(200);
     expect(r.json()).toMatchObject({ gitlab: { baseUrl: "https://gitlab.example.com", hasClientSecret: true, hasServiceToken: true }, svn: { username: "svc-kofra", hasPassword: true } });
     await admin.put("/api/v1/admin/scanner", { enabled: true, provider: "fod", fod: { apiUrl: "https://api.ams.fortify.com", clientId: "key", secret: "fod-secret-xyz" } });
     const raw = JSON.stringify((await db.one("SELECT settings FROM stores"))!);
-    for (const secret of ["gl-client-secret", "glpat-service-token", "svn-pass-123", "fod-secret-xyz"]) {
-      expect(raw).not.toContain(secret);
-      expect((await admin.get("/api/v1/admin/source")).body).not.toContain(secret);
-      expect((await admin.get("/api/v1/admin/scanner")).body).not.toContain(secret);
+    for (const value of ["gl-client-secret", "glpat-service-token", secret("svn"), "fod-secret-xyz"]) {
+      expect(raw).not.toContain(value);
+      expect((await admin.get("/api/v1/admin/source")).body).not.toContain(value);
+      expect((await admin.get("/api/v1/admin/scanner")).body).not.toContain(value);
     }
     // Saving again without the secrets keeps them.
     await admin.put("/api/v1/admin/source", { requireSource: false, allowZip: true, gitlab: { baseUrl: "https://gitlab.example.com", clientId: "kofra-app" } });
@@ -238,7 +239,7 @@ async function svnServer() {
   const repo = join(root, "repo");
   execFileSync("svnadmin", ["create", repo]);
   writeFileSync(join(repo, "conf", "svnserve.conf"), "[general]\nanon-access = none\nauth-access = write\npassword-db = passwd\n");
-  writeFileSync(join(repo, "conf", "passwd"), "[users]\nsvc = svc-pass\nalice = alice-pass\n");
+  writeFileSync(join(repo, "conf", "passwd"), `[users]\nsvc = ${secret("svc")}\nalice = ${secret("alice")}\n`);
   const wc = join(root, "wc");
   execFileSync("svn", ["checkout", "--quiet", `file://${repo}`, wc]);
   execFileSync("mkdir", ["-p", join(wc, "trunk/src")]);
@@ -259,10 +260,10 @@ describe.skipIf(!hasSvn)("SVN (a real svnserve)", () => {
     try {
       const { admin, dev } = await store();
       await admin.put("/api/v1/admin/scanner", testScanner());
-      const bad = await admin.post("/api/v1/admin/source/svn/test", { baseUrl: svn.url, username: "svc", password: "wrong" });
+      const bad = await admin.post("/api/v1/admin/source/svn/test", { baseUrl: svn.url, username: "svc", password: secret("wrong") });
       expect(bad.json().title).toContain("refused");
-      expect((await admin.post("/api/v1/admin/source/svn/test", { baseUrl: svn.url, username: "svc", password: "svc-pass" })).json()).toMatchObject({ ok: true, revision: "2" });
-      await admin.put("/api/v1/admin/source", { requireSource: true, allowZip: false, svn: { baseUrl: svn.url, username: "svc", password: "svc-pass", allowPersonal: true } });
+      expect((await admin.post("/api/v1/admin/source/svn/test", { baseUrl: svn.url, username: "svc", password: secret("svc") })).json()).toMatchObject({ ok: true, revision: "2" });
+      await admin.put("/api/v1/admin/source", { requireSource: true, allowZip: false, svn: { baseUrl: svn.url, username: "svc", password: secret("svc"), allowPersonal: true } });
 
       expect((await dev.post("/api/v1/scm/svn/resolve", { path: "trunk" })).json()).toEqual({ url: `${svn.url}/trunk`, revision: "2" });
       expect((await dev.post("/api/v1/scm/svn/resolve", { path: "../../etc" })).statusCode).toBe(422);
@@ -282,8 +283,8 @@ describe.skipIf(!hasSvn)("SVN (a real svnserve)", () => {
       expect(readZipEntry(code.rawPayload, listZip(code.rawPayload).get("src/app.py")!).toString()).toBe("print('v1')\n");
 
       // A publisher's own SVN login is checked before it's kept.
-      expect((await dev.put("/api/v1/scm/svn/credentials", { username: "alice", password: "nope" })).statusCode).toBe(403);
-      expect((await dev.put("/api/v1/scm/svn/credentials", { username: "alice", password: "alice-pass" })).statusCode).toBe(200);
+      expect((await dev.put("/api/v1/scm/svn/credentials", { username: "alice", password: secret("wrong") })).statusCode).toBe(403);
+      expect((await dev.put("/api/v1/scm/svn/credentials", { username: "alice", password: secret("alice") })).statusCode).toBe(200);
       expect((await dev.get("/api/v1/source/options")).json().svn).toMatchObject({ personal: { username: "alice" }, service: true });
     } finally {
       svn.stop();

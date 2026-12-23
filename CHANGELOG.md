@@ -2,6 +2,25 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+Fixes from a Fortify scan of 0.7.0.
+
+**Before upgrading:**
+
+- **The Compose file has no default PostgreSQL password any more.** If you use the `postgres` profile, set
+  `POSTGRES_PASSWORD` in `deploy/compose/.env`. A database that already exists keeps the password it was created with.
+
+### Security
+
+- The sign-in and setup forms post their fields, so a password never ends up in the page address if the page's script
+  doesn't load.
+- The setup token no longer travels in links between the setup pages. It stays in the browser tab where it was entered.
+- Part tags from an S3 service are checked before they go back to it inside the upload's XML.
+- Kofra Desktop follows only page addresses and app names in the form it makes them, and shows message text as plain
+  text.
+- Tests make their passwords and secrets fresh on each run instead of keeping them in the code.
+
 ## 0.7.0
 
 Stores can import installers in bulk from a folder, S3 bucket or SMB share, Kofra Desktop can open and uninstall apps,

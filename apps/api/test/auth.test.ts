@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Agent, freshApp, SETUP, setupStore, TOKEN, userAgent } from "./helpers.js";
+import { secret, tooShort } from "./secrets.js";
 
 describe("setup", () => {
   it("creates the store and signs the admin in", async () => {
@@ -19,7 +20,7 @@ describe("setup", () => {
 
   it("rejects a weak admin password", async () => {
     const { app } = await freshApp();
-    const res = await new Agent(app).post("/api/v1/setup", { ...SETUP, admin: { email: "a@b.co", password: "short" } }, { "x-setup-token": TOKEN });
+    const res = await new Agent(app).post("/api/v1/setup", { ...SETUP, admin: { email: "a@b.co", password: tooShort() } }, { "x-setup-token": TOKEN });
     expect(res.statusCode).toBe(422);
   });
 });
@@ -30,7 +31,7 @@ describe("sign-in and sessions", () => {
     await setupStore(app);
     const a = new Agent(app);
     expect((await a.get("/api/v1/me")).statusCode).toBe(401);
-    expect((await a.post("/api/v1/auth/login", { username: "admin@example.com", password: "wrong password!" })).statusCode).toBe(401);
+    expect((await a.post("/api/v1/auth/login", { username: "admin@example.com", password: secret("wrong") })).statusCode).toBe(401);
     const ok = await a.post("/api/v1/auth/login", { username: "ADMIN@example.com", password: SETUP.admin.password });
     expect(ok.statusCode).toBe(200);
     expect(ok.headers["set-cookie"]).toMatch(/HttpOnly/);
@@ -42,7 +43,7 @@ describe("sign-in and sessions", () => {
   it("blocks cross-site writes made with the session cookie", async () => {
     const { app } = await freshApp();
     const admin = await setupStore(app);
-    const res = await admin.req("POST", "/api/v1/users", { email: "x@y.co", password: "a long enough password" }, { origin: "https://evil.example" });
+    const res = await admin.req("POST", "/api/v1/users", { email: "x@y.co", password: secret("user") }, { origin: "https://evil.example" });
     expect(res.statusCode).toBe(403);
   });
 
@@ -50,8 +51,8 @@ describe("sign-in and sessions", () => {
     const { app } = await freshApp();
     await setupStore(app);
     const a = new Agent(app);
-    for (let i = 0; i < 10; i++) await a.post("/api/v1/auth/login", { username: "nobody@example.com", password: "nope nope nope" });
-    expect((await a.post("/api/v1/auth/login", { username: "nobody@example.com", password: "nope nope nope" })).statusCode).toBe(429);
+    for (let i = 0; i < 10; i++) await a.post("/api/v1/auth/login", { username: "nobody@example.com", password: secret("guess") });
+    expect((await a.post("/api/v1/auth/login", { username: "nobody@example.com", password: secret("guess") })).statusCode).toBe(429);
   });
 });
 

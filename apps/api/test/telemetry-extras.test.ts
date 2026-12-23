@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { purgeTelemetry } from "../src/telemetry.js";
 import { Agent, freshApp, releaseForm, setupStore, userAgent } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 async function setup() {
   const { app, ctx, db } = await freshApp();
@@ -40,7 +41,7 @@ describe("telemetry retention", () => {
 });
 
 describe("new-issue alerts", () => {
-  const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", password: "pw-pw-pw", from: "Apps <apps@example.com>" };
+  const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", password: secret("smtp"), from: "Apps <apps@example.com>" };
   async function withMail() {
     const sent: Array<{ to: string; subject: string; text: string }> = [];
     const { app, db } = await freshApp({ publicUrl: "https://apps.example.com" }, { mailTransport: () => ({ sendMail: async (m: never) => { sent.push(m); } }) });

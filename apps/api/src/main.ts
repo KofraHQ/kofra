@@ -73,7 +73,7 @@ async function main() {
   if (command === "reset-password") {
     const email = args[0];
     if (!email) throw new Error("Usage: kofra reset-password <email>");
-    // The new password is typed in (or piped in), never printed, so it stays out of terminal logs.
+    // It is typed in (or piped in) and never printed, so it stays out of terminal logs.
     const password = await askNewPassword();
     const rows = await db.query("UPDATE users SET password_hash = $2 WHERE lower(email) = lower($1) AND auth_source = 'local' RETURNING id", [email, await hashPassword(password)]);
     console.log(rows.length ? `Password changed for ${email}. They are signed out everywhere.` : `No local account with email ${email}`);

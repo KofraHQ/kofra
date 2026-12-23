@@ -31,7 +31,7 @@ async function firstLine(input: NodeJS.ReadableStream): Promise<string> {
 }
 
 /**
- * Asks for a new password: typed twice at a terminal, or the first line of standard input when it is piped in
+ * Asks for a new password, typed twice at a terminal, or the first line of standard input when it is piped in
  * (`echo "$PW" | docker exec -i kofra kofra reset-password a@example.com`). Nothing is echoed or printed.
  */
 export async function askNewPassword(

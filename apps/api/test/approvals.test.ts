@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mailIdle } from "../src/mail.js";
 import { type Agent, freshApp, releaseForm, setupStore, userAgent } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 const WIN_APP = { slug: "vpn-client", name: "VPN Client", type: "windows", summary: "Connects to the office network", description: "Long text" };
 const PY_APP = { slug: "log-tool", name: "Log Tool", type: "python", summary: "Reads logs", description: "Long text" };
@@ -232,8 +233,8 @@ describe("custom roles", () => {
     expect((await lead.patch(`/api/v1/users/${pubId}`, { role: "member" })).statusCode).toBe(200);
     expect((await lead.patch(`/api/v1/users/${pubId}`, { role: "admin" })).statusCode).toBe(403);
     expect((await lead.patch(`/api/v1/users/${adminId}`, { status: "disabled" })).statusCode).toBe(403);
-    expect((await lead.post("/api/v1/users", { email: "new@example.com", password: "a long enough password", role: "admin" })).statusCode).toBe(403);
-    expect((await lead.post("/api/v1/users", { email: "new@example.com", password: "a long enough password" })).statusCode).toBe(201);
+    expect((await lead.post("/api/v1/users", { email: "new@example.com", password: secret("user"), role: "admin" })).statusCode).toBe(403);
+    expect((await lead.post("/api/v1/users", { email: "new@example.com", password: secret("user") })).statusCode).toBe(201);
     // Roles stay with admins.
     expect((await lead.put(`/api/v1/users/${pubId}/roles`, { ids: [role.id] })).statusCode).toBe(403);
     // Not withdrawals: that's a separate responsibility.
