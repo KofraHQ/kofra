@@ -2062,3 +2062,17 @@ fieldset.field legend { padding: 0; margin-bottom: var(--s-2); }
 }
 .import-addon > div { flex: 1; min-width: 0; }
 .import-addon .code { margin: 0 0 var(--s-3); }
+
+/* Code files Fortify didn't read */
+.unscanned-note { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--c-warning); }
+.scan-unscanned { margin: 0 0 var(--s-3); border: 1px solid color-mix(in srgb, var(--c-warning) 40%, var(--kofra-color-border)); border-radius: var(--kofra-radius-md); background: color-mix(in srgb, var(--c-warning) 6%, var(--kofra-color-surface-raised)); }
+.scan-unscanned summary { display: flex; align-items: center; gap: var(--s-2); padding: 10px var(--s-3); cursor: pointer; font-size: var(--fs-sm); list-style: none; }
+.scan-unscanned summary::-webkit-details-marker { display: none; }
+.scan-unscanned summary .icon { color: var(--c-warning); }
+.scan-unscanned summary b { font-weight: 500; }
+.scan-unscanned summary .text-muted { margin-left: auto; font-size: var(--fs-xs); }
+.scan-unscanned > p { margin: 0; padding: 0 var(--s-3) var(--s-2); font-size: var(--fs-sm); }
+.unscanned-group { padding: var(--s-2) var(--s-3); border-top: 1px solid var(--kofra-color-border); font-size: var(--fs-sm); }
+.unscanned-group b { font-weight: 500; }
+.unscanned-group ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 160px; overflow: auto; }
+.unscanned-group li { font-size: var(--fs-xs); padding: 1px 0; overflow-wrap: anywhere; }

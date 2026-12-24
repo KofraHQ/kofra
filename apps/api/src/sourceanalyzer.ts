@@ -9,12 +9,27 @@ import { listZip, readZipEntry } from "./zip.js";
  * A scan is two commands on an unpacked folder: one translates the source into Fortify's intermediate files, the other
  * analyses those and writes a results file (.fpr). The results file is a zip; audit.fvdl in it is XML with the issues,
  * the rules that found them, Fortify's advice, and the list of files that were translated.
+ *
+ * After the scan, Fortify's FPRUtility counts the issues by priority, the way Fortify's own reports count them, and
+ * BIRTReportGenerator makes a PDF report when it's set up. Both are optional: without FPRUtility the counts come from
+ * Kofra's reading of the results file, and without BIRTReportGenerator there's no PDF.
  */
 
 /** The scan was stopped because the server is shutting down. It starts again when the server is back. */
 export class ScanStopped extends Error {}
 
-export interface AnalyzerOptions { command: string; memoryGb?: number; timeoutMinutes: number }
+export const REPORT_TEMPLATES = ["Developer Workbook", "OWASP Top 10", "CWE Top 25", "PCI DSS Compliance"] as const;
+export type ReportTemplate = (typeof REPORT_TEMPLATES)[number];
+
+export interface AnalyzerOptions {
+  command: string; memoryGb?: number; timeoutMinutes: number;
+  /** FPRUtility, to count issues as Fortify's reports do. */
+  fprUtility?: string;
+  /** BIRTReportGenerator and the report to make with it. */
+  report?: { command: string; template: ReportTemplate };
+}
+
+type Counts = Record<"critical" | "high" | "medium" | "low", number>;
 
 const running = new Set<() => void>();
 
@@ -32,7 +47,11 @@ function kill(p: ChildProcess) {
   } catch { p.kill("SIGKILL"); }
 }
 
-function run(command: string, args: string[], cwd: string | undefined, timeoutMs: number, phase: string): Promise<string> {
+/** Which tool a command is, and the server setting that names it, for messages. */
+interface Tool { name: string; setting: string }
+const ANALYZER: Tool = { name: "sourceanalyzer", setting: "KOFRA_SOURCEANALYZER" };
+
+function run(command: string, args: string[], cwd: string | undefined, timeoutMs: number, phase: string, tool: Tool = ANALYZER): Promise<string> {
   return new Promise((resolve, reject) => {
     const p = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true });
     let out = "";
@@ -48,18 +67,18 @@ function run(command: string, args: string[], cwd: string | undefined, timeoutMs
     const done = () => { clearTimeout(timer); running.delete(stop); };
     p.on("error", (e: NodeJS.ErrnoException) => {
       done();
-      reject(new Error(e.code === "ENOENT" ? `sourceanalyzer (${command}) isn't installed on the Kofra server. Set KOFRA_SOURCEANALYZER to its full path.`
-        : e.code === "EACCES" ? `Kofra isn't allowed to run sourceanalyzer (${command}).` : e.message));
+      reject(Object.assign(new Error(e.code === "ENOENT" ? `${tool.name} (${command}) isn't installed on the Kofra server. Set ${tool.setting} to its full path.`
+        : e.code === "EACCES" ? `Kofra isn't allowed to run ${tool.name} (${command}).` : e.message), { code: e.code }));
     });
     p.on("close", (code) => {
       done();
       if (stopped) return reject(new ScanStopped("The server is shutting down"));
-      if (late) return reject(new Error(`sourceanalyzer took longer than the time limit, so it was stopped while ${phase}. An admin can raise the limit in Code scanning.`));
+      if (late) return reject(new Error(`${tool.name} took longer than the time limit, so it was stopped while ${phase}. An admin can raise the limit in Code scanning.`));
       // 4 means finished with warnings; it's only used when Fortify's ExitCodeLevel is set.
       if (code === 0 || code === 4) return resolve(out);
       const why = code === 7 || /no (valid )?license|license (has )?expired/i.test(out) ? "it found no valid Fortify license on the server"
         : out.trim().split("\n").slice(-3).join(" ").slice(0, 300) || `exit code ${code}`;
-      reject(new Error(`sourceanalyzer failed while ${phase}: ${why}`));
+      reject(new Error(`${tool.name} failed while ${phase}: ${why}`));
     });
   });
 }
@@ -70,16 +89,67 @@ export async function analyzerVersion(command: string): Promise<string> {
   return out.trim().split(/\r?\n/).find((l) => /\d+\.\d+/.test(l))?.trim().slice(0, 200) ?? "";
 }
 
+export interface Analysis extends Fvdl {
+  /** The results file, to keep for download. */
+  fpr: Buffer;
+  /** The PDF report, when BIRTReportGenerator is set up and made one. */
+  pdf?: Buffer;
+  /** Counts from FPRUtility, when it ran. */
+  counts?: Counts;
+  /** What the reviewer should know about how the scan went: no PDF, counts from Kofra's own reading… */
+  notes: string[];
+}
+
 /** Scans a folder. `work` is an empty folder for Fortify's own files. */
-export async function analyze(o: AnalyzerOptions, src: string, work: string, id: string): Promise<Fvdl> {
+export async function analyze(o: AnalyzerOptions, src: string, work: string, id: string): Promise<Analysis> {
   const build = join(work, "build"), fpr = join(work, "results.fpr");
   await mkdir(build, { recursive: true });
   const until = Date.now() + o.timeoutMinutes * 60_000;
-  const base = [...(o.memoryGb ? [`-Xmx${o.memoryGb}G`] : []), "-b", id, "-project-root", build, "-logfile", join(work, "sca.log")];
-  await run(o.command, [...base, src], src, until - Date.now(), "reading the code");
-  await run(o.command, [...base, "-scan", "-format", "fpr", "-f", fpr, "-disable-source-bundling", "-fvdl-no-snippets"], src, Math.max(1, until - Date.now()), "scanning");
+  const left = () => Math.max(1, until - Date.now());
+  // Hints (Fortify's guesses about frameworks from file names) are off, so the same code always scans the same way.
+  const base = [...(o.memoryGb ? [`-Xmx${o.memoryGb}G`] : []), "-Dcom.fortify.sca.HintsEnabled=false", "-b", id, "-project-root", build, "-logfile", join(work, "sca.log")];
+  await run(o.command, [...base, src], src, left(), "reading the code");
+  await run(o.command, [...base, "-scan", "-format", "fpr", "-f", fpr, "-disable-source-bundling", "-fvdl-no-snippets"], src, left(), "scanning");
   const buf = await readFile(fpr).catch(() => { throw new Error("sourceanalyzer finished without writing its results"); });
-  return readFpr(buf, await realpath(src));
+  const result: Analysis = { ...readFpr(buf, await realpath(src)), fpr: buf, notes: [] };
+
+  if (o.fprUtility) {
+    try {
+      const counts = await fortifyCounts(o.fprUtility, fpr, work, left());
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      // The counts are used only when they add up to the issues in the results file, so a misread answer can't pass a release.
+      if (total === result.issues.length) result.counts = counts;
+      else result.notes.push(`FPRUtility counted ${total} issues and the results file holds ${result.issues.length}, so the counts come from the results file`);
+    } catch (err) {
+      // Not installed is fine: the counts come from the results file. Installed but failing is worth saying.
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") result.notes.push(`FPRUtility couldn't count the issues (${String((err as Error).message).slice(0, 200)}), so the counts come from Kofra's reading of the results file`);
+    }
+  }
+  if (o.report) {
+    const pdf = join(work, "report.pdf");
+    try {
+      await run(o.report.command, ["-template", o.report.template, "-source", fpr, "-format", "PDF", "-output", pdf], work, left(), "making the PDF report", { name: "BIRTReportGenerator", setting: "KOFRA_BIRT_REPORT_GENERATOR" });
+      result.pdf = await readFile(pdf).catch(() => { throw new Error("it finished without writing the report"); });
+    } catch (err) {
+      result.notes.push(`The PDF report couldn't be made: ${String((err as Error).message).slice(0, 300)}`);
+    }
+  }
+  return result;
+}
+
+/** Counts a results file's issues by Fortify Priority Order with FPRUtility, one search per priority. */
+async function fortifyCounts(command: string, fpr: string, cwd: string, timeoutMs: number): Promise<Counts> {
+  const until = Date.now() + timeoutMs;
+  const counts: Counts = { critical: 0, high: 0, medium: 0, low: 0 };
+  for (const p of Object.keys(counts) as Array<keyof Counts>) {
+    const out = await run(command, ["-information", "-search", "-query", `[fortify priority order]:${p}`, "-project", fpr], cwd, Math.max(1, until - Date.now()), "counting the issues", { name: "FPRUtility", setting: "KOFRA_FPRUTILITY" });
+    // The count is on FPRUtility's last line: on its own, or as "12 issues of 306 matched search query."
+    const last = out.trim().split(/\r?\n/).filter((l) => l.trim()).at(-1) ?? "";
+    const n = (/^\s*(\d+)\s*$/.exec(last) ?? /(\d+)\s+issues?\b/i.exec(last))?.[1];
+    if (n === undefined) throw new Error("its answer had no count in it");
+    counts[p] = Number(n);
+  }
+  return counts;
 }
 
 /* ---------------- the results file ---------------- */
@@ -228,4 +298,45 @@ function walk(xml: string, open: (name: string, path: string[], attrs: Record<st
     if (/\/\s*$/.test(m[3]!)) { close(name, path, ""); path.pop(); }
   }
   if (path.length) throw new Error("Fortify's results file is incomplete");
+}
+
+/* ---------------- what Fortify didn't read ---------------- */
+
+export interface Unscanned { file: string; language: string; note?: string }
+
+/** Code files by extension, with what Fortify needs to read them when the source alone isn't enough. */
+const CODE: Array<[RegExp, string, string?]> = [
+  [/\.(ts|tsx|mts|cts)$/i, "TypeScript"], [/\.(js|jsx|mjs|cjs)$/i, "JavaScript"], [/\.vue$/i, "Vue"], [/\.svelte$/i, "Svelte"],
+  [/\.py$/i, "Python"], [/\.java$/i, "Java", "Needs the project's build"], [/\.(kt|kts)$/i, "Kotlin", "Needs the project's build"],
+  [/\.go$/i, "Go", "Needs the project's build"], [/\.rb$/i, "Ruby"], [/\.php$/i, "PHP"],
+  [/\.(scala|sc)$/i, "Scala", "Needs the project's build"], [/\.swift$/i, "Swift", "Needs the project's build"],
+  [/\.(m|mm)$/i, "Objective-C", "Needs the project's build"], [/\.(sql|pls|pck|pkb|pks)$/i, "SQL"],
+  [/\.(html?|jsp|aspx?|cshtml|razor)$/i, "Web pages"],
+  [/\.rs$/i, "Rust", "Fortify doesn't read Rust"],
+  [/\.(sh|bash|zsh|ksh)$/i, "Shell", "Fortify doesn't read shell scripts"],
+  [/\.(ps1|psm1|psd1)$/i, "PowerShell", "Fortify doesn't read PowerShell"],
+  [/\.(bat|cmd)$/i, "Batch", "Fortify doesn't read batch files"],
+  [/\.(c|h|cc|cpp|cxx|hpp|hh|hxx|ino)$/i, "C/C++", "Needs the project's build"],
+  [/\.(cs|vb)$/i, "C#/VB.NET", "Needs .NET and the project's build"],
+  [/\.dart$/i, "Dart"], [/\.lua$/i, "Lua"], [/\.(pl|pm)$/i, "Perl"], [/\.r$/i, "R"], [/\.(groovy|gradle)$/i, "Groovy"],
+];
+
+/** The language of a code file, and what Fortify needs to read it when the source isn't enough. */
+export function languageOf(file: string): [string, string?] | undefined {
+  const hit = CODE.find(([re]) => re.test(file));
+  return hit ? [hit[1], hit[2]] : undefined;
+}
+
+/**
+ * Code files in the source that Fortify didn't read, sorted by language. `read` holds the files Fortify read, in
+ * lower case; `show` turns a file's place in the archive into its place in the project.
+ */
+export function notScanned(files: string[], read: Set<string>, show: (f: string) => string = (f) => f): Unscanned[] {
+  const out: Unscanned[] = [];
+  for (const f of files) {
+    const lang = languageOf(f);
+    if (!lang || read.has(f.toLowerCase())) continue;
+    out.push({ file: show(f), language: lang[0], ...(lang[1] ? { note: lang[1] } : {}) });
+  }
+  return out.sort((a, b) => a.language.localeCompare(b.language) || a.file.localeCompare(b.file));
 }

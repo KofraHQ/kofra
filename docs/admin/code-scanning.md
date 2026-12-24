@@ -105,6 +105,11 @@ Before you start:
 - If `sourceanalyzer` isn't on the server's `PATH`, set `KOFRA_SOURCEANALYZER` to its full path, for example
   `/opt/fortify/bin/sourceanalyzer`. It's a server setting, so nobody can change which program Kofra runs from the web
   console.
+- For counts that match Fortify's own reports, Kofra runs Fortify's `FPRUtility` from the same folder as
+  `sourceanalyzer`. Set `KOFRA_FPRUTILITY` if it's somewhere else. Without it, Kofra counts from the results file.
+- For a PDF report with each scan, set `KOFRA_BIRT_REPORT_GENERATOR` to Fortify's `BIRTReportGenerator`. It comes with
+  OpenText Application Security Tools, for example
+  `/opt/fortify/OpenText_Application_Security_Tools_26.4.0/bin/BIRTReportGenerator`.
 - Check the server's memory. Fortify scans can need many gigabytes, on top of what Kofra uses.
 - With several Kofra servers on one database, install it on all of them. Any of them can pick up a scan.
 
@@ -112,10 +117,23 @@ Before you start:
 | --- | --- |
 | **Memory limit** | The most memory a scan may use, in GB (`-Xmx`). Empty lets Fortify decide from the server's memory |
 | **Time limit** | A scan that takes longer is stopped. The default is 240 minutes |
+| **PDF report** | Which Fortify report to make: Developer Workbook, OWASP Top 10, CWE Top 25 or PCI DSS Compliance. Needs `KOFRA_BIRT_REPORT_GENERATOR` |
 | **Accept scans that leave out code that needs a build** | See below. Off by default |
 
 Each server runs one scan at a time; other releases wait as **Waiting to scan**. If the server restarts during a scan,
 the scan starts again.
+
+Kofra scans a clean copy of the source code, without version control folders (`.git`, `.svn`) or dependency folders
+(`node_modules`). With those present, Fortify can quietly read only part of a project. Fortify's hints, its guesses about
+frameworks from file names, are turned off, so the same code always scans the same way.
+
+**What reviewers get.** Besides the issues, the scan report has:
+
+- **Code files not scanned:** every code file Fortify didn't read, by language, such as Rust, shell scripts and
+  PowerShell, which Fortify doesn't read. Nothing in them was checked, so they're listed, never counted as clean. The
+  review queue shows how many there are.
+- **PDF report** and **Fortify results** downloads. The results file (FPR) opens in Fortify Audit Workbench. Kofra
+  scans without bundling the source into it, so the PDF and Audit Workbench may not show code snippets.
 
 **Code that needs a build.** Kofra never builds publishers' code, so their build scripts don't run on your server.
 Fortify can't read C and C++ without a build, and it may leave out other compiled languages. It still reports success,
@@ -178,5 +196,5 @@ on a test project before you turn on **Ask for the source code with every releas
 | SVN export, revisions and logins | Against a real SVN server |
 | Fortify SSC and ScanCentral | Against a stand-in SSC API and a stand-in `scancentral` command |
 | Fortify on Demand | Against a stand-in Fortify on Demand API |
-| Fortify on this server | Reading results: against results files from real Fortify scans. Running scans: against a stand-in `sourceanalyzer` command, not a licensed one |
+| Fortify on this server | Reading results: against results files from real Fortify scans. Running scans, counts and PDF reports: against stand-in `sourceanalyzer`, `FPRUtility` and `BIRTReportGenerator` commands, not licensed ones |
 | Test scanner | Fully |

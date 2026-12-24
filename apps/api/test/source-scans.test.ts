@@ -489,7 +489,7 @@ while [ $# -gt 0 ]; do if [ "$1" = "-f" ]; then cp "${dir}/results.fpr" "$2"; fi
     const { admin, dev } = await store({ sourceanalyzer: a.command });
     const saved = await admin.put("/api/v1/admin/scanner", { ...settings({ memoryGb: 6, command: "/bin/sh" }) });
     // The command comes from the server's settings; the console can't choose another program.
-    expect(saved.json().scanner.sca).toEqual({ command: a.command, memoryGb: 6, timeoutMinutes: 240, allowSkipped: false });
+    expect(saved.json().scanner.sca).toMatchObject({ command: a.command, memoryGb: 6, timeoutMinutes: 240, allowSkipped: false, reportTemplate: "Developer Workbook", reportGenerator: null });
     expect((await admin.post("/api/v1/admin/scanner/test")).json().message).toContain("23.2.0.0125");
 
     const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", BAD))).json();
@@ -499,11 +499,67 @@ while [ $# -gt 0 ]; do if [ "$1" = "-f" ]; then cp "${dir}/results.fpr" "$2"; fi
     expect(r.scan.issues).toEqual([{ severity: "High", category: "Password Management: Hardcoded Password", file: "src/config.js", line: 1, message: "A password is written in config.js on line 1.", advice: "Use a vault, never <password>." }]);
 
     const [translate, scan] = a.args();
-    expect(translate).toMatch(/^-Xmx6G -b kofra-[0-9a-f-]{36} -project-root \S+\/work\/build -logfile \S+ \S+\/src$/);
+    expect(translate).toMatch(/^-Xmx6G -Dcom.fortify.sca.HintsEnabled=false -b kofra-[0-9a-f-]{36} -project-root \S+\/work\/build -logfile \S+ \S+\/src$/);
     expect(scan).toMatch(/ -scan -format fpr -f \S+results\.fpr /);
     expect(readFileSync(join(a.dir, "files"), "utf8")).toContain("./src/config.js");
     // Nothing of the publisher's code stays behind.
     expect(existsSync(translate!.split(" ").at(-1)!)).toBe(false);
+  });
+
+  it("lists every code file Fortify didn't read, counts with FPRUtility, and keeps the results file and a PDF report", async () => {
+    const a = analyzer(fvdl(["src/config.js", "src/run.js"], VULN("PWD", "Password Management", "Hardcoded Password", NODE("src/config.js", 1))));
+    // Stand-ins for FPRUtility (answers each priority search) and BIRTReportGenerator (writes a small PDF).
+    const fpru = join(a.dir, "FPRUtility"), birt = join(a.dir, "BIRTReportGenerator");
+    writeFileSync(fpru, `#!/bin/sh
+echo "$@" >> "${a.dir}/fpru"
+case "$*" in *"order]:high"*) echo "1 issues of 1 matched search query.";; *) echo "0 issues of 1 matched search query.";; esac
+`);
+    writeFileSync(birt, `#!/bin/sh
+echo "$@" >> "${a.dir}/birt"
+while [ $# -gt 0 ]; do if [ "$1" = "-output" ]; then printf '%%PDF-1.4 kofra' > "$2"; fi; shift; done
+`);
+    chmodSync(fpru, 0o755); chmodSync(birt, 0o755);
+    const { admin, dev } = await store({ sourceanalyzer: a.command, fprUtility: fpru, birtReportGenerator: birt });
+    expect((await admin.put("/api/v1/admin/scanner", settings({ reportTemplate: "OWASP Top 10" }))).json().scanner.sca).toMatchObject({ reportTemplate: "OWASP Top 10", reportGenerator: birt });
+    const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", {
+      ...BAD, "src/run.js": "run()\n", "desktop/src/main.rs": "fn main() {}\n", "scripts/build.sh": "echo hi\n", "scripts/setup.ps1": "Write-Host hi\n",
+      "node_modules/left-pad/index.js": "module.exports = 1\n", "README.md": "# Tool\n",
+    }))).json();
+    await mailIdle();
+    const r = await scanOf(dev, id);
+    expect(r).toMatchObject({ state: "scan_failed", scan: { counts: { critical: 0, high: 1, medium: 0, low: 0 }, filesRead: 2, downloads: { pdf: { template: "OWASP Top 10" }, fpr: {} }, notes: [] } });
+    // Rust, shell and PowerShell are named, never counted as clean. Dependencies and other files aren't code to scan.
+    expect(r.scan.unscanned).toEqual([
+      { file: "scripts/setup.ps1", language: "PowerShell", note: "Fortify doesn't read PowerShell" },
+      { file: "desktop/src/main.rs", language: "Rust", note: "Fortify doesn't read Rust" },
+      { file: "scripts/build.sh", language: "Shell", note: "Fortify doesn't read shell scripts" }]);
+    // A clean copy: Fortify never sees dependency folders.
+    expect(readFileSync(join(a.dir, "files"), "utf8")).not.toContain("node_modules");
+    expect(readFileSync(join(a.dir, "fpru"), "utf8")).toContain("-information -search -query [fortify priority order]:critical -project");
+    expect(readFileSync(join(a.dir, "birt"), "utf8")).toMatch(/^-template OWASP Top 10 -source \S+results\.fpr -format PDF -output \S+report\.pdf/);
+
+    const pdf = await dev.get(`/api/v1/releases/${id}/scan/report.pdf`);
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.headers["content-disposition"]).toBe('attachment; filename="tool-1.0.0-fortify.pdf"');
+    expect(pdf.body).toBe("%PDF-1.4 kofra");
+    const fpr = await dev.get(`/api/v1/releases/${id}/scan/report.fpr`);
+    expect(listZip(fpr.rawPayload).has("audit.fvdl")).toBe(true);
+  });
+
+  it("falls back to the results file when FPRUtility's count doesn't add up, and says when there's no PDF", async () => {
+    const a = analyzer(fvdl(["src/run.js"], VULN("PWD", "Password Management", "", NODE("src/run.js", 1))));
+    const fpru = join(a.dir, "FPRUtility");
+    writeFileSync(fpru, `#!/bin/sh\necho "7 issues of 7 matched search query."\n`);
+    chmodSync(fpru, 0o755);
+    const { admin, dev } = await store({ sourceanalyzer: a.command, fprUtility: fpru });
+    await admin.put("/api/v1/admin/scanner", settings());
+    const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", GOOD))).json();
+    await mailIdle();
+    const r = (await scanOf(dev, id)).scan;
+    expect(r.counts).toMatchObject({ high: 1 });
+    expect(r.notes).toEqual([expect.stringContaining("FPRUtility counted 28 issues and the results file holds 1"), expect.stringContaining("No PDF report")]);
+    expect(r.downloads).toMatchObject({ pdf: null, fpr: {} });
+    expect((await dev.get(`/api/v1/releases/${id}/scan/report.pdf`)).statusCode).toBe(404);
   });
 
   it("doesn't pass a release when Fortify left out code that needs a build, unless an admin accepts that", async () => {

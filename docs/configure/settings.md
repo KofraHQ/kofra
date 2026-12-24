@@ -92,6 +92,8 @@ override the file. Restart Kofra after a change.
 | `KOFRA_DESKTOP_UPDATE_URL` | _(latest release)_ | Only for a store that can't reach GitHub: an internal folder holding `latest.json` and the Kofra Desktop update files from a release. Copy them from the release as they are; their signatures are checked by the app |
 | `KOFRA_SCANCENTRAL_CLIENT` | `scancentral` | The Fortify ScanCentral SAST client that code scans run, by name or full path |
 | `KOFRA_SOURCEANALYZER` | `sourceanalyzer` | Fortify's `sourceanalyzer` for [scans on this server](/admin/code-scanning#fortify-on-this-server-sourceanalyzer), by name or full path |
+| `KOFRA_FPRUTILITY` | _(next to `sourceanalyzer`)_ | Fortify's `FPRUtility`, which counts each scan's issues the way Fortify's reports do. Without it, Kofra counts from the results file |
+| `KOFRA_BIRT_REPORT_GENERATOR` | _(none)_ | Fortify's `BIRTReportGenerator`, for a PDF report with each scan on this server. No PDF without it |
 | `KOFRA_DESKTOP_URL` | _(latest release)_ | Where the store's **Kofra Desktop** page sends people to download the app. By default the buttons download the latest installer directly; point this at an internal mirror if people can't reach GitHub |
 
 ## Advanced

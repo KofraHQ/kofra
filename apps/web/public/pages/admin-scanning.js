@@ -132,7 +132,10 @@ export async function render(view, ctx) {
           <div class="field"><label class="label" for="sca-mem">Memory limit <span class="optional">(GB, optional)</span></label><input class="input num" id="sca-mem" name="sca.memoryGb" type="number" min="1" max="1024" placeholder="Automatic" value="${esc(s.sca?.memoryGb ?? "")}"></div>
           <div class="field"><label class="label" for="sca-time">Time limit <span class="optional">(minutes)</span></label><input class="input num" id="sca-time" name="sca.timeoutMinutes" type="number" min="5" max="2880" value="${esc(s.sca?.timeoutMinutes ?? 240)}"></div>
         </div>
-        <p class="help">Scans run one at a time. The code is scanned as it is, without building it.</p>
+        <p class="help">Scans run one at a time. The code is scanned as it is, without building it, from a clean copy without version control or dependency folders.</p>
+        <div class="field" style="margin-top: var(--s-4)"><label class="label" for="sca-report">PDF report</label>
+          <select class="input" id="sca-report" name="sca.reportTemplate" ${s.sca?.reportGenerator ? "" : "disabled"}>${(s.sca?.templates ?? ["Developer Workbook"]).map((t) => `<option ${t === (s.sca?.reportTemplate ?? "Developer Workbook") ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+          <p class="help">${s.sca?.reportGenerator ? "Made with Fortify's BIRTReportGenerator after each scan, for reviewers to download with the results file." : "Set <code>KOFRA_BIRT_REPORT_GENERATOR</code> on the server to Fortify's BIRTReportGenerator to get a PDF with each scan. The results file can be downloaded either way."}</p></div>
         <label class="switch-row"><input type="checkbox" name="sca.allowSkipped" ${on(s.sca?.allowSkipped)}><span><b>Accept scans that leave out code that needs a build</b><span class="help">Fortify can only read some code, such as C and C++, while it's being built. When off, a release with code like that can't pass. When on, it's judged on the rest and the report says what was left out.</span></span></label>
       </div>
 
@@ -271,7 +274,7 @@ export async function render(view, ctx) {
       application: v("fod.application") || "{app}", release: v("fod.version") || "kofra", autoCreate: f.has("fod.autoCreate"),
       setup: Object.fromEntries(["ownerId", "assessmentTypeId", "entitlementId", "technologyStackId", "languageLevelId"].map((k) => [k, num(f.get(`fod.setup.${k}`))]).filter(([, x]) => x !== undefined)),
     };
-    if (provider === "sca") body.sca = { memoryGb: num(v("sca.memoryGb")), timeoutMinutes: num(v("sca.timeoutMinutes")) ?? 240, allowSkipped: f.has("sca.allowSkipped") };
+    if (provider === "sca") body.sca = { memoryGb: num(v("sca.memoryGb")), timeoutMinutes: num(v("sca.timeoutMinutes")) ?? 240, allowSkipped: f.has("sca.allowSkipped"), ...(v("sca.reportTemplate") ? { reportTemplate: v("sca.reportTemplate") } : {}) };
     return body;
   };
   scf.addEventListener("click", async (e) => {
