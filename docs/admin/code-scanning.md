@@ -185,6 +185,32 @@ Kofra calls internal hosts such as an on-premises GitLab or SSC. It refuses clou
 
 Only admins, reviewers and the app's own publishers can download a release's source code.
 
+## False alarms
+
+A scanner reports what looks like a problem, and some of what it reports isn't one. Instead of loosening the pass rule
+for every app, a reviewer or admin can mark a single finding as a **false alarm**:
+
+1. Open the release's scan report: from the review queue, where **Stopped by the code scan** lists the releases the scan
+   held back, or from the app's releases.
+2. Choose **Mark as a false alarm** under the finding and say why it isn't a real problem. A reason is required.
+
+What a mark does:
+
+- The finding stays in the report, crossed out with the reason, but it doesn't count towards the pass rule. A release
+  held back only by findings marked this way goes on to review straight away.
+- The mark belongs to the app, so later scans of the same app keep it, even when the finding's line moves.
+- When the code around the finding changes, the mark stops applying and the finding counts again until someone looks at
+  it. The report says so. Blank lines and spacing don't count as a change.
+- Nobody can mark findings in an app they own or a release they sent, admins included.
+- **Undo** takes a mark back. A release still held by the scan stays held; one already in review stays in review, and
+  its report counts the finding again.
+- Marking and undoing are in the audit log, with who, when and the reason, and the CSV report has the reason too.
+
+New findings still count. A release with a new Critical finding is held back however many old ones are marked.
+
+With SSC you can also suppress a finding in SSC itself: Kofra leaves out findings that are suppressed, hidden or removed
+there.
+
 ## What hasn't been tried against real servers yet
 
 The GitLab and Fortify parts are built from the published APIs and tested against stand-ins, not real servers. Try them

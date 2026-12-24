@@ -15,6 +15,7 @@ import { REPORT_TEMPLATES, type ReportTemplate, ScanStopped, type Unscanned, ana
 import type { StoredFile } from "./storage.js";
 import { FileTooLargeError } from "./storage.js";
 import { policyOf } from "./store.js";
+import { type Finding, type Marked, applyFalseAlarms, canMarkFalseAlarms, falseAlarmsFor, fingerprint, readArchive } from "./scan-marks.js";
 import { listZip, readZipEntry, safeEntryPath } from "./zip.js";
 
 /*
@@ -129,7 +130,8 @@ const ScannerBody = z.object({
 
 /* ---------------- what scanners return ---------------- */
 
-export interface Issue { severity: string; category: string; file: string; line: number | null; message?: string; advice?: string }
+/** A finding, with its identity across scans and the fingerprint of the code around it (see scan-marks.ts). */
+export type Issue = Finding;
 type Poll = { state: "running"; note?: string }
   | { state: "done"; counts: Counts; issues: Issue[]; reportUrl?: string; note?: string; unscanned?: Unscanned[]; filesRead?: number; artifacts?: Artifacts; notes?: string[] }
   | { state: "error"; error: string };
@@ -596,15 +598,17 @@ export function startScanTimer(app: FastifyInstance, ctx: Ctx) {
 
 interface ScanRow {
   id: string; store_id: string; release_id: string; provider: ScannerSettings["provider"]; status: string; external_id: string | null; state: Record<string, unknown>;
-  storage_key: string; slug: string; app_name: string; version: string; created_by: string | null; flow: FlowSnapshot | null; release_state: string;
+  storage_key: string; slug: string; app_id: string; app_name: string; version: string; created_by: string | null; flow: FlowSnapshot | null; release_state: string;
 }
 
+const loadScan = (db: Db, id: string) => db.one<ScanRow>(
+  `SELECT x.id, x.store_id, x.release_id, x.provider, x.status, x.external_id, x.state, n.storage_key, a.slug, a.id AS app_id, l.title AS app_name, r.version,
+          r.created_by, r.approval_flow AS flow, r.state AS release_state
+     FROM source_scans x JOIN source_snapshots n ON n.id = x.snapshot_id JOIN releases r ON r.id = x.release_id
+     JOIN apps a ON a.id = r.app_id JOIN listings l ON l.app_id = a.id AND l.locale = 'en' WHERE x.id = $1`, [id]);
+
 async function step(ctx: Ctx, id: string) {
-  const s = await ctx.db.one<ScanRow>(
-    `SELECT x.id, x.store_id, x.release_id, x.provider, x.status, x.external_id, x.state, n.storage_key, a.slug, l.title AS app_name, r.version,
-            r.created_by, r.approval_flow AS flow, r.state AS release_state
-       FROM source_scans x JOIN source_snapshots n ON n.id = x.snapshot_id JOIN releases r ON r.id = x.release_id
-       JOIN apps a ON a.id = r.app_id JOIN listings l ON l.app_id = a.id AND l.locale = 'en' WHERE x.id = $1`, [id]);
+  const s = await loadScan(ctx.db, id);
   if (!s) return;
   const settings = scannerOf((await ctx.store())?.settings);
   const fail = async (error: string) => {
@@ -652,26 +656,61 @@ async function step(ctx: Ctx, id: string) {
     return;
   }
   if (result.state === "error") return fail(result.error);
-  const ok = passes(result.counts, settings.rule);
+  // Each finding gets its identity and code fingerprint, so findings marked as false alarms before keep their mark.
+  let archive: Buffer | undefined;
+  try { archive = await readArchive((await ctx.storage.open(s.storage_key)).stream); } catch { archive = undefined; }
+  const issues = fingerprint(result.issues, archive);
+  const { findings, counted, falseAlarms } = applyFalseAlarms(issues, result.counts, await falseAlarmsFor(ctx.db, s.app_id));
+  const ok = passes(counted, settings.rule);
   await ctx.db.tx(async (db) => {
     await db.query(
-      `UPDATE source_scans SET status = $2, counts = $3, issues = $4, rule = $5, report_url = coalesce($6, report_url), state = state || $7::jsonb, error = NULL, finished_at = now(),
-              unscanned = $8, files_read = $9, artifacts = $10 WHERE id = $1`,
-      [id, ok ? "passed" : "failed", result.counts, JSON.stringify(result.issues), settings.rule, result.reportUrl ?? null,
+      `UPDATE source_scans SET status = $2, counts = $3, counted = $4, issues = $5, rule = $6, report_url = coalesce($7, report_url), state = state || $8::jsonb, error = NULL, finished_at = now(),
+              unscanned = $9, files_read = $10, artifacts = $11 WHERE id = $1`,
+      [id, ok ? "passed" : "failed", result.counts, counted, JSON.stringify(issues), settings.rule, result.reportUrl ?? null,
         JSON.stringify({ ...(result.note ? { note: result.note } : {}), ...(result.notes?.length ? { notes: result.notes } : {}) }),
         result.unscanned ? JSON.stringify(result.unscanned) : null, result.filesRead ?? null, result.artifacts ?? null]);
     if (s.release_state !== "scanning") return;
-    const next = ok ? (s.flow ? "in_review" : "published") : "scan_failed";
-    await db.query("UPDATE releases SET state = $2, published_at = CASE WHEN $2 = 'published' THEN now() ELSE published_at END WHERE id = $1", [s.release_id, next]);
-    await db.query("INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, NULL, 'web', $2, $3, $4, md5($3 || now()::text))",
-      [s.store_id, ok ? "release.scan_passed" : "release.scan_failed", `${s.slug}@${s.version}`, { provider: s.provider, counts: result.counts }]);
+    await moveOn(db, s, ok, { provider: s.provider, counts: result.counts, ...(falseAlarms ? { counted, falseAlarms } : {}) }, null);
   });
   if (s.release_state !== "scanning") return;
+  await afterMove(ctx, s, ok, counted, findings.filter((f) => !f.falseAlarm), settings.rule);
+}
+
+/** Sends a scanned release on: to review (or straight out when it needs none) when it passed, back to its publisher when not. */
+async function moveOn(db: Db, s: ScanRow, ok: boolean, details: Record<string, unknown>, actorId: string | null) {
+  const next = ok ? (s.flow ? "in_review" : "published") : "scan_failed";
+  await db.query("UPDATE releases SET state = $2, published_at = CASE WHEN $2 = 'published' THEN now() ELSE published_at END WHERE id = $1", [s.release_id, next]);
+  await db.query("INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, $2, 'web', $3, $4, $5, md5($4 || now()::text))",
+    [s.store_id, actorId, ok ? "release.scan_passed" : "release.scan_failed", `${s.slug}@${s.version}`, details]);
+}
+
+async function afterMove(ctx: Ctx, s: ScanRow, ok: boolean, counted: Counts, issues: Issue[], rule: Rule) {
   if (ok && s.flow) {
     const { notifyStage } = await import("./approvals.js");
     notifyStage(ctx, s.store_id, { id: s.release_id, version: s.version, app_name: s.app_name, slug: s.slug, flow: s.flow, stage: 0, created_by: s.created_by });
   }
-  if (!ok) notifyFailed(ctx, s, result.counts, result.issues, settings.rule);
+  if (!ok) notifyFailed(ctx, s, counted, issues, rule);
+}
+
+/**
+ * Judges a release's newest finished scan again after a false alarm was marked or a mark undone. A release that was
+ * stopped by the scan moves on when it now passes. A release already in review or out stays where it is: the report
+ * shows the finding counting again, and later scans count it.
+ */
+async function judgeAgain(ctx: Ctx, releaseId: string, actorId: string) {
+  const last = await ctx.db.one<{ id: string; status: string; counts: Counts | null; issues: Issue[]; rule: Rule | null }>(
+    "SELECT id, status, counts, issues, rule FROM source_scans WHERE release_id = $1 ORDER BY created_at DESC LIMIT 1", [releaseId]);
+  if (!last?.counts || !["passed", "failed"].includes(last.status)) return;
+  const s = (await loadScan(ctx.db, last.id))!;
+  const rule = { ...DEFAULT_RULE, ...(last.rule ?? {}) };
+  const { counted, falseAlarms } = applyFalseAlarms(last.issues, last.counts, await falseAlarmsFor(ctx.db, s.app_id));
+  const ok = passes(counted, rule);
+  const moves = s.release_state === "scan_failed" && ok;
+  await ctx.db.tx(async (db) => {
+    await db.query("UPDATE source_scans SET status = $2, counted = $3 WHERE id = $1", [last.id, ok ? "passed" : "failed", counted]);
+    if (moves) await moveOn(db, s, true, { provider: s.provider, counts: last.counts, counted, falseAlarms }, actorId);
+  });
+  if (moves) await afterMove(ctx, s, true, counted, last.issues, rule);
 }
 
 function notifyFailed(ctx: Ctx, s: ScanRow, counts: Counts, issues: Issue[], rule: Rule) {
@@ -775,7 +814,7 @@ export function scanRoutes(app: FastifyInstance, ctx: Ctx) {
     const r = await ctx.db.one<{ state: string; version: string; slug: string }>(
       "SELECT r.state, r.version, a.slug FROM releases r JOIN apps a ON a.id = r.app_id WHERE r.id = $1 AND r.store_id = $2", [req.params.id, u.storeId]);
     if (!r) throw new HttpError(404, "Release not found");
-    return { state: r.state, version: r.version, slug: r.slug, source: (await latestSnapshot(ctx.db, req.params.id)) ?? null, ...(await scanDetail(ctx, req.params.id)), scanning: await scannerSummary(ctx) };
+    return { state: r.state, version: r.version, slug: r.slug, source: (await latestSnapshot(ctx.db, req.params.id)) ?? null, ...(await scanDetail(ctx, req.params.id, u)), scanning: await scannerSummary(ctx) };
   });
 
   /** The newest scan's issues as a spreadsheet (CSV), to keep or pass on. */
@@ -787,7 +826,8 @@ export function scanRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!r || !scan) throw new HttpError(404, "This release hasn't been scanned");
     // A leading = + - @ would be read as a formula by spreadsheet apps.
     const cell = (v: unknown) => { const t = String(v ?? "").replace(/^[=+\-@]/, "'$&"); return /[",\n]/.test(t) ? `"${t.replaceAll("\"", "\"\"")}"` : t; };
-    const rows = [["Severity", "Category", "File", "Line", "Advice"], ...(scan.issues as Issue[]).map((i) => [i.severity, i.category, i.file, i.line ?? "", i.advice ?? i.message ?? ""])];
+    const rows = [["Severity", "Category", "File", "Line", "Advice", "False alarm"], ...scan.issues.map((i) => [i.severity, i.category, i.file, i.line ?? "", i.advice ?? i.message ?? "",
+      i.falseAlarm ? `${i.falseAlarm.reason} (${i.falseAlarm.markedBy ?? "someone"})` : i.falseAlarmChanged ? "Marked before; the code around it changed" : ""])];
     const name = `${r.slug}-${r.version}-scan.csv`.replace(/[^\w.@-]/g, "_");
     return reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", `attachment; filename="${name}"`).send("\ufeff" + rows.map((x) => x.map(cell).join(",")).join("\r\n"));
   });
@@ -855,6 +895,70 @@ export function scanRoutes(app: FastifyInstance, ctx: Ctx) {
     runScans(ctx);
     return reply.code(202).send({ ok: true, state: "scanning" });
   });
+
+  /* ---------- false alarms ---------- */
+
+  /** The release, if the person may mark false alarms in its newest scan, and that scan's findings. */
+  const markable = async (u: CurrentUser, id: string) => {
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new HttpError(404, "Release not found");
+    const r = await ctx.db.one<{ id: string; app_id: string; slug: string; version: string; owner_id: string | null; created_by: string | null }>(
+      "SELECT r.id, r.app_id, a.slug, r.version, a.owner_id, r.created_by FROM releases r JOIN apps a ON a.id = r.app_id WHERE r.id = $1 AND r.store_id = $2", [id, u.storeId]);
+    if (!r) throw new HttpError(404, "Release not found");
+    if (!(u.role === "admin" || can(u, "releases.review"))) throw new HttpError(403, "Only reviewers and admins can mark false alarms");
+    if (!canMarkFalseAlarms(u, r)) throw new HttpError(403, "Findings in your own app or release are marked by someone else");
+    const last = await ctx.db.one<{ status: string; issues: Issue[] }>("SELECT status, issues FROM source_scans WHERE release_id = $1 ORDER BY created_at DESC LIMIT 1", [id]);
+    if (!last || !["passed", "failed"].includes(last.status)) throw new HttpError(409, "Findings can be marked once the scan has finished");
+    return { r, issues: last.issues };
+  };
+  const auditMark = (storeId: string, actorId: string, action: string, target: string, details: object) => ctx.db.query(
+    "INSERT INTO audit_events (store_id, actor_id, source, action, target, details, hash) VALUES ($1, $2, 'web', $3, $4, $5, md5($4 || now()::text))",
+    [storeId, actorId, action, target, details]);
+
+  /** Marks a finding as a false alarm, with the reason. It stops counting towards the rule, in this scan and later ones. */
+  app.post<{ Params: { id: string } }>("/api/v1/releases/:id/scan/false-alarms", async (req) => {
+    const u = requireUser(req);
+    const body = z.object({
+      key: z.string().regex(/^[0-9a-f]{40}$/, "Unknown finding"),
+      reason: z.string().trim().min(10, "Say why it isn't a real problem, in at least 10 characters").max(1000),
+    }).parse(req.body ?? {});
+    const { r, issues } = await markable(u, req.params.id);
+    const f = issues.find((i) => i.key === body.key);
+    if (!f) throw new HttpError(404, "That finding isn't in this release's newest scan");
+    await ctx.db.query(
+      `INSERT INTO scan_false_alarms (store_id, app_id, key, context, severity, category, file, line, reason, marked_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (app_id, key) DO UPDATE SET context = EXCLUDED.context, severity = EXCLUDED.severity, category = EXCLUDED.category,
+         file = EXCLUDED.file, line = EXCLUDED.line, reason = EXCLUDED.reason, marked_by = EXCLUDED.marked_by, marked_at = now()`,
+      [u.storeId, r.app_id, f.key, f.context ?? "", f.severity, f.category, f.file, f.line, body.reason, u.id]);
+    await auditMark(u.storeId, u.id, "scan.false_alarm", `${r.slug}@${r.version}`, { severity: f.severity, category: f.category, file: f.file, line: f.line, reason: body.reason });
+    await judgeAgain(ctx, r.id, u.id);
+    return { ok: true, ...(await scanDetail(ctx, r.id, u)) };
+  });
+
+  /** Undoes a mark: the finding counts again. A release already in review stays there; later scans count it. */
+  app.delete<{ Params: { id: string; key: string } }>("/api/v1/releases/:id/scan/false-alarms/:key", async (req) => {
+    const u = requireUser(req);
+    if (!/^[0-9a-f]{40}$/.test(req.params.key)) throw new HttpError(404, "Unknown finding");
+    const { r } = await markable(u, req.params.id);
+    const gone = await ctx.db.one<{ severity: string; category: string; file: string; line: number | null; reason: string }>(
+      "DELETE FROM scan_false_alarms WHERE app_id = $1 AND key = $2 RETURNING severity, category, file, line, reason", [r.app_id, req.params.key]);
+    if (!gone) throw new HttpError(404, "That finding isn't marked");
+    await auditMark(u.storeId, u.id, "scan.false_alarm_undo", `${r.slug}@${r.version}`, { ...gone, reason: undefined, wasReason: gone.reason });
+    await judgeAgain(ctx, r.id, u.id);
+    return { ok: true, ...(await scanDetail(ctx, r.id, u)) };
+  });
+
+  /** Releases stopped by the scan, for reviewers and admins to look at and, where it's right, mark false alarms. */
+  app.get("/api/v1/scans/blocked", async (req) => {
+    const u = requireUser(req);
+    if (!(u.role === "admin" || can(u, "releases.review"))) throw new HttpError(403, "Only reviewers and admins see this");
+    const rows = await ctx.db.query<{ id: string; slug: string; name: string; version: string; owner_id: string | null; created_by: string | null; by: string | null }>(
+      `SELECT r.id, a.slug, l.title AS name, r.version, a.owner_id, r.created_by, coalesce(c.name, c.email) AS by
+         FROM releases r JOIN apps a ON a.id = r.app_id JOIN listings l ON l.app_id = a.id AND l.locale = 'en' LEFT JOIN users c ON c.id = r.created_by
+        WHERE r.store_id = $1 AND r.state = 'scan_failed' ORDER BY r.created_at DESC LIMIT 200`, [u.storeId]);
+    const scans = await scanSummaries(ctx, rows.map((x) => x.id));
+    return { items: rows.map(({ owner_id, created_by, ...x }) => ({ ...x, scan: scans.get(x.id) ?? null, canMark: canMarkFalseAlarms(u, { owner_id, created_by }) })) };
+  });
 }
 
 async function ownRelease(ctx: Ctx, u: CurrentUser, id: string, adminToo = false) {
@@ -868,30 +972,42 @@ async function ownRelease(ctx: Ctx, u: CurrentUser, id: string, adminToo = false
 }
 
 /** The newest scan of a release, with the attempts before it, for the report. */
-export async function scanDetail(ctx: Ctx, releaseId: string) {
-  const rows = await ctx.db.query<{ id: string; provider: string; status: string; counts: Counts | null; issues: Issue[]; rule: Rule | null; error: string | null; report_url: string | null; note: string | null; created_at: string; finished_at: string | null; kind: string; repo: string; ref: string | null; revision: string | null;
+export async function scanDetail(ctx: Ctx, releaseId: string, viewer?: CurrentUser) {
+  const rows = await ctx.db.query<{ id: string; provider: string; status: string; counts: Counts | null; counted: Counts | null; issues: Issue[]; rule: Rule | null; error: string | null; report_url: string | null; note: string | null; created_at: string; finished_at: string | null; kind: string; repo: string; ref: string | null; revision: string | null;
     unscanned: Unscanned[] | null; files_read: number | null; artifacts: Artifacts | null; notes: string[] | null }>(
-    `SELECT x.id, x.provider, x.status, x.counts, x.issues, x.rule, x.error, x.report_url, x.state->>'note' AS note, x.created_at, x.finished_at, n.kind, n.repo, n.ref, n.revision,
+    `SELECT x.id, x.provider, x.status, x.counts, x.counted, x.issues, x.rule, x.error, x.report_url, x.state->>'note' AS note, x.created_at, x.finished_at, n.kind, n.repo, n.ref, n.revision,
             x.unscanned, x.files_read, x.artifacts, x.state->'notes' AS notes
        FROM source_scans x JOIN source_snapshots n ON n.id = x.snapshot_id WHERE x.release_id = $1 ORDER BY x.created_at DESC LIMIT 20`, [releaseId]);
-  const out = (x: (typeof rows)[number], full: boolean) => ({
+  const app = await ctx.db.one<{ app_id: string; owner_id: string | null; created_by: string | null }>(
+    "SELECT r.app_id, a.owner_id, r.created_by FROM releases r JOIN apps a ON a.id = r.app_id WHERE r.id = $1", [releaseId]);
+  const out = (x: (typeof rows)[number]) => ({
     id: x.id, provider: x.provider, providerLabel: PROVIDER_LABEL[x.provider as keyof typeof PROVIDER_LABEL] ?? x.provider, status: x.status,
-    counts: x.counts, rule: x.rule, ruleText: x.rule ? ruleText(x.rule) : null, error: x.error, reportUrl: x.report_url, note: x.note, startedAt: x.created_at, finishedAt: x.finished_at,
+    counts: x.counts, counted: x.counted ?? x.counts, rule: x.rule, ruleText: x.rule ? ruleText(x.rule) : null, error: x.error, reportUrl: x.report_url, note: x.note, startedAt: x.created_at, finishedAt: x.finished_at,
     source: { kind: x.kind, repo: x.repo, ref: x.ref, revision: x.revision },
     // What Fortify read and didn't, and its own files, when the scan ran on this server.
     filesRead: x.files_read, unscanned: x.unscanned, notes: x.notes ?? [],
     downloads: { pdf: x.artifacts?.pdf ? { size: x.artifacts.pdf.size, template: x.artifacts.pdf.template } : null, fpr: x.artifacts?.fpr ? { size: x.artifacts.fpr.size } : null },
-    ...(full ? { issues: x.issues } : {}),
   });
-  return { scan: rows[0] ? out(rows[0], true) : null, history: rows.slice(1).map((x) => out(x, false)) };
+  const latest = rows[0];
+  let scan: (ReturnType<typeof out> & { issues: Marked[]; falseAlarms: number; canMarkFalseAlarms: boolean }) | null = null;
+  if (latest) {
+    // Marks are read now, so a mark made after the scan shows straight away.
+    const marked = latest.counts && app ? applyFalseAlarms(latest.issues, latest.counts, await falseAlarmsFor(ctx.db, app.app_id)) : undefined;
+    scan = {
+      ...out(latest), issues: marked?.findings ?? latest.issues, falseAlarms: marked?.falseAlarms ?? 0,
+      ...(marked ? { counted: marked.counted } : {}),
+      canMarkFalseAlarms: !!app && !!latest.counts && ["passed", "failed"].includes(latest.status) && canMarkFalseAlarms(viewer, app),
+    };
+  }
+  return { scan, history: rows.slice(1).map(out) };
 }
 
 /** The short version for the review queue: who scanned, the counts, the source. */
-export async function scanSummaries(ctx: Ctx, releaseIds: string[]): Promise<Map<string, { provider: string; providerLabel: string; status: string; counts: Counts | null; ruleText: string | null; reportUrl: string | null; note: string | null; unscanned: number | null; finishedAt: string | null; attempts: number; source: SnapshotView | null }>> {
+export async function scanSummaries(ctx: Ctx, releaseIds: string[]): Promise<Map<string, { provider: string; providerLabel: string; status: string; counts: Counts | null; counted: Counts | null; ruleText: string | null; reportUrl: string | null; note: string | null; unscanned: number | null; finishedAt: string | null; attempts: number; source: SnapshotView | null }>> {
   const out = new Map();
   if (!releaseIds.length) return out;
-  const rows = await ctx.db.query<{ release_id: string; provider: string; status: string; counts: Counts | null; rule: Rule | null; report_url: string | null; note: string | null; unscanned: number | null; finished_at: string | null; attempts: number }>(
-    `SELECT DISTINCT ON (release_id) release_id, provider, status, counts, rule, report_url, state->>'note' AS note, jsonb_array_length(unscanned) AS unscanned, finished_at,
+  const rows = await ctx.db.query<{ release_id: string; provider: string; status: string; counts: Counts | null; counted: Counts | null; rule: Rule | null; report_url: string | null; note: string | null; unscanned: number | null; finished_at: string | null; attempts: number }>(
+    `SELECT DISTINCT ON (release_id) release_id, provider, status, counts, counted, rule, report_url, state->>'note' AS note, jsonb_array_length(unscanned) AS unscanned, finished_at,
             (SELECT count(*)::int FROM source_scans y WHERE y.release_id = x.release_id) AS attempts
        FROM source_scans x WHERE release_id = ANY($1) ORDER BY release_id, created_at DESC`, [releaseIds]);
   const snaps = await ctx.db.query<SnapshotView & { release_id: string }>(
@@ -903,7 +1019,7 @@ export async function scanSummaries(ctx: Ctx, releaseIds: string[]): Promise<Map
     if (!x && !s) continue;
     const { release_id: _r, ...source } = s ?? ({} as SnapshotView & { release_id: string });
     out.set(id, {
-      provider: x?.provider ?? null, providerLabel: x ? PROVIDER_LABEL[x.provider as keyof typeof PROVIDER_LABEL] : null, status: x?.status ?? null, counts: x?.counts ?? null,
+      provider: x?.provider ?? null, providerLabel: x ? PROVIDER_LABEL[x.provider as keyof typeof PROVIDER_LABEL] : null, status: x?.status ?? null, counts: x?.counts ?? null, counted: x?.counted ?? x?.counts ?? null,
       ruleText: x?.rule ? ruleText(x.rule) : null, reportUrl: x?.report_url ?? null, note: x?.note ?? null, unscanned: x?.unscanned ?? null, finishedAt: x?.finished_at ?? null, attempts: x?.attempts ?? 0, source: s ? source : null,
     });
   }

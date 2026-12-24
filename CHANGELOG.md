@@ -4,23 +4,13 @@ All notable changes to Kofra. Versions follow [Semantic Versioning](https://semv
 
 ## Unreleased
 
-Fixes from a Fortify scan of 0.7.0.
+Reviewers can mark code scan findings as false alarms, and fixes from a Fortify scan of 0.7.0.
 
 **Before upgrading:**
 
-- **One database migration** (`0022_local_sourceanalyzer`), applied automatically at start.
+- **Two database migrations** (`0022_local_sourceanalyzer` and `0023_scan_false_alarms`), applied automatically at start.
 - **The Compose file has no default PostgreSQL password any more.** If you use the `postgres` profile, set
   `POSTGRES_PASSWORD` in `deploy/compose/.env`. A database that already exists keeps the password it was created with.
-
-### Security
-
-- The sign-in and setup forms post their fields, so a password never ends up in the page address if the page's script
-  doesn't load.
-- The setup token no longer travels in links between the setup pages. It stays in the browser tab where it was entered.
-- Part tags from an S3 service are checked before they go back to it inside the upload's XML.
-- Kofra Desktop follows only page addresses and app names in the form it makes them, and shows message text as plain
-  text.
-- Tests make their passwords and secrets fresh on each run instead of keeping them in the code.
 
 ### Added
 
@@ -31,6 +21,23 @@ Fixes from a Fortify scan of 0.7.0.
   scan report lists every code file Fortify didn't read, such as Rust, shell and PowerShell, and offers Fortify's PDF
   report (set `KOFRA_BIRT_REPORT_GENERATOR`) and results file to download.
   See [Source code and code scanning](https://kofrahq.github.io/kofra/admin/code-scanning#fortify-on-this-server-sourceanalyzer).
+- **False alarms in code scans.** Reviewers and admins can mark a finding as a false alarm, with a reason. It stays in
+  the report but doesn't count towards the pass rule, later scans of the app keep the mark, and it comes back for review
+  when the code around it changes. Nobody can mark findings in their own app. Marks and undos are in the audit log.
+- **Stopped by the code scan** in the review queue lists the releases the scan held back, with their reports.
+
+### Security
+
+- The sign-in and setup forms post their fields, so a password never ends up in the page address if the page's script
+  doesn't load.
+- The setup token no longer travels in links between the setup pages. It stays in the browser tab where it was entered.
+- Part tags from an S3 service are checked before they go back to it inside the upload's XML.
+- Kofra Desktop follows only page addresses and app names in the form it makes them, and shows message text as plain
+  text.
+- Tests make their passwords and secrets fresh on each run instead of keeping them in the code.
+- S3 part tags are also escaped when they go into the upload's XML.
+- The documentation site is built with VitePress 2, which clears the npm warnings about the Vite and esbuild versions
+  VitePress 1 used (they only affected the docs preview on a developer's computer).
 
 ### Fixed
 

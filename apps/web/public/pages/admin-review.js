@@ -1,4 +1,4 @@
-import { reviewScanHTML, showScanReport } from "/assets/pages/scan-ui.js";
+import { countsHTML, falseAlarmNote, reviewScanHTML, showScanReport } from "/assets/pages/scan-ui.js";
 import { OS, api, bytes, emptyState, esc, icon, platformLabel, timeAgo, toast, typeOf } from "/assets/ui.js";
 
 /*
@@ -9,6 +9,8 @@ export async function render(view, ctx) {
   ctx.setTitle("Review queue");
   ctx.setCrumbs([["Admin"], ["Review queue"]]);
   const { items, allowedHosts } = await api("/api/v1/approvals");
+  // Releases the code scan stopped, for reviewers and admins to check for false alarms. Others aren't allowed to see them.
+  const blocked = await api("/api/v1/scans/blocked").then((r) => r.items).catch(() => []);
   const mine = items.filter((r) => r.canDecide && !r.ownRelease);
   const others = items.filter((r) => !(r.canDecide && !r.ownRelease));
   const admin = ctx.user.role === "admin";
@@ -19,6 +21,9 @@ export async function render(view, ctx) {
     <div id="queue">
       ${mine.length ? mine.map((r) => card(r, admin)).join("") : `<div class="card">${emptyState("clipboard-check", "Nothing waiting for you", "Releases that need your approval will appear here.")}</div>`}
       ${others.length ? `<h2 class="section-title" style="margin-top:var(--s-8)">Waiting on others</h2>${others.map((r) => card(r, admin)).join("")}` : ""}
+      ${blocked.length ? `<h2 class="section-title" style="margin-top:var(--s-8)">Stopped by the code scan</h2>
+        <p class="text-muted section-help">These haven't reached review because the scan found problems. Their publishers are fixing them. If a finding isn't a real problem, open the report and mark it as a false alarm.</p>
+        <div class="card blocked-list">${blocked.map(blockedRow).join("")}</div>` : ""}
     </div>
     <dialog class="modal" id="decide-dialog">
       <form method="dialog" id="decide-form">
@@ -35,7 +40,7 @@ export async function render(view, ctx) {
 
   view.querySelector("#queue").addEventListener("click", async (e) => {
     const report = e.target.closest("[data-scan-report]")?.dataset.scanReport;
-    if (report) return showScanReport(view, report);
+    if (report) return showScanReport(view, report, { onChange: () => { view.querySelector("#scan-dialog")?.addEventListener("close", () => render(view, ctx), { once: true }); } });
     const allow = e.target.closest("[data-allow]");
     if (allow) {
       const host = allow.dataset.allow;
@@ -157,6 +162,16 @@ export function networkHTML(net, canAllow = false) {
   const note = [st?.status === "failed" ? `Kofra couldn't read this file: ${st.error}` : "", st?.coverage === "partial" ? st.notes : "", sb?.notes ? `Sandbox: ${sb.notes}` : ""].filter(Boolean);
   return `<div class="netcheck">${badges.length ? `<div class="netcheck-badges">${icon("globe", "icon-sm")}${badges.join("")}</div>` : ""}
     ${note.map((n) => `<p class="help">${esc(n)}</p>`).join("")}${table}</div>`;
+}
+
+/** A release the scan stopped: what it is, what was found, and the report. */
+function blockedRow(r) {
+  return `<div class="blocked-row">
+    <div><b><a href="/apps/${esc(r.slug)}" data-link>${esc(r.name)}</a></b> <span class="mono text-muted">${esc(r.version)}</span>
+      <p class="text-muted text-sm">from ${esc(r.by ?? "unknown")}${r.scan?.finishedAt ? ` · scanned ${esc(timeAgo(r.scan.finishedAt))}` : ""}</p></div>
+    <span class="blocked-counts">${countsHTML(r.scan?.counted ?? r.scan?.counts, null)}${r.scan ? falseAlarmNote(r.scan) : ""}</span>
+    <button class="btn btn-secondary btn-sm" type="button" data-scan-report="${r.id}">${icon("file-code", "icon-sm")}<span>Scan report</span></button>
+  </div>`;
 }
 
 function card(r, admin = false) {

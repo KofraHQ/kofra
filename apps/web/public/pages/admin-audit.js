@@ -44,6 +44,8 @@ const LABELS = {
   "release.rescan": "Scanned a release again",
   "release.scan_passed": "Release passed the scan",
   "release.scan_failed": "Release failed the scan",
+  "scan.false_alarm": "Marked a scan finding as a false alarm",
+  "scan.false_alarm_undo": "Undid a false alarm mark",
   "review.remove": "Removed a rating",
   "access.request": "Asked for access to an app",
   "access.withdraw": "Withdrew an access request",

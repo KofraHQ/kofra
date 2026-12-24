@@ -497,7 +497,9 @@ while [ $# -gt 0 ]; do if [ "$1" = "-f" ]; then cp "${dir}/results.fpr" "$2"; fi
     await mailIdle();
     const r = await scanOf(dev, id);
     expect(r).toMatchObject({ state: "scan_failed", scan: { status: "failed", provider: "sca", providerLabel: "Fortify on this server (sourceanalyzer)", counts: { critical: 0, high: 1 }, note: null } });
-    expect(r.scan.issues).toEqual([{ severity: "High", category: "Password Management: Hardcoded Password", file: "src/config.js", line: 1, message: "A password is written in config.js on line 1.", advice: "Use a vault, never <password>." }]);
+    // Each finding also carries its identity across scans, for false alarm marks.
+    expect(r.scan.issues).toEqual([{ severity: "High", category: "Password Management: Hardcoded Password", file: "src/config.js", line: 1, message: "A password is written in config.js on line 1.", advice: "Use a vault, never <password>.",
+      key: expect.stringMatching(/^[0-9a-f]{40}$/), context: expect.any(String) }]);
 
     const [translate, scan] = a.args();
     expect(translate).toMatch(/^-Xmx6G -Dcom.fortify.sca.HintsEnabled=false -b kofra-[0-9a-f-]{36} -project-root \S+\/work\/build -logfile \S+ \S+\/src$/);

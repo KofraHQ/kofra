@@ -138,7 +138,7 @@ export class S3Storage implements Storage {
         if (!etag || !ETAG.test(etag)) throw new Error("file storage: the service returned no usable part tag");
         etags.push(etag);
       }
-      const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e}</ETag></Part>`).join("")}</CompleteMultipartUpload>`;
+      const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${xmlText(e)}</ETag></Part>`).join("")}</CompleteMultipartUpload>`;
       const done = await this.expect(await this.call("POST", objectPath, { query: { uploadId }, body: Buffer.from(xml), headers: { "content-type": "application/xml" } }), "finishing an upload");
       // S3 can answer 200 with an error in the body.
       if (/<Error>/.test(await done.text())) throw new Error("file storage: finishing an upload failed");
@@ -164,6 +164,11 @@ export class S3Storage implements Storage {
 }
 
 const ETAG = /^"?[A-Za-z0-9._-]{1,128}"?$/;
+
+/** Escapes text for an XML element, so a value can never close the element or start a new one. */
+export function xmlText(v: string): string {
+  return v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
+}
 
 async function readRange(path: string, start: number, length: number): Promise<Buffer> {
   const fh = await open(path, "r");
