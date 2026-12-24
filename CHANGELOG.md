@@ -8,6 +8,7 @@ Fixes from a Fortify scan of 0.7.0.
 
 **Before upgrading:**
 
+- **One database migration** (`0022_local_sourceanalyzer`), applied automatically at start.
 - **The Compose file has no default PostgreSQL password any more.** If you use the `postgres` profile, set
   `POSTGRES_PASSWORD` in `deploy/compose/.env`. A database that already exists keeps the password it was created with.
 
@@ -20,6 +21,21 @@ Fixes from a Fortify scan of 0.7.0.
 - Kofra Desktop follows only page addresses and app names in the form it makes them, and shows message text as plain
   text.
 - Tests make their passwords and secrets fresh on each run instead of keeping them in the code.
+
+### Added
+
+- **Fortify scans on the Kofra server.** Code scanning can run Fortify's `sourceanalyzer` installed next to Kofra, with no
+  SSC, ScanCentral or Fortify on Demand. A release doesn't pass when Fortify left out code it can only read during a
+  build, such as C and C++, unless an admin accepts that. Set `KOFRA_SOURCEANALYZER` if the command isn't on the `PATH`.
+  Kofra scans a clean copy of the code (no `.git` or `node_modules`) and counts issues with Fortify's `FPRUtility`. The
+  scan report lists every code file Fortify didn't read, such as Rust, shell and PowerShell, and offers Fortify's PDF
+  report (set `KOFRA_BIRT_REPORT_GENERATOR`) and results file to download.
+  See [Source code and code scanning](https://kofrahq.github.io/kofra/admin/code-scanning#fortify-on-this-server-sourceanalyzer).
+
+### Fixed
+
+- On a phone, **Send back** and **Approve** no longer cover the app's name in the review queue.
+- The scan report's file list has visible borders in the dark theme, and its focus outline is no longer cut off.
 
 ## 0.7.0
 

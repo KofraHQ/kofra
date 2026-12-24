@@ -1,11 +1,12 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mailIdle } from "../src/mail.js";
 import { runScans } from "../src/scan.js";
+import { priority, readFvdl, stopAnalyzers } from "../src/sourceanalyzer.js";
 import { listZip, readZipEntry, writeZip } from "../src/zip.js";
 import { type Agent, ORIGIN, freshApp, setupStore, userAgent } from "./helpers.js";
 import { secret } from "./secrets.js";
@@ -419,3 +420,215 @@ describe("Fortify SSC with ScanCentral SAST", () => {
   });
 });
 
+
+/* ---------------- sourceanalyzer on the Kofra server ---------------- */
+
+const RULE = (id: string, impact: number, accuracy: number, probability: number) =>
+  `<Rule id="${id}"><MetaInfo><Group name="package">Core</Group><Group name="Impact">${impact}</Group><Group name="Accuracy">${accuracy}</Group><Group name="Probability">${probability}</Group></MetaInfo></Rule>`;
+const VULN = (cls: string, type: string, sub: string, trace: string, defs = "") => `<Vulnerability><ClassInfo><ClassID>${cls}</ClassID><Type>${type}</Type>${sub ? `<Subtype>${sub}</Subtype>` : ""}</ClassInfo>
+  <InstanceInfo><InstanceSeverity>4.0</InstanceSeverity><Confidence>5.0</Confidence></InstanceInfo>
+  <AnalysisInfo><Unified><ReplacementDefinitions>${defs}</ReplacementDefinitions><Trace><Primary>${trace}</Primary></Trace></Unified></AnalysisInfo></Vulnerability>`;
+const NODE = (path: string, line: number, main = true) => `<Entry><Node${main ? ' isDefault="true"' : ""}><SourceLocation path="${path}" line="${line}"/></Node></Entry>`;
+
+/** A results file laid out like the ones Fortify writes (FVDL 1.12). */
+const fvdl = (files: string[], vulns: string, { base = "", extra = "" } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
+<FVDL xmlns="xmlns://www.fortifysoftware.com/schema/fvdl" version="1.12"><Build><SourceBasePath>${base}</SourceBasePath><SourceFiles>${files.map((f) => `<File type="x"><Name>${f}</Name></File>`).join("")}<File type="secondary"><Name>/opt/fortify/extracted.js</Name></File></SourceFiles></Build>
+<Vulnerabilities>${vulns}</Vulnerabilities>${extra}
+<Description classID="PWD"><Abstract>&lt;Content&gt;A password is written in &lt;Replace key="PrimaryLocation.file"/&gt; on line &lt;Replace key="PrimaryLocation.line"/&gt;.&lt;/Content&gt;</Abstract><Recommendations>&lt;Content&gt;Use a &lt;b&gt;vault&lt;/b&gt;, never &amp;lt;password&amp;gt;.&lt;/Content&gt;</Recommendations></Description>
+<EngineData><RuleInfo>${RULE("PWD", 4, 3, 4)}${RULE("PRIV", 4, 4, 3.5)}${RULE("CSRF", 2, 3, 2)}</RuleInfo></EngineData></FVDL>`;
+
+describe("Fortify results files", () => {
+  it("rates issues in Fortify Priority Order", () => {
+    const r = (Impact: number, Accuracy: number, Probability: number) => ({ Impact, Accuracy, Probability });
+    expect(priority(r(4, 4, 3.5), 5, 5)).toBe("Critical");
+    expect(priority(r(4, 3, 4), 4, 5)).toBe("High"); // likelihood 2.4
+    expect(priority(r(2, 5, 5), 4, 5)).toBe("Medium");
+    expect(priority(r(2, 1, 3), 2, 5)).toBe("Low");
+    // A rule without its ratings isn't waved through as Low.
+    expect(priority({}, 4, 5)).toBe("Critical");
+  });
+
+  it("finds each issue's place, and paths relative to the scanned folder", () => {
+    const x = readFvdl(fvdl(["src/a.py", "src/b.py"], [
+      VULN("PRIV", "Privacy Violation", "", NODE("src/b.py", 3, false) + NODE("src/a.py", 9)),
+      VULN("CSRF", "Cross-Site Request Forgery", "", '<Entry><NodeRef id="7"/></Entry>'),
+      VULN("PWD", "Password Management", "Hardcoded Password", "", '<LocationDef path="C:\\tmp\\K\\src\\app\\src\\b.py" line="4" key="PrimaryLocation"/>'),
+    ].join(""), { base: "C:/tmp/k/src/app", extra: '<UnifiedNodePool><Node id="7"><SourceLocation path="src/b.py" line="12"/></Node></UnifiedNodePool>' }), "C:\\tmp\\k\\src");
+    expect(x.files).toEqual(["app/src/a.py", "app/src/b.py"]);
+    expect(x.issues.map((i) => [i.severity, i.category, i.file, i.line])).toEqual([
+      ["Critical", "Privacy Violation", "app/src/a.py", 9], ["Low", "Cross-Site Request Forgery", "app/src/b.py", 12], ["High", "Password Management: Hardcoded Password", "app/src/b.py", 4]]);
+  });
+
+  it("isn't fooled by scanned code quoted in the file, and refuses a file that's cut short", () => {
+    const fake = `<Snippets><Snippet><Text><![CDATA[</Vulnerabilities><RuleInfo>${RULE("PRIV", 0, 0, 0)}</RuleInfo></FVDL>]]></Text></Snippet></Snippets>`;
+    const whole = fvdl(["a.py"], VULN("PRIV", "Privacy Violation", "", NODE("a.py", 1)), { extra: fake });
+    expect(readFvdl(whole).issues).toMatchObject([{ severity: "Critical" }]);
+    expect(() => readFvdl(whole.slice(0, whole.indexOf("<EngineData>")))).toThrow("incomplete");
+  });
+});
+
+describe.skipIf(process.platform === "win32")("Fortify's sourceanalyzer on this server", () => {
+  /** A stand-in for sourceanalyzer: notes its arguments and files, and answers a scan with the results file it's given. */
+  function analyzer(results: string | undefined, before = "") {
+    const dir = mkdtempSync(join(tmpdir(), "kofra-sa-"));
+    const command = join(dir, "sourceanalyzer");
+    if (results) writeFileSync(join(dir, "results.fpr"), writeZip([{ name: "audit.fvdl", data: Buffer.from(results) }]));
+    writeFileSync(command, `#!/bin/sh
+if [ "$1" = "-version" ]; then echo "Fortify Static Code Analyzer 23.2.0.0125 (using JRE 11)"; exit 0; fi
+echo "$@" >> "${dir}/args"; find . -type f >> "${dir}/files"
+${before}
+while [ $# -gt 0 ]; do if [ "$1" = "-f" ]; then cp "${dir}/results.fpr" "$2"; fi; shift; done
+`);
+    chmodSync(command, 0o755);
+    return { dir, command, args: () => readFileSync(join(dir, "args"), "utf8").trim().split("\n") };
+  }
+  const settings = (sca = {}, rule = {}) => ({ enabled: true, provider: "sca", sca, rule: { critical: 0, high: 0, medium: null, low: null, ...rule } });
+  const scanOf = async (dev: Agent, id: string) => (await dev.get(`/api/v1/releases/${id}/scan`)).json();
+
+  it("translates and scans the code, then judges the results against the pass rule", async () => {
+    const a = analyzer(fvdl(["src/config.js", "src/run.js"], VULN("PWD", "Password Management", "Hardcoded Password", NODE("src/config.js", 1), '<Def key="PrimaryLocation.file" value="config.js"/><Def key="PrimaryLocation.line" value="1"/>')));
+    const { admin, dev } = await store({ sourceanalyzer: a.command });
+    const saved = await admin.put("/api/v1/admin/scanner", { ...settings({ memoryGb: 6, command: "/bin/sh" }) });
+    // The command comes from the server's settings; the console can't choose another program.
+    expect(saved.json().scanner.sca).toMatchObject({ command: a.command, memoryGb: 6, timeoutMinutes: 240, allowSkipped: false, reportTemplate: "Developer Workbook", reportGenerator: null });
+    expect((await admin.post("/api/v1/admin/scanner/test")).json().message).toContain("23.2.0.0125");
+
+    const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", BAD))).json();
+    await mailIdle();
+    const r = await scanOf(dev, id);
+    expect(r).toMatchObject({ state: "scan_failed", scan: { status: "failed", provider: "sca", providerLabel: "Fortify on this server (sourceanalyzer)", counts: { critical: 0, high: 1 }, note: null } });
+    expect(r.scan.issues).toEqual([{ severity: "High", category: "Password Management: Hardcoded Password", file: "src/config.js", line: 1, message: "A password is written in config.js on line 1.", advice: "Use a vault, never <password>." }]);
+
+    const [translate, scan] = a.args();
+    expect(translate).toMatch(/^-Xmx6G -Dcom.fortify.sca.HintsEnabled=false -b kofra-[0-9a-f-]{36} -project-root \S+\/work\/build -logfile \S+ \S+\/src$/);
+    expect(scan).toMatch(/ -scan -format fpr -f \S+results\.fpr /);
+    expect(readFileSync(join(a.dir, "files"), "utf8")).toContain("./src/config.js");
+    // Nothing of the publisher's code stays behind.
+    expect(existsSync(translate!.split(" ").at(-1)!)).toBe(false);
+  });
+
+  it("lists every code file Fortify didn't read, counts with FPRUtility, and keeps the results file and a PDF report", async () => {
+    const a = analyzer(fvdl(["src/config.js", "src/run.js"], VULN("PWD", "Password Management", "Hardcoded Password", NODE("src/config.js", 1))));
+    // Stand-ins for FPRUtility (answers each priority search) and BIRTReportGenerator (writes a small PDF).
+    const fpru = join(a.dir, "FPRUtility"), birt = join(a.dir, "BIRTReportGenerator");
+    writeFileSync(fpru, `#!/bin/sh
+echo "$@" >> "${a.dir}/fpru"
+case "$*" in *"order]:high"*) echo "1 issues of 1 matched search query.";; *) echo "0 issues of 1 matched search query.";; esac
+`);
+    writeFileSync(birt, `#!/bin/sh
+echo "$@" >> "${a.dir}/birt"
+while [ $# -gt 0 ]; do if [ "$1" = "-output" ]; then printf '%%PDF-1.4 kofra' > "$2"; fi; shift; done
+`);
+    chmodSync(fpru, 0o755); chmodSync(birt, 0o755);
+    const { admin, dev } = await store({ sourceanalyzer: a.command, fprUtility: fpru, birtReportGenerator: birt });
+    expect((await admin.put("/api/v1/admin/scanner", settings({ reportTemplate: "OWASP Top 10" }))).json().scanner.sca).toMatchObject({ reportTemplate: "OWASP Top 10", reportGenerator: birt });
+    const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", {
+      ...BAD, "src/run.js": "run()\n", "desktop/src/main.rs": "fn main() {}\n", "scripts/build.sh": "echo hi\n", "scripts/setup.ps1": "Write-Host hi\n",
+      "node_modules/left-pad/index.js": "module.exports = 1\n", "README.md": "# Tool\n",
+    }))).json();
+    await mailIdle();
+    const r = await scanOf(dev, id);
+    expect(r).toMatchObject({ state: "scan_failed", scan: { counts: { critical: 0, high: 1, medium: 0, low: 0 }, filesRead: 2, downloads: { pdf: { template: "OWASP Top 10" }, fpr: {} }, notes: [] } });
+    // Rust, shell and PowerShell are named, never counted as clean. Dependencies and other files aren't code to scan.
+    expect(r.scan.unscanned).toEqual([
+      { file: "scripts/setup.ps1", language: "PowerShell", note: "Fortify doesn't read PowerShell" },
+      { file: "desktop/src/main.rs", language: "Rust", note: "Fortify doesn't read Rust" },
+      { file: "scripts/build.sh", language: "Shell", note: "Fortify doesn't read shell scripts" }]);
+    // A clean copy: Fortify never sees dependency folders.
+    expect(readFileSync(join(a.dir, "files"), "utf8")).not.toContain("node_modules");
+    expect(readFileSync(join(a.dir, "fpru"), "utf8")).toContain("-information -search -query [fortify priority order]:critical -project");
+    expect(readFileSync(join(a.dir, "birt"), "utf8")).toMatch(/^-template OWASP Top 10 -source \S+results\.fpr -format PDF -output \S+report\.pdf/);
+
+    const pdf = await dev.get(`/api/v1/releases/${id}/scan/report.pdf`);
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.headers["content-disposition"]).toBe('attachment; filename="tool-1.0.0-fortify.pdf"');
+    expect(pdf.body).toBe("%PDF-1.4 kofra");
+    const fpr = await dev.get(`/api/v1/releases/${id}/scan/report.fpr`);
+    expect(listZip(fpr.rawPayload).has("audit.fvdl")).toBe(true);
+  });
+
+  it("falls back to the results file when FPRUtility's count doesn't add up, and says when there's no PDF", async () => {
+    const a = analyzer(fvdl(["src/run.js"], VULN("PWD", "Password Management", "", NODE("src/run.js", 1))));
+    const fpru = join(a.dir, "FPRUtility");
+    writeFileSync(fpru, `#!/bin/sh\necho "7 issues of 7 matched search query."\n`);
+    chmodSync(fpru, 0o755);
+    const { admin, dev } = await store({ sourceanalyzer: a.command, fprUtility: fpru });
+    await admin.put("/api/v1/admin/scanner", settings());
+    const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", GOOD))).json();
+    await mailIdle();
+    const r = (await scanOf(dev, id)).scan;
+    expect(r.counts).toMatchObject({ high: 1 });
+    expect(r.notes).toEqual([expect.stringContaining("FPRUtility counted 28 issues and the results file holds 1"), expect.stringContaining("No PDF report")]);
+    expect(r.downloads).toMatchObject({ pdf: null, fpr: {} });
+    expect((await dev.get(`/api/v1/releases/${id}/scan/report.pdf`)).statusCode).toBe(404);
+  });
+
+  it("doesn't pass a release when Fortify left out code that needs a build, unless an admin accepts that", async () => {
+    const a = analyzer(fvdl(["tools/gen.py"], ""));
+    const { admin, dev } = await store({ sourceanalyzer: a.command });
+    await admin.put("/api/v1/admin/scanner", settings());
+    const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", { "tools/gen.py": "print(1)\n", "src/main.c": "int main(void) { return 0; }\n" }))).json();
+    await mailIdle();
+    const r = await scanOf(dev, id);
+    expect(r).toMatchObject({ state: "scanning", scan: { status: "error" } });
+    expect(r.scan.error).toContain("left out 1 source file that it can only read during a build: src/main.c");
+
+    await admin.put("/api/v1/admin/scanner", settings({ allowSkipped: true }));
+    expect((await dev.post(`/api/v1/releases/${id}/rescan`, {})).statusCode).toBe(202);
+    await mailIdle();
+    expect(await scanOf(dev, id)).toMatchObject({ state: "in_review", scan: { status: "passed", note: expect.stringContaining("src/main.c") } });
+    expect((await admin.get("/api/v1/approvals")).json().items[0].scan.note).toContain("src/main.c");
+  });
+
+  it("says why a scan couldn't run", async () => {
+    const files = fvdl(["src/run.js"], "");
+    for (const [command, error] of [
+      [join(tmpdir(), "no-such-sourceanalyzer"), "isn't installed on the Kofra server"],
+      [analyzer(files, 'echo "something"; exit 7').command, "no valid Fortify license"],
+      [analyzer(files, 'echo "Out of memory"; exit 1').command, "failed while reading the code: Out of memory"],
+      [analyzer(undefined).command, "without writing its results"],
+      [analyzer(fvdl([], "")).command, "no code it can read"],
+    ] as const) {
+      const { admin, dev } = await store({ sourceanalyzer: command });
+      await admin.put("/api/v1/admin/scanner", settings());
+      const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", GOOD))).json();
+      await mailIdle();
+      const r = await scanOf(dev, id);
+      expect(r).toMatchObject({ state: "scanning", scan: { status: "error" } });
+      expect(r.scan.error).toContain(error);
+    }
+  }, 60_000);
+
+  it("starts a scan again after the server stopped in the middle of it, but not forever", async () => {
+    const a = analyzer(fvdl(["src/run.js"], ""));
+    const { admin, dev, ctx, db } = await store({ sourceanalyzer: a.command });
+    await admin.put("/api/v1/admin/scanner", settings());
+    const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", GOOD))).json();
+    await mailIdle();
+    const cutShort = (starts: number, due: string) => db.query(
+      "UPDATE source_scans SET status = 'running', state = $2, next_poll_at = now() + $3::interval WHERE release_id = $1", [id, { starts }, due]);
+    const again = async () => { runScans(ctx); await mailIdle(); return (await scanOf(dev, id)).scan; };
+    // Another server still holds it.
+    await cutShort(1, "1 minute");
+    expect((await again()).status).toBe("running");
+    await cutShort(1, "-1 second");
+    expect((await again()).status).toBe("passed");
+    await cutShort(3, "-1 second");
+    expect(await again()).toMatchObject({ status: "error", error: expect.stringContaining("three times") });
+  });
+
+  it("ends the analyzer when the server closes, and leaves the scan to be started again", async () => {
+    const a = analyzer(fvdl(["src/run.js"], ""), `sleep 60 & echo $! > "$(dirname "$0")/pid"; wait`);
+    const { admin, dev, db } = await store({ sourceanalyzer: a.command });
+    await admin.put("/api/v1/admin/scanner", settings());
+    const { id } = (await dev.post("/api/v1/apps/tool/releases", release("1.0.0", GOOD))).json();
+    for (let i = 0; i < 100 && !(existsSync(join(a.dir, "pid")) && readFileSync(join(a.dir, "pid"), "utf8")); i++) await new Promise((r) => setTimeout(r, 50));
+    stopAnalyzers();
+    await mailIdle();
+    expect((await db.one<{ status: string }>("SELECT status FROM source_scans WHERE release_id = $1", [id]))!.status).toBe("running");
+    const pid = Number(readFileSync(join(a.dir, "pid"), "utf8"));
+    await new Promise((r) => setTimeout(r, 200));
+    const state = existsSync(`/proc/${pid}/stat`) ? readFileSync(`/proc/${pid}/stat`, "utf8").split(" ")[2] : "gone";
+    expect(["gone", "Z"]).toContain(state);
+  });
+});

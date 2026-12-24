@@ -3,7 +3,7 @@ import { SEVERITIES } from "/assets/pages/scan-ui.js";
 
 /*
  * Code scanning: where release source code comes from (GitLab, SVN, a zip) and the scanner that checks it before
- * review (Fortify SSC with ScanCentral SAST, Fortify on Demand, or a built-in test scanner). Secrets are write-only.
+ * review (Fortify SSC with ScanCentral SAST, Fortify on Demand, sourceanalyzer on this server, or a built-in test scanner). Secrets are write-only.
  */
 export async function render(view, ctx) {
   ctx.setTitle("Code scanning");
@@ -13,7 +13,7 @@ export async function render(view, ctx) {
   const keep = (has) => (has ? "Saved, leave empty to keep it" : "");
   const on = (x) => (x ? "checked" : "");
 
-  const provName = { ssc: "Fortify SSC", fod: "Fortify on Demand", test: "Test scanner" };
+  const provName = { ssc: "Fortify SSC", fod: "Fortify on Demand", sca: "Fortify on this server", test: "Test scanner" };
   const glance = [
     ["shield-check", "Scanner", s.enabled ? provName[s.provider] : "Off", s.enabled],
     ["loader", "Being scanned", `${sc.scanning} ${sc.scanning === 1 ? "release" : "releases"}`],
@@ -86,6 +86,7 @@ export async function render(view, ctx) {
         <div class="provider-cards" role="radiogroup" aria-label="Scanner">
         ${[["ssc", "Fortify SSC", "On-premises Software Security Center, with ScanCentral SAST to run the scans."],
            ["fod", "Fortify on Demand", "OpenText's hosted service. Scans run in their cloud."],
+           ["sca", "Fortify on this server", "Runs Fortify's sourceanalyzer, installed next to Kofra. No SSC or cloud needed."],
            ["test", "Test scanner", "Built in, for trying the flow. It's not Fortify and not a real security scan."]].map(([v, t, d]) =>
           `<label class="provider-card"><input type="radio" name="provider" value="${v}" ${s.provider === v ? "checked" : ""}><span><b>${t}</b><small>${d}</small></span></label>`).join("")}
       </div>
@@ -124,6 +125,20 @@ export async function render(view, ctx) {
         </details>
       </div>
 
+      <div class="provider-pane" data-provider="sca">
+        <div class="field"><label class="label" for="sca-cmd">sourceanalyzer command</label><input class="input mono" id="sca-cmd" value="${esc(s.sca?.command ?? "sourceanalyzer")}" readonly>
+          <p class="help">Set on the server with <code>KOFRA_SOURCEANALYZER</code>: the command, or its full path. It uses the Fortify license and rules installed there.</p></div>
+        <div class="row2">
+          <div class="field"><label class="label" for="sca-mem">Memory limit <span class="optional">(GB, optional)</span></label><input class="input num" id="sca-mem" name="sca.memoryGb" type="number" min="1" max="1024" placeholder="Automatic" value="${esc(s.sca?.memoryGb ?? "")}"></div>
+          <div class="field"><label class="label" for="sca-time">Time limit <span class="optional">(minutes)</span></label><input class="input num" id="sca-time" name="sca.timeoutMinutes" type="number" min="5" max="2880" value="${esc(s.sca?.timeoutMinutes ?? 240)}"></div>
+        </div>
+        <p class="help">Scans run one at a time. The code is scanned as it is, without building it, from a clean copy without version control or dependency folders.</p>
+        <div class="field" style="margin-top: var(--s-4)"><label class="label" for="sca-report">PDF report</label>
+          <select class="input" id="sca-report" name="sca.reportTemplate" ${s.sca?.reportGenerator ? "" : "disabled"}>${(s.sca?.templates ?? ["Developer Workbook"]).map((t) => `<option ${t === (s.sca?.reportTemplate ?? "Developer Workbook") ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+          <p class="help">${s.sca?.reportGenerator ? "Made with Fortify's BIRTReportGenerator after each scan, for reviewers to download with the results file." : "Set <code>KOFRA_BIRT_REPORT_GENERATOR</code> on the server to Fortify's BIRTReportGenerator to get a PDF with each scan. The results file can be downloaded either way."}</p></div>
+        <label class="switch-row"><input type="checkbox" name="sca.allowSkipped" ${on(s.sca?.allowSkipped)}><span><b>Accept scans that leave out code that needs a build</b><span class="help">Fortify can only read some code, such as C and C++, while it's being built. When off, a release with code like that can't pass. When on, it's judged on the rest and the report says what was left out.</span></span></label>
+      </div>
+
       <div class="provider-pane" data-provider="test">
         <p class="alert alert-warning">${icon("triangle-alert")}<span>The test scanner looks for a few obvious problems, such as passwords written in the code, <code>eval</code> and plain <code>http://</code> links. Use it to try the flow, not to judge security.</span></p>
       </div>
@@ -148,6 +163,7 @@ export async function render(view, ctx) {
       <section class="card panel">
         <div class="panel-head"><h2>Fortify apps</h2>
           <p>By default each app gets its own Fortify application, named from the patterns on the Scanner tab. Map an app here to scan it into an entry your security team already has. Kofra won't create anything for a mapped app.</p></div>
+        ${s.provider === "sca" ? `<div class="alert mapping-note alert-info">${icon("info")}<span>The scanner is set to Fortify on this server, which doesn't use these. They're kept for Fortify SSC and Fortify on Demand.</span></div>` : ""}
         <div class="table-wrap"><table class="compact mapping-table"><thead><tr><th>Kofra app</th><th>Fortify application</th><th>Version or release</th><th></th></tr></thead><tbody id="maps"></tbody></table></div>
         <div class="map-add"><button class="btn btn-ghost btn-sm" type="button" data-add-map>${icon("plus")}<span>Map an app</span></button></div>
       </section>
@@ -234,7 +250,7 @@ export async function render(view, ctx) {
   const showProvider = () => {
     const p = scf.elements.provider.value;
     scf.querySelectorAll(".provider-pane").forEach((x) => { x.hidden = x.dataset.provider !== p; });
-    scf.querySelector("[data-conn-title]").textContent = { ssc: "Fortify SSC connection", fod: "Fortify on Demand connection", test: "Test scanner" }[p];
+    scf.querySelector("[data-conn-title]").textContent = { ssc: "Fortify SSC connection", fod: "Fortify on Demand connection", sca: "Fortify on this server", test: "Test scanner" }[p];
   };
   scf.addEventListener("change", (e) => {
     if (e.target.name === "provider") showProvider();
@@ -258,6 +274,7 @@ export async function render(view, ctx) {
       application: v("fod.application") || "{app}", release: v("fod.version") || "kofra", autoCreate: f.has("fod.autoCreate"),
       setup: Object.fromEntries(["ownerId", "assessmentTypeId", "entitlementId", "technologyStackId", "languageLevelId"].map((k) => [k, num(f.get(`fod.setup.${k}`))]).filter(([, x]) => x !== undefined)),
     };
+    if (provider === "sca") body.sca = { memoryGb: num(v("sca.memoryGb")), timeoutMinutes: num(v("sca.timeoutMinutes")) ?? 240, allowSkipped: f.has("sca.allowSkipped"), ...(v("sca.reportTemplate") ? { reportTemplate: v("sca.reportTemplate") } : {}) };
     return body;
   };
   scf.addEventListener("click", async (e) => {
@@ -289,7 +306,7 @@ export async function render(view, ctx) {
       <td><input class="input input-sm" data-i="${i}" data-k="application" value="${esc(m.application)}" placeholder="e.g. Firmware Tools"></td>
       <td><input class="input input-sm" data-i="${i}" data-k="version" value="${esc(m.version)}" placeholder="e.g. main"></td>
       <td class="right"><button class="btn btn-ghost btn-icon btn-sm" type="button" data-del="${i}" aria-label="Remove">${icon("x")}</button></td></tr>`).join("")
-      : `<tr><td colspan="4" class="text-muted">No apps mapped. Each app gets its own Fortify entry.</td></tr>`;
+      : `<tr><td colspan="4" class="text-muted">No apps mapped.${s.provider === "sca" ? "" : " Each app gets its own Fortify entry."}</td></tr>`;
   };
   renderMaps();
   const mf = $("#mapping-form");

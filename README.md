@@ -107,7 +107,8 @@ Kofra gives you an app store of your own:
 - Sign-in with LDAP / Active Directory (groups map to roles), OpenID Connect single sign-on
   (Entra ID, Google, Okta, Keycloak) and local accounts
 - **Code scanning gate:** each release's source code is scanned with Fortify (on-premises
-  SSC / ScanCentral, or Fortify on Demand) and only goes to review when it passes your rule
+  SSC / ScanCentral, Fortify on Demand, or `sourceanalyzer` on your own server) and only goes
+  to review when it passes your rule
 - **Network check:** every uploaded file is read for the internet addresses it may contact,
   shown to reviewers next to the approve button; optional CAPE sandbox runs
 - Review queue with multi-step **approval flows**: approve, or send back with a reason
