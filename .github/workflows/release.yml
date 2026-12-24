@@ -1,5 +1,7 @@
-# Builds and publishes Kofra installers when a version tag is pushed:
-#   git tag v0.2.0 && git push origin v0.2.0
+# Builds and publishes Kofra installers for a version tag. It starts when a tag is pushed by hand
+# (git tag v0.2.0 && git push origin v0.2.0), and release-tag.yml and nightly.yml start it on the tags they make:
+#   - a production release vX.Y.Z when a release pull request is merged into main
+#   - a daily dev release vX.Y.Z-dev.YYYYMMDD from the dev branch, published as a pre-release only
 # Produces kofra_<version>_amd64.deb, kofra_<version>_arm64.deb, kofra-<version>-x64.msi,
 # Kofra Desktop for Windows, Linux and macOS, the Kofra extension for VS Code (.vsix), a Docker image and its SMB add-on image on GitHub Container Registry,
 # the security scan's reports and SHA256SUMS, attached to a GitHub Release.
@@ -12,8 +14,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to build without releasing, e.g. 0.2.0-test"
-        required: true
+        description: "Version to build without releasing, e.g. 0.2.0-test. Leave empty when publishing a tag"
+        required: false
+      publish:
+        description: "Publish the release for the tag this runs on (release-tag.yml and nightly.yml set this)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,6 +35,8 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
+      dev: ${{ steps.v.outputs.dev }}
+      publish: ${{ steps.v.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -36,12 +44,24 @@ jobs:
           node-version: 22
           cache: npm
       - id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          V=$(echo '${{ inputs.version || github.ref_name }}' | sed 's/^v//')
+          # A pushed tag publishes; so does a run started on a tag with "publish" (by release-tag.yml or nightly.yml).
+          # A run started by hand with a version only builds.
+          if [ "${{ github.event_name }}" = "push" ] || { [ "${{ inputs.publish }}" = "true" ] && [ "${{ github.ref_type }}" = "tag" ]; }; then
+            PUBLISH=true; V="${GITHUB_REF_NAME#v}"
+          else
+            PUBLISH=false; V="${INPUT_VERSION#v}"
+            [ -n "$V" ] || { echo "::error::Give a version to build, or start this on a tag with publish."; exit 1; }
+          fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           case "$V" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
+          case "$V" in *-dev.*) echo "dev=true" >> "$GITHUB_OUTPUT";; *) echo "dev=false" >> "$GITHUB_OUTPUT";; esac
       - name: The tag matches the version in package.json
-        if: github.event_name == 'push'
+        # Daily dev releases are numbered after the next minor version, which isn't in package.json yet.
+        if: steps.v.outputs.publish == 'true' && steps.v.outputs.dev == 'false'
         run: |
           # Prepared with scripts/release.mjs; see RELEASING.md.
           PKG=$(node -p "require('./package.json').version")
@@ -298,7 +318,7 @@ jobs:
   docker:
     name: Docker image
     needs: [build, security]
-    if: github.event_name == 'push'
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -322,17 +342,18 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: KOFRA_VERSION=${{ needs.build.outputs.version }}
-          # Release candidates don't move "latest".
+          # Release candidates and dev releases don't move "latest". Dev releases move "dev".
           tags: |
             ghcr.io/${{ steps.owner.outputs.name }}/kofra:${{ needs.build.outputs.version }}
             ${{ needs.build.outputs.prerelease == 'false' && format('ghcr.io/{0}/kofra:latest', steps.owner.outputs.name) || '' }}
+            ${{ needs.build.outputs.dev == 'true' && format('ghcr.io/{0}/kofra:dev', steps.owner.outputs.name) || '' }}
 
   docker-smb:
     # The SMB add-on image: the main image plus Samba's smbclient, for importing from SMB shares. It's scanned on its
     # own before it's published, so a finding in smbclient holds back only this image, never the release.
     name: Docker image, SMB add-on
     needs: [build, docker]
-    if: github.event_name == 'push'
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -382,15 +403,16 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: KOFRA_VERSION=${{ needs.build.outputs.version }}
-          # Release candidates don't move "smb".
+          # Release candidates and dev releases don't move "smb". Dev releases move "dev-smb".
           tags: |
             ghcr.io/${{ steps.owner.outputs.name }}/kofra:${{ needs.build.outputs.version }}-smb
             ${{ needs.build.outputs.prerelease == 'false' && format('ghcr.io/{0}/kofra:smb', steps.owner.outputs.name) || '' }}
+            ${{ needs.build.outputs.dev == 'true' && format('ghcr.io/{0}/kofra:dev-smb', steps.owner.outputs.name) || '' }}
 
   release:
     name: GitHub release
     needs: [build, security, deb, msi, desktop, vscode]
-    if: github.event_name == 'push'
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -445,7 +467,18 @@ jobs:
         run: |
           # The notes are this version's section of CHANGELOG.md, followed by GitHub's list of changes.
           V="${{ needs.build.outputs.version }}"
-          awk -v h="## ${V%%-*}" '$0 == h || index($0, h " ") == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          if [ "${{ needs.build.outputs.dev }}" = "true" ]; then
+            # A daily dev release: what's under Unreleased on dev, with a warning that it isn't for production.
+            {
+              echo "A daily build of the \`dev\` branch, for trying what's coming next. It isn't a production release: stores and Kofra Desktop don't update to it, and it isn't on Homebrew, WinGet or the VS Code Marketplace."
+              echo
+              echo "Windows installers can only carry x.y.z, so this build's installers say ${V%%-*}. Uninstall it before installing the production ${V%%-*}, or that won't install over it."
+              echo
+              awk '$0 == "## Unreleased" { on = 1; next } on && /^## / { exit } on' CHANGELOG.md
+            } > notes.md
+          else
+            awk -v h="## ${V%%-*}" '$0 == h || index($0, h " ") == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          fi
           PRE=""; [ "${{ needs.build.outputs.prerelease }}" = "true" ] && PRE="--prerelease"
           if gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             # A release made on GitHub's website (which creates the tag) gets the files and the changelog notes.
@@ -462,7 +495,7 @@ jobs:
     needs: [build, release]
     # WinGet takes final versions only. The first version was sent by hand (scripts/winget-manifest.mjs);
     # each later one is sent here as a pull request to microsoft/winget-pkgs from the WINGET_TOKEN account's fork.
-    if: github.event_name == 'push' && needs.build.outputs.prerelease == 'false'
+    if: needs.build.outputs.publish == 'true' && needs.build.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -491,7 +524,7 @@ jobs:
     name: Update the Homebrew cask
     needs: [build, release]
     # The cask in vineetjk/homebrew-tap gets the new version and the .dmg's checksum from this release.
-    if: github.event_name == 'push' && needs.build.outputs.prerelease == 'false'
+    if: needs.build.outputs.publish == 'true' && needs.build.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -530,7 +563,7 @@ jobs:
     name: Publish the VS Code extension
     needs: [build, release]
     # Release candidates stay on GitHub: the marketplaces only take x.y.z, and the final release needs that number.
-    if: github.event_name == 'push' && needs.build.outputs.prerelease == 'false'
+    if: needs.build.outputs.publish == 'true' && needs.build.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read

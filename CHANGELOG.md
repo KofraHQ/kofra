@@ -4,6 +4,12 @@ All notable changes to Kofra. Versions follow [Semantic Versioning](https://semv
 
 ## Unreleased
 
+### Added
+
+- **Daily dev releases.** Each night that the `dev` branch changes, a pre-release such as `0.9.0-dev.20261225` is
+  built from it, with a Docker image tagged `dev`, for trying what's coming. Stores and Kofra Desktop don't update to
+  dev releases. Production releases come weekly. See [RELEASING.md](https://github.com/kofrahq/kofra/blob/main/RELEASING.md).
+
 ## 0.8.0
 
 Fortify can scan code on the Kofra server itself, reviewers can mark scan findings as false alarms, and fixes from a

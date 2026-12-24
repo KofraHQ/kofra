@@ -4,7 +4,7 @@ name: codeql
 # and release.yml stops a release while a High or Critical alert is open.
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   schedule:
     - cron: "17 3 * * 1" # Mondays, for advisories published since the last change

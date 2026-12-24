@@ -1,12 +1,14 @@
 # Weekly dependency updates, grouped so each ecosystem opens one pull request for its minor and
 # patch updates. Major updates come one at a time, since they may need changes.
-# Each update pull request waits for a maintainer to review and merge it.
+# Each update pull request waits for a maintainer to review and merge it. They go to dev, where all work lands;
+# main only changes when a release is made.
 # Node itself (the Docker image) and its type definitions move to a new major version together, by hand,
 # to the next long-term support release, so Dependabot doesn't propose those.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -22,6 +24,7 @@ updates:
 
   - package-ecosystem: cargo
     directory: /apps/desktop-rs/src-tauri
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -34,6 +37,7 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -45,6 +49,7 @@ updates:
 
   - package-ecosystem: docker
     directory: /deploy/docker
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday

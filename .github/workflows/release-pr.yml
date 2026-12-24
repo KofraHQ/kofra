@@ -1,0 +1,97 @@
+# Opens the weekly release pull request: dev into main, with the version set everywhere and the changelog's
+# Unreleased notes moved under the new version. It's assigned to the maintainer, who gets GitHub's notification,
+# checks it and merges it. Merging it makes the release (release-tag.yml). It also runs by hand, from the Actions tab.
+#
+# The version: a minor bump when dev adds a database migration or the notes have anything besides fixes, otherwise a
+# patch bump (RELEASING.md). Nothing is opened when dev has nothing new, or a release pull request is already open.
+name: release-pr
+
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays, 9:00 AM IST (03:30 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: false
+
+env:
+  MAINTAINER: vineetjk
+
+jobs:
+  open:
+    name: Open the release pull request
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the release branch
+      pull-requests: write # open the pull request
+      actions: write # start ci.yml on it
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Is there anything to release?
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch -q origin main
+          AHEAD=$(git rev-list --count origin/main..HEAD)
+          if [ "$AHEAD" = 0 ]; then echo "::notice::dev has nothing that main doesn't."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          OPEN=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("release/"))] | length')
+          if [ "$OPEN" != 0 ]; then echo "::notice::A release pull request is already open."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          CUR=$(node -p "require('./package.json').version.split('-')[0]")
+          NOTES=$(awk '$0 == "## Unreleased" { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)
+          NEWMIG=$(git diff --name-only --diff-filter=A origin/main...HEAD -- db/migrations | wc -l)
+          OTHER=$(printf '%s\n' "$NOTES" | grep '^### ' | grep -v -E '^### (Fixed|Security)$' | wc -l)
+          if [ "$NEWMIG" -gt 0 ] || [ "$OTHER" -gt 0 ]; then
+            V=$(node -p "const [a,b]='$CUR'.split('.').map(Number); a + '.' + (b + 1) + '.0'")
+          else
+            V=$(node -p "const [a,b,c]='$CUR'.split('.').map(Number); a + '.' + b + '.' + (c + 1)")
+          fi
+          [ -n "$(printf '%s' "$NOTES" | tr -d '[:space:]')" ] && echo "notes=true" >> "$GITHUB_OUTPUT" || echo "notes=false" >> "$GITHUB_OUTPUT"
+          echo "version=$V" >> "$GITHUB_OUTPUT"; echo "ahead=$AHEAD" >> "$GITHUB_OUTPUT"; echo "go=true" >> "$GITHUB_OUTPUT"
+      - name: Prepare the release branch
+        if: steps.v.outputs.go == 'true'
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          git checkout -b "release/$V"
+          # The Unreleased notes become this version's; an empty Unreleased section stays on top for what comes next.
+          node -e '
+            const fs = require("fs"), v = process.env.V;
+            let s = fs.readFileSync("CHANGELOG.md", "utf8");
+            const blank = s.match(/## Unreleased\n\s*(?=## )/);
+            s = s.replace("## Unreleased\n", `## Unreleased\n\n## ${v}\n` + (blank ? "\n_Write the notes for this release before merging._\n" : ""));
+            fs.writeFileSync("CHANGELOG.md", s);'
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "Release notes for $V"
+          node scripts/release.mjs "$V"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "release: $V"
+          git push -u origin "release/$V"
+      - name: Open the pull request and notify the maintainer
+        if: steps.v.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          {
+            echo "Kofra $V: everything on \`dev\` that isn't on \`main\` yet (${{ steps.v.outputs.ahead }} commits)."
+            echo
+            if [ "${{ steps.v.outputs.notes }}" = "false" ]; then echo "**The changelog has no notes for this release yet.** Write them under \`## $V\` in \`CHANGELOG.md\` on this branch before merging."; echo; fi
+            echo "Merging this releases $V: the tag is made and the release workflow starts, and a pull request brings the release back to \`dev\`. To skip this week, close it."
+            echo
+            echo "**Release notes**"
+            echo
+            awk -v h="## $V" '$0 == h { on = 1; next } on && /^## / { exit } on' CHANGELOG.md
+          } > body.md
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "release/$V" --title "release: $V" --body-file body.md \
+            --assignee "$MAINTAINER" --reviewer "$MAINTAINER"
+          # Pull requests opened with this workflow's token don't start other workflows, so the checks start here.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "release/$V"

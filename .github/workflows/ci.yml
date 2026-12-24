@@ -4,9 +4,12 @@ name: ci
 # skipped because its files didn't change.
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   merge_group:
+  # Release pull requests are opened by a workflow, and GitHub doesn't start other workflows for those, so
+  # release-pr.yml starts this one on the release branch itself.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
