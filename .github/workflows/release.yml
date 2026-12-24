@@ -104,7 +104,7 @@ jobs:
             node: linux-arm64
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bundle
           path: dist/kofra
@@ -134,7 +134,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bundle
           path: dist/kofra
@@ -424,7 +424,7 @@ jobs:
             scripts/desktop-update-list.mjs
             integrations/mcp/kofra-mcp.mjs
           sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: out
           pattern: "{deb-*,msi,desktop-*,vscode}"
@@ -437,7 +437,7 @@ jobs:
           grep -q "^const VERSION = \"$V\";" "out/kofra-mcp-$V.mjs"
           node --check "out/kofra-mcp-$V.mjs"
       - name: Download the security scan's reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: reports
           pattern: security-*
@@ -573,7 +573,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: vscode
           path: out
