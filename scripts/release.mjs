@@ -14,7 +14,9 @@ if (!version || !/^\d+\.\d+\.\d+(-(rc|beta|alpha)\.\d+)?$/.test(version)) fail("
 // Commands run without a shell, with each argument passed as it is.
 const sh = (cmd, ...args) => execFileSync(cmd, args, { cwd: root, encoding: "utf8" }).trim();
 if (sh("git", "status", "--porcelain")) fail("the working tree has uncommitted changes; commit or stash them first");
-if (sh("git", "rev-parse", "--abbrev-ref", "HEAD") !== "main") fail("release from main");
+// Releases are prepared on a release branch from dev (release-pr.yml makes one) or a hotfix branch from main.
+const branch = sh("git", "rev-parse", "--abbrev-ref", "HEAD");
+if (!/^(main|release\/.+|hotfix\/.+)$/.test(branch)) fail("prepare a release on a release/ or hotfix/ branch (or main), not on " + branch);
 if (sh("git", "tag", "-l", `v${version}`)) fail(`v${version} already exists`);
 
 const plain = version.split("-")[0];
@@ -62,6 +64,5 @@ console.log(`  package-lock.json updated
 
 Next:
   git commit -am "release: ${version}"
-  git push origin main            # wait for CI to pass
-  git tag -a v${version} -m "Kofra ${version}"
-  git push origin v${version}     # starts the release workflow`);
+  push the branch and open a pull request to main. When it's merged, release-tag.yml tags
+  v${version} and starts the release workflow. See RELEASING.md.`);

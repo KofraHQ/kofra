@@ -1,11 +1,8 @@
 # Releasing Kofra
 
-Releases are built by GitHub Actions from a version tag.
-
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
+Releases are built by GitHub Actions from a version tag. Work lands on `dev`, a release pull request brings it into
+`main` each week, and merging it tags the release. Every night a dev pre-release is built from `dev`. The steps are in
+[RELEASING.md](https://github.com/kofrahq/kofra/blob/main/RELEASING.md).
 
 The [release workflow](https://github.com/kofrahq/kofra/blob/main/.github/workflows/release.yml):
 
@@ -49,7 +46,7 @@ The gitleaks and image results also show under **Security → Code scanning**.
 
 [`ci.yml`](https://github.com/kofrahq/kofra/blob/main/.github/workflows/ci.yml) runs the tests, the code
 checks, the docs build and, when Kofra Desktop changed, `cargo fmt`, Clippy and its tests. Its last job,
-**All checks passed**, is the one to require in the branch rule on `main`. CodeQL and
+**All checks passed**, is the one to require in the branch rules on `main` and `dev`. CodeQL and
 [dependency review](https://github.com/kofrahq/kofra/blob/main/.github/workflows/dependency-review.yml)
 also run on every pull request. Dependabot opens weekly update pull requests; a maintainer reviews and
 merges each one, as for any outside change.

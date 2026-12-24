@@ -1,0 +1,69 @@
+# A daily dev release of the dev branch: a pre-release named vX.Y.Z-dev.YYYYMMDD, where X.Y.Z is the next minor
+# version. It's built and published by release.yml like any release, but as a pre-release: stores and Kofra Desktop
+# don't update to it, Docker's "latest" doesn't move ("dev" does), and nothing goes to Homebrew, WinGet or the
+# VS Code Marketplace. Days without new commits on dev are skipped. The newest 7 dev releases are kept.
+name: nightly
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 2:00 AM IST (20:30 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag a dev release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the dev tag, delete old dev releases
+      actions: write # start release.yml on the tag
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          fetch-depth: 0
+      - name: Anything new on dev?
+        id: v
+        run: |
+          LAST=$(git tag -l 'v*-dev.*' --sort=-creatordate | head -1)
+          if [ -n "$LAST" ] && [ "$(git rev-list -n 1 "$LAST")" = "$(git rev-parse HEAD)" ]; then
+            echo "::notice::dev hasn't changed since $LAST, so there's no dev release today."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          CUR=$(node -p "require('./package.json').version.split('-')[0]")
+          NEXT=$(node -p "const [a,b]='$CUR'.split('.').map(Number); a + '.' + (b + 1) + '.0'")
+          V="$NEXT-dev.$(date -u +%Y%m%d)"
+          # A second run on the same day (started by hand) gets .2, .3 and so on.
+          N=1; while git rev-parse -q --verify "refs/tags/v$V$([ $N -gt 1 ] && echo ".$N")" >/dev/null; do N=$((N+1)); done
+          [ $N -gt 1 ] && V="$V.$N"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "go=true" >> "$GITHUB_OUTPUT"
+      - name: Tag it and start the release workflow
+        if: steps.v.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            tag -a "v$V" -m "Kofra $V (dev)"
+          git push origin "v$V"
+          # A tag pushed with this workflow's token doesn't start other workflows, so release.yml is started here.
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "v$V" -f publish=true
+          echo "Started the release workflow for v$V"
+      - name: Keep the newest 7 dev releases
+        if: steps.v.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-dev\\."))] | sort_by(.createdAt) | reverse | .[7:] | .[].tagName' |
+          while read -r t; do
+            echo "Deleting the old dev release $t"
+            gh release delete "$t" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+          done

@@ -1,0 +1,63 @@
+# Makes the release when a new version reaches main: after a release pull request (or a hotfix with
+# node scripts/release.mjs) is merged, it tags vX.Y.Z on main and starts release.yml on the tag, then opens a pull
+# request that brings the release back to dev. Nothing happens when package.json's version is already tagged.
+name: release-tag
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  # Also from Actions -> release-tag -> Run workflow on main, for a version that reached main without a tag.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+env:
+  MAINTAINER: vineetjk
+
+jobs:
+  tag:
+    name: Tag and release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tag
+      actions: write # start release.yml
+      pull-requests: write # open the pull request back to dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Is this version new?
+        id: v
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then echo "::notice::v$V is already tagged."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          grep -qx "## $V" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## $V' section, so v$V wasn't tagged."; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"; echo "go=true" >> "$GITHUB_OUTPUT"
+      - name: Tag it and start the release workflow
+        if: steps.v.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            tag -a "v$V" -m "Kofra $V"
+          git push origin "v$V"
+          # A tag pushed with this workflow's token doesn't start other workflows, so release.yml is started here.
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "v$V" -f publish=true
+      - name: Bring the release back to dev
+        if: steps.v.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          git fetch -q origin dev
+          if git merge-base --is-ancestor HEAD origin/dev; then echo "dev already has it."; exit 0; fi
+          gh pr create --repo "$GITHUB_REPOSITORY" --base dev --head main --title "Bring $V back to dev" \
+            --body "Merges main into dev after the $V release, so dev has the version and the release notes (and any hotfix)." \
+            --assignee "$MAINTAINER" || echo "::warning::Couldn't open the pull request to dev; merge main into dev by hand."
