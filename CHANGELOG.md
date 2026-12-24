@@ -4,11 +4,15 @@ All notable changes to Kofra. Versions follow [Semantic Versioning](https://semv
 
 ## Unreleased
 
-Reviewers can mark code scan findings as false alarms, and fixes from a Fortify scan of 0.7.0.
+## 0.8.0
+
+Fortify can scan code on the Kofra server itself, reviewers can mark scan findings as false alarms, and fixes from a
+Fortify scan of 0.7.0.
 
 **Before upgrading:**
 
 - **Two database migrations** (`0022_local_sourceanalyzer` and `0023_scan_false_alarms`), applied automatically at start.
+  Back up the database first: going back to 0.7.0 after they have run is not supported.
 - **The Compose file has no default PostgreSQL password any more.** If you use the `postgres` profile, set
   `POSTGRES_PASSWORD` in `deploy/compose/.env`. A database that already exists keeps the password it was created with.
 
@@ -21,6 +25,8 @@ Reviewers can mark code scan findings as false alarms, and fixes from a Fortify 
   scan report lists every code file Fortify didn't read, such as Rust, shell and PowerShell, and offers Fortify's PDF
   report (set `KOFRA_BIRT_REPORT_GENERATOR`) and results file to download.
   See [Source code and code scanning](https://kofrahq.github.io/kofra/admin/code-scanning#fortify-on-this-server-sourceanalyzer).
+  Running scans has so far been tested with stand-in Fortify commands, not a licensed install, so try it on a test app
+  first.
 - **False alarms in code scans.** Reviewers and admins can mark a finding as a false alarm, with a reason. It stays in
   the report but doesn't count towards the pass rule, later scans of the app keep the mark, and it comes back for review
   when the code around it changes. Nobody can mark findings in their own app. Marks and undos are in the audit log.
