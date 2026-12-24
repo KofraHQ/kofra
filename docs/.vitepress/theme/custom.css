@@ -43,3 +43,9 @@
 .k-diagram .k-line { fill: none; stroke: var(--vp-c-text-3); stroke-width: 1.5; }
 .k-diagram .k-dash { stroke-dasharray: 5 4; }
 .k-diagram .k-arrow { fill: var(--vp-c-text-3); }
+
+/* Keep the hero logo at its own size: VitePress 2 stretches the hero image to fill its box. */
+.VPHero .image-container .image-src {
+  width: auto;
+  height: auto;
+}

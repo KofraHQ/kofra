@@ -133,6 +133,8 @@ export const NOT_AUDITED_HERE: Record<string, "own" | "skip"> = {
   "POST /api/v1/releases/:id/approve": "own",
   "POST /api/v1/releases/:id/reject": "own",
   "POST /api/v1/releases/:id/source": "own",
+  "POST /api/v1/releases/:id/scan/false-alarms": "own",
+  "DELETE /api/v1/releases/:id/scan/false-alarms/:key": "own",
   "POST /api/v1/approval-flows": "own",
   "PUT /api/v1/approval-flows/:id": "own",
   "DELETE /api/v1/approval-flows/:id": "own",

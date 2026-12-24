@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { signV4, S3Storage } from "../src/s3.js";
+import { signV4, S3Storage, xmlText } from "../src/s3.js";
 import { LocalStorage } from "../src/storage.js";
 import { freshApp, releaseForm, setupStore, userAgent } from "./helpers.js";
 
@@ -56,6 +56,13 @@ describe("request signing", () => {
     const body = "Welcome to Amazon S3.";
     const r = signV4({ ...creds, method: "PUT", host: "examplebucket.s3.amazonaws.com", path: "/test%24file.text", headers: { Date: "Fri, 24 May 2013 00:00:00 GMT", "x-amz-storage-class": "REDUCED_REDUNDANCY" }, payloadHash: sha256hex(body) });
     expect(r.authorization).toContain("Signature=98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd");
+  });
+});
+
+describe("XML text", () => {
+  it("escapes the characters that could end an element or start a new one", () => {
+    expect(xmlText('"p1"</ETag><Part>&')).toBe("&quot;p1&quot;&lt;/ETag&gt;&lt;Part&gt;&amp;");
+    expect(xmlText("abc123")).toBe("abc123");
   });
 });
 

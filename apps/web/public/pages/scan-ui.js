@@ -47,7 +47,8 @@ export function reviewScanHTML(r) {
     <div class="scan-summary-head">${icon("shield-check", "icon-sm")}<b>${esc(s.providerLabel)}</b>${statusBadge(s.status)}
       ${s.attempts > 1 ? `<span class="text-muted">after ${s.attempts} scans</span>` : ""}</div>
     <div class="scan-summary-body">
-      ${countsHTML(s.counts, null)}
+      ${countsHTML(s.counted ?? s.counts, null)}
+      ${falseAlarmNote(s)}
       ${s.unscanned ? `<span class="unscanned-note">${icon("triangle-alert", "icon-sm")}${s.unscanned} code file${s.unscanned === 1 ? "" : "s"} not scanned</span>` : ""}
       ${s.ruleText ? `<span class="text-muted">Rule: ${esc(s.ruleText)}</span>` : ""}
     </div>
@@ -58,6 +59,17 @@ export function reviewScanHTML(r) {
       ${s.reportUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(s.reportUrl)}" target="_blank" rel="noopener noreferrer">${icon("external-link")}<span>Open in Fortify</span></a>` : ""}</span></div>
   </div>`;
 }
+
+/** How many findings were marked as false alarms, which the counts beside it leave out. */
+export function falseAlarmNote(s) {
+  const n = falseAlarmCount(s);
+  return n ? `<span class="false-alarm-note">${icon("eye-off", "icon-sm")}${n} false alarm${n === 1 ? "" : "s"} not counted</span>` : "";
+}
+const falseAlarmCount = (s) => {
+  if (typeof s.falseAlarms === "number") return s.falseAlarms;
+  if (!s.counts || !s.counted) return 0;
+  return SEVERITIES.reduce((n, [k]) => n + Math.max(0, (s.counts[k] ?? 0) - (s.counted[k] ?? 0)), 0);
+};
 
 /* ---------------- the report ---------------- */
 
@@ -74,20 +86,32 @@ function unscannedHTML(list, read) {
   </details>`;
 }
 
+/** A finding's false alarm mark, or the button to mark it. */
+function falseAlarmHTML(i, canMark) {
+  const m = i.falseAlarm;
+  if (m) return `<div class="false-alarm">${icon("eye-off", "icon-sm")}<div><b>False alarm</b> <span class="text-muted">${esc(m.markedBy ?? "Someone")} · ${esc(timeAgo(m.markedAt))}</span><p>${esc(m.reason)}</p></div>
+    ${canMark ? `<button class="link-btn" type="button" data-unmark="${esc(i.key)}">Undo</button>` : ""}</div>`;
+  const was = i.falseAlarmChanged;
+  const note = was ? `<p class="false-alarm-changed">${icon("triangle-alert", "icon-sm")}<span>Marked as a false alarm by ${esc(was.markedBy ?? "someone")}, but the code around it has changed, so it counts again until someone looks at it.</span></p>` : "";
+  return `${note}${canMark && i.key ? `<button class="link-btn mark-btn" type="button" data-mark="${esc(i.key)}">${was ? "Mark again as a false alarm" : "Mark as a false alarm"}</button>` : ""}`;
+}
+
 /** Issues grouped by file, most serious first, each with its line and what to change. */
-function issuesHTML(issues) {
+function issuesHTML(issues, canMark = false) {
   if (!issues?.length) return `<p class="text-muted">No issues found.</p>`;
   const rank = { critical: 0, high: 1, medium: 2, low: 3 };
   const files = new Map();
   for (const i of issues) files.set(i.file, [...(files.get(i.file) ?? []), i]);
-  const worst = (l) => Math.min(...l.map((i) => rank[String(i.severity).toLowerCase()] ?? 4));
+  // Findings marked as false alarms rank after the rest, and a file holding only those starts closed.
+  const worst = (l) => Math.min(...l.map((i) => (i.falseAlarm ? 5 : rank[String(i.severity).toLowerCase()] ?? 4)));
   return `<div class="scan-files">${[...files.entries()].sort((a, b) => worst(a[1]) - worst(b[1]) || a[0].localeCompare(b[0])).map(([file, list]) => `
     <details class="scan-file" ${worst(list) <= 1 ? "open" : ""}><summary>${icon("file-code", "icon-sm")}<span class="mono">${esc(file)}</span><span class="text-muted">${list.length} issue${list.length === 1 ? "" : "s"}</span></summary>
-      <ul>${list.sort((a, b) => (rank[String(a.severity).toLowerCase()] ?? 4) - (rank[String(b.severity).toLowerCase()] ?? 4) || (a.line ?? 0) - (b.line ?? 0)).map((i) => `<li>
+      <ul>${list.sort((a, b) => !!a.falseAlarm - !!b.falseAlarm || (rank[String(a.severity).toLowerCase()] ?? 4) - (rank[String(b.severity).toLowerCase()] ?? 4) || (a.line ?? 0) - (b.line ?? 0)).map((i) => `<li ${i.falseAlarm ? 'class="is-false-alarm"' : ""}>
         <span class="sev-tag" data-sev="${esc(String(i.severity).toLowerCase())}">${esc(i.severity)}</span>
         <div><b>${esc(i.category)}</b> <span class="mono text-muted">${i.line ? `line ${i.line}` : ""}</span>
           ${i.message ? `<p class="text-muted">${esc(i.message)}</p>` : ""}
-          ${i.advice ? `<p class="scan-advice">${icon("lightbulb", "icon-sm")}<span>${esc(i.advice)}</span></p>` : ""}</div></li>`).join("")}</ul></details>`).join("")}</div>`;
+          ${i.advice && !i.falseAlarm ? `<p class="scan-advice">${icon("lightbulb", "icon-sm")}<span>${esc(i.advice)}</span></p>` : ""}
+          ${falseAlarmHTML(i, canMark)}</div></li>`).join("")}</ul></details>`).join("")}</div>`;
 }
 
 /** The newest scan of a release: what it found, against which rule, and the way to send fixed code. */
@@ -104,14 +128,15 @@ export async function showScanReport(view, id, { canFix = false, onChange } = {}
       <p class="text-muted">${s ? `${esc(s.providerLabel)} · ${s.finishedAt ? `finished ${esc(timeAgo(s.finishedAt))}` : `started ${esc(timeAgo(s.startedAt))}`}` : "Not scanned"}</p></div>
       ${s ? statusBadge(s.status) : ""}</div>
     ${s ? `
-    ${failed ? `<div class="alert alert-danger">${icon("circle-x")}<span>This version didn't meet the store's rule (${esc(s.ruleText ?? "")}), so it hasn't gone to review. Fix the issues below and send the new code; nothing else needs filling in again.</span></div>` : ""}
+    ${failed ? `<div class="alert alert-danger">${icon("circle-x")}<span>This version didn't meet the store's rule (${esc(s.ruleText ?? "")}), so it hasn't gone to review. ${canFix ? "Fix the issues below and send the new code; nothing else needs filling in again." : "Its publisher has been told what to fix."}</span></div>` : ""}
     ${errored ? `<div class="alert alert-warning">${icon("triangle-alert")}<span>This code couldn't be scanned: ${esc(s.error ?? "unknown error")}</span></div>` : ""}
     ${s.status === "passed" ? `<div class="alert alert-success">${icon("circle-check")}<span>The code meets the store's rule (${esc(s.ruleText ?? "")}).</span></div>` : ""}
     ${s.note ? `<div class="alert alert-warning">${icon("triangle-alert")}<span>${esc(s.note)}.</span></div>` : ""}
     ${(s.notes ?? []).map((n) => `<div class="alert alert-info">${icon("info")}<span>${esc(n)}.</span></div>`).join("")}
-    <div class="scan-meta">${countsHTML(s.counts, s.rule)}${sourceLine(s.source)}</div>
+    <div class="scan-meta"><span class="scan-meta-counts">${countsHTML(s.counted ?? s.counts, s.rule)}${falseAlarmNote(s)}</span>${sourceLine(s.source)}</div>
     ${unscannedHTML(s.unscanned, s.filesRead)}
-    ${s.counts ? issuesHTML(s.issues) : ""}
+    ${s.canMarkFalseAlarms ? `<p class="help scan-mark-help">You can mark a finding that isn't a real problem as a false alarm, with the reason. It stays in the report but doesn't count towards the rule, in this scan and later ones of this app.</p>` : ""}
+    ${s.counts ? issuesHTML(s.issues, s.canMarkFalseAlarms) : ""}
     ${d.history.length ? `<details class="scan-history"><summary>Earlier scans (${d.history.length})</summary><ul>${d.history.map((h) => `<li>${statusBadge(h.status)}${countsHTML(h.counts, h.rule)}${sourceLine(h.source)}<span class="text-muted">${esc(timeAgo(h.startedAt))}</span></li>`).join("")}</ul></details>` : ""}`
     : `<p class="text-muted">This release has no scan.</p>`}
     <div id="fix-box"></div>
@@ -125,6 +150,48 @@ export async function showScanReport(view, id, { canFix = false, onChange } = {}
       ${fix ? `<button class="btn btn-primary" type="button" data-fix>${icon("upload")}<span>Send fixed code</span></button>` : ""}
     </div>`;
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+  const files = dialog.querySelector(".scan-files");
+  files?.addEventListener("click", async (e) => {
+    const unmark = e.target.closest("[data-unmark]");
+    if (unmark) {
+      unmark.disabled = true;
+      try {
+        await api(`/api/v1/releases/${id}/scan/false-alarms/${unmark.dataset.unmark}`, { method: "DELETE" });
+        toast("The finding counts again");
+        onChange?.();
+        return showScanReport(view, id, { canFix, onChange });
+      } catch (err) { unmark.disabled = false; return toast(err.message, "error"); }
+    }
+    const mark = e.target.closest("[data-mark]");
+    if (!mark || mark.nextElementSibling?.matches(".false-alarm-form")) return;
+    mark.hidden = true;
+    mark.insertAdjacentHTML("afterend", `<form class="false-alarm-form" novalidate>
+      <label class="label" for="fa-reason">Why isn't this a real problem?</label>
+      <textarea class="input textarea" id="fa-reason" rows="2" maxlength="1000" required placeholder="For example: the value is a placeholder that never ships, or the input is checked on line 40."></textarea>
+      <p class="fa-msg check-line bad" hidden>${icon("triangle-alert")}<span></span></p>
+      <div class="form-actions"><button class="btn btn-ghost btn-sm" type="button" data-cancel>Cancel</button><button class="btn btn-primary btn-sm" type="submit">Mark as a false alarm</button></div></form>`);
+    const form = mark.nextElementSibling;
+    const reason = form.querySelector("textarea");
+    reason.focus();
+    form.querySelector("[data-cancel]").addEventListener("click", () => { form.remove(); mark.hidden = false; });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const msg = form.querySelector(".fa-msg");
+      if (reason.value.trim().length < 10) { msg.hidden = false; msg.querySelector("span").textContent = "Say why it isn't a real problem, in at least 10 characters."; return; }
+      const btn = form.querySelector("button[type=submit]");
+      btn.disabled = true;
+      try {
+        const r = await api(`/api/v1/releases/${id}/scan/false-alarms`, { method: "POST", body: { key: mark.dataset.mark, reason: reason.value.trim() } });
+        toast(r.state === "in_review" && d.state === "scan_failed" ? "Marked. The release passes now and has gone to review." : "Marked as a false alarm");
+        onChange?.();
+        showScanReport(view, id, { canFix, onChange });
+      } catch (err) {
+        msg.hidden = false;
+        msg.querySelector("span").textContent = err.message;
+        btn.disabled = false;
+      }
+    });
+  });
   dialog.querySelector("[data-rescan]")?.addEventListener("click", async () => {
     try { await api(`/api/v1/releases/${id}/rescan`, { method: "POST", body: {} }); toast("Scanning again"); dialog.close(); onChange?.(); } catch (err) { toast(err.message, "error"); }
   });
