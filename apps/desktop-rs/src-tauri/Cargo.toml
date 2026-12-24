@@ -1,6 +1,6 @@
 [package]
 name = "kofra-desktop"
-version = "0.7.0"
+version = "0.8.0"
 description = "Kofra Desktop: install and update apps from your organisation's Kofra store"
 authors = ["Vineet Karni"]
 license = "MIT"
