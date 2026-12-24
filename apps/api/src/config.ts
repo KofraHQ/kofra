@@ -1,6 +1,6 @@
 import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Single sign-on through any OpenID Connect provider (Microsoft Entra ID, Google, Okta, Keycloak...). */
@@ -184,6 +184,12 @@ export interface Config {
   updateRepo: string;
   /** The ScanCentral SAST client command, set on the server so the web console can't choose a program to run. */
   scancentralClient: string;
+  /** Fortify's sourceanalyzer command for scans on this server. Set on the server for the same reason. */
+  sourceanalyzer: string;
+  /** Fortify's FPRUtility, which counts a scan's issues the way Fortify's reports do. Next to sourceanalyzer by default. */
+  fprUtility: string;
+  /** Fortify's BIRTReportGenerator, for a PDF report of each scan on this server. No PDF without it. */
+  birtReportGenerator?: string;
   /** With an external PostgreSQL and an old built-in database folder, copy the data across once. */
   importBuiltIn: boolean;
 }
@@ -277,6 +283,12 @@ export function readLayers(env: NodeJS.ProcessEnv = process.env) {
  * settings file is the admin's alone and upgrades never find it changed. Deleted once setup is done.
  */
 export const setupTokenFile = (dataDir: string) => join(dataDir, "setup-token");
+/** A Fortify tool in the same folder as sourceanalyzer when that's given as a full path, otherwise found on the PATH. */
+function besideAnalyzer(analyzer: string | undefined, tool: string): string {
+  if (!analyzer || !isAbsolute(analyzer)) return tool;
+  return join(dirname(analyzer), process.platform === "win32" ? `${tool}.bat` : tool);
+}
+
 function readSetupToken(dataDir: string): string | undefined {
   try { return readFileSync(setupTokenFile(dataDir), "utf8").trim() || undefined; } catch { return undefined; }
 }
@@ -315,6 +327,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     importBuiltIn: bool("KOFRA_IMPORT_BUILTIN", true),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test(get("KOFRA_UPDATE_REPO") ?? "") ? get("KOFRA_UPDATE_REPO")! : "kofrahq/kofra",
     scancentralClient: get("KOFRA_SCANCENTRAL_CLIENT")?.trim() || "scancentral",
+    sourceanalyzer: get("KOFRA_SOURCEANALYZER")?.trim() || "sourceanalyzer",
+    fprUtility: get("KOFRA_FPRUTILITY")?.trim() || besideAnalyzer(get("KOFRA_SOURCEANALYZER")?.trim(), "FPRUtility"),
+    birtReportGenerator: get("KOFRA_BIRT_REPORT_GENERATOR")?.trim() || undefined,
     s3: s3Bucket && get("KOFRA_S3_ACCESS_KEY") && get("KOFRA_S3_SECRET_KEY")
       ? {
           bucket: s3Bucket,

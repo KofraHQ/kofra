@@ -48,8 +48,10 @@ export function reviewScanHTML(r) {
       ${s.attempts > 1 ? `<span class="text-muted">after ${s.attempts} scans</span>` : ""}</div>
     <div class="scan-summary-body">
       ${countsHTML(s.counts, null)}
+      ${s.unscanned ? `<span class="unscanned-note">${icon("triangle-alert", "icon-sm")}${s.unscanned} code file${s.unscanned === 1 ? "" : "s"} not scanned</span>` : ""}
       ${s.ruleText ? `<span class="text-muted">Rule: ${esc(s.ruleText)}</span>` : ""}
     </div>
+    ${s.note ? `<p class="scan-summary-note">${icon("triangle-alert")}<span>${esc(s.note)}.</span></p>` : ""}
     <div class="scan-summary-foot">${sourceLine(s.source)}
       <span class="scan-links"><a class="btn btn-ghost btn-sm" href="/api/v1/releases/${r.id}/source" download>${icon("download")}<span>Source code</span></a>
       <button class="btn btn-ghost btn-sm" type="button" data-scan-report="${r.id}">${icon("file-code")}<span>Scan report</span></button>
@@ -58,6 +60,19 @@ export function reviewScanHTML(r) {
 }
 
 /* ---------------- the report ---------------- */
+
+/** Code files Fortify didn't read, by language. Nothing in them was checked, so they're never shown as clean. */
+function unscannedHTML(list, read) {
+  if (!list?.length) return "";
+  const groups = new Map();
+  for (const f of list) groups.set(f.language, [...(groups.get(f.language) ?? []), f]);
+  return `<details class="scan-unscanned">
+    <summary>${icon("triangle-alert", "icon-sm")}<b>${list.length} code file${list.length === 1 ? "" : "s"} not scanned</b><span class="text-muted">${typeof read === "number" ? `Fortify read ${read} file${read === 1 ? "" : "s"}` : ""}</span></summary>
+    <p>Fortify didn't read these files, so nothing in them was checked. Don't treat them as clean: review them another way.</p>
+    ${[...groups.entries()].map(([lang, files]) => `<div class="unscanned-group"><b>${esc(lang)}</b> <span class="text-muted">${files.length} file${files.length === 1 ? "" : "s"}${files[0].note ? ` · ${esc(files[0].note)}` : ""}</span>
+      <ul>${files.slice(0, 200).map((f) => `<li class="mono">${esc(f.file)}</li>`).join("")}${files.length > 200 ? `<li class="text-muted">and ${files.length - 200} more</li>` : ""}</ul></div>`).join("")}
+  </details>`;
+}
 
 /** Issues grouped by file, most serious first, each with its line and what to change. */
 function issuesHTML(issues) {
@@ -90,15 +105,20 @@ export async function showScanReport(view, id, { canFix = false, onChange } = {}
       ${s ? statusBadge(s.status) : ""}</div>
     ${s ? `
     ${failed ? `<div class="alert alert-danger">${icon("circle-x")}<span>This version didn't meet the store's rule (${esc(s.ruleText ?? "")}), so it hasn't gone to review. Fix the issues below and send the new code; nothing else needs filling in again.</span></div>` : ""}
-    ${errored ? `<div class="alert alert-warning">${icon("triangle-alert")}<span>The scan couldn't run: ${esc(s.error ?? "unknown error")}</span></div>` : ""}
+    ${errored ? `<div class="alert alert-warning">${icon("triangle-alert")}<span>This code couldn't be scanned: ${esc(s.error ?? "unknown error")}</span></div>` : ""}
     ${s.status === "passed" ? `<div class="alert alert-success">${icon("circle-check")}<span>The code meets the store's rule (${esc(s.ruleText ?? "")}).</span></div>` : ""}
+    ${s.note ? `<div class="alert alert-warning">${icon("triangle-alert")}<span>${esc(s.note)}.</span></div>` : ""}
+    ${(s.notes ?? []).map((n) => `<div class="alert alert-info">${icon("info")}<span>${esc(n)}.</span></div>`).join("")}
     <div class="scan-meta">${countsHTML(s.counts, s.rule)}${sourceLine(s.source)}</div>
+    ${unscannedHTML(s.unscanned, s.filesRead)}
     ${s.counts ? issuesHTML(s.issues) : ""}
     ${d.history.length ? `<details class="scan-history"><summary>Earlier scans (${d.history.length})</summary><ul>${d.history.map((h) => `<li>${statusBadge(h.status)}${countsHTML(h.counts, h.rule)}${sourceLine(h.source)}<span class="text-muted">${esc(timeAgo(h.startedAt))}</span></li>`).join("")}</ul></details>` : ""}`
     : `<p class="text-muted">This release has no scan.</p>`}
     <div id="fix-box"></div>
     <div class="form-actions">
       ${s?.counts ? `<a class="btn btn-ghost" href="/api/v1/releases/${id}/scan/report.csv" download style="margin-right:auto">${icon("download")}<span>Download CSV</span></a>` : ""}
+      ${s?.downloads?.pdf ? `<a class="btn btn-ghost" href="/api/v1/releases/${id}/scan/report.pdf" download title="${esc(s.downloads.pdf.template)}">${icon("file")}<span>PDF report</span></a>` : ""}
+      ${s?.downloads?.fpr ? `<a class="btn btn-ghost" href="/api/v1/releases/${id}/scan/report.fpr" download title="Opens in Fortify Audit Workbench">${icon("download")}<span>Fortify results</span></a>` : ""}
       ${s?.reportUrl ? `<a class="btn btn-ghost" href="${esc(s.reportUrl)}" target="_blank" rel="noopener noreferrer">${icon("external-link")}<span>Fortify's report</span></a>` : ""}
       <button class="btn btn-secondary" type="button" data-close>Close</button>
       ${fix && errored ? `<button class="btn btn-secondary" type="button" data-rescan>${icon("refresh-cw")}<span>Scan again</span></button>` : ""}

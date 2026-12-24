@@ -2,6 +2,25 @@
 
 All notable changes to Kofra. Versions follow [Semantic Versioning](https://semver.org); see [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+**Before upgrading:** one database migration (`0022_local_sourceanalyzer`), applied automatically at start.
+
+### Added
+
+- **Fortify scans on the Kofra server.** Code scanning can run Fortify's `sourceanalyzer` installed next to Kofra, with no
+  SSC, ScanCentral or Fortify on Demand. A release doesn't pass when Fortify left out code it can only read during a
+  build, such as C and C++, unless an admin accepts that. Set `KOFRA_SOURCEANALYZER` if the command isn't on the `PATH`.
+  Kofra scans a clean copy of the code (no `.git` or `node_modules`) and counts issues with Fortify's `FPRUtility`. The
+  scan report lists every code file Fortify didn't read, such as Rust, shell and PowerShell, and offers Fortify's PDF
+  report (set `KOFRA_BIRT_REPORT_GENERATOR`) and results file to download.
+  See [Source code and code scanning](https://kofrahq.github.io/kofra/admin/code-scanning#fortify-on-this-server-sourceanalyzer).
+
+### Fixed
+
+- On a phone, **Send back** and **Approve** no longer cover the app's name in the review queue.
+- The scan report's file list has visible borders in the dark theme, and its focus outline is no longer cut off.
+
 ## 0.7.0
 
 Stores can import installers in bulk from a folder, S3 bucket or SMB share, Kofra Desktop can open and uninstall apps,
