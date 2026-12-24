@@ -4,7 +4,10 @@ All notable changes to Kofra. Versions follow [Semantic Versioning](https://semv
 
 ## Unreleased
 
-Reviewers can mark code scan findings as false alarms, and fixes from a Fortify scan of 0.7.0.
+## 0.8.0
+
+Fortify can scan code on the Kofra server itself, reviewers can mark scan findings as false alarms, and fixes from a
+Fortify scan of 0.7.0.
 
 **Before upgrading:**
 
