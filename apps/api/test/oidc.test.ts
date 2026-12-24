@@ -1,6 +1,7 @@
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Agent, freshApp, setupStore, userAgent } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 const ISSUER = "https://idp.example.com";
 const PUBLIC = "https://apps.example.com";
@@ -24,7 +25,7 @@ function idp(claims: () => Record<string, unknown>, over: { nonce?: string; audi
     if (url === `${ISSUER}/keys`) return Response.json(jwks);
     if (url === `${ISSUER}/token`) {
       const form = new URLSearchParams(String(init?.body));
-      if (form.get("grant_type") !== "authorization_code" || !form.get("code_verifier") || form.get("client_secret") !== "shh") return new Response("bad", { status: 400 });
+      if (form.get("grant_type") !== "authorization_code" || !form.get("code_verifier") || form.get("client_secret") !== secret("oidc")) return new Response("bad", { status: 400 });
       const jwt = await new SignJWT({ ...claims(), nonce: over.nonce ?? seen.nonce })
         .setProtectedHeader({ alg: "RS256", kid: "k1" }).setIssuer(ISSUER).setAudience(over.audience ?? "kofra-client").setIssuedAt().setExpirationTime("5m").sign(privateKey);
       return Response.json({ id_token: jwt, access_token: "x", token_type: "Bearer" });
@@ -34,7 +35,7 @@ function idp(claims: () => Record<string, unknown>, over: { nonce?: string; audi
   return { fetcher, seen };
 }
 
-const OIDC = { issuer: ISSUER, clientId: "kofra-client", clientSecret: "shh", label: "Acme SSO", scopes: "openid email profile", groupsClaim: "groups", allowedDomains: [] as string[], adminGroup: undefined as string | undefined, publisherGroup: undefined as string | undefined };
+const OIDC = { issuer: ISSUER, clientId: "kofra-client", clientSecret: secret("oidc"), label: "Acme SSO", scopes: "openid email profile", groupsClaim: "groups", allowedDomains: [] as string[], adminGroup: undefined as string | undefined, publisherGroup: undefined as string | undefined };
 
 async function boot(claims: () => Record<string, unknown>, cfg: Partial<typeof OIDC> = {}, over = {}) {
   const provider = idp(claims, over);

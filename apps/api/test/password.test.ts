@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { mailIdle } from "../src/mail.js";
 import { Agent, freshApp, setupStore, userAgent } from "./helpers.js";
+import { secret, tooShort } from "./secrets.js";
 
 interface Sent { to: string; subject: string; text: string }
 function inbox() {
   const sent: Sent[] = [];
   return { sent, mailTransport: () => ({ sendMail: async (m: Sent) => { sent.push(m); } }) };
 }
-const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", password: "s3cret-pass", from: "Acme <apps@example.com>" };
+const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", password: secret("smtp"), from: "Acme <apps@example.com>" };
 const tokenIn = (m: Sent) => /#([\w-]{20,})/.exec(m.text)![1]!;
 
 async function setup(withMail = true) {
@@ -23,7 +24,7 @@ describe("password reset by email", () => {
   it("emails a one-time link, sets the new password and signs out other sessions", async () => {
     const { app, mail } = await setup();
     const other = new Agent(app);
-    await other.post("/api/v1/auth/login", { username: "sam@example.com", password: "a long enough password" });
+    await other.post("/api/v1/auth/login", { username: "sam@example.com", password: secret("user") });
     expect((await other.get("/api/v1/me")).statusCode).toBe(200);
 
     expect((await app.inject({ method: "GET", url: "/api/v1/auth/methods" })).json().passwordReset).toBe(true);
@@ -36,16 +37,16 @@ describe("password reset by email", () => {
     const token = tokenIn(mail.sent[0]!);
 
     const anon = new Agent(app);
-    expect((await anon.post("/api/v1/auth/reset", { token, password: "short" })).statusCode).toBe(422);
-    expect((await anon.post("/api/v1/auth/reset", { token, password: "a brand new password" })).statusCode).toBe(200);
+    expect((await anon.post("/api/v1/auth/reset", { token, password: tooShort() })).statusCode).toBe(422);
+    expect((await anon.post("/api/v1/auth/reset", { token, password: secret("new") })).statusCode).toBe(200);
     await mailIdle();
     expect(mail.sent.at(-1)!.subject).toMatch(/changed/);
 
     expect((await other.get("/api/v1/me")).statusCode).toBe(401);
-    expect((await anon.post("/api/v1/auth/login", { username: "sam@example.com", password: "a long enough password" })).statusCode).toBe(401);
-    expect((await anon.post("/api/v1/auth/login", { username: "sam@example.com", password: "a brand new password" })).statusCode).toBe(200);
+    expect((await anon.post("/api/v1/auth/login", { username: "sam@example.com", password: secret("user") })).statusCode).toBe(401);
+    expect((await anon.post("/api/v1/auth/login", { username: "sam@example.com", password: secret("new") })).statusCode).toBe(200);
     // Single use.
-    expect((await new Agent(app).post("/api/v1/auth/reset", { token, password: "yet another password" })).statusCode).toBe(400);
+    expect((await new Agent(app).post("/api/v1/auth/reset", { token, password: secret("another") })).statusCode).toBe(400);
   });
 
   it("gives the same answer for unknown addresses and sends nothing", async () => {
@@ -63,7 +64,7 @@ describe("password reset by email", () => {
     expect((await new Agent(app).post("/api/v1/auth/forgot", { email: "sam@example.com" })).statusCode).toBe(200);
     await mailIdle();
     expect(mail.sent).toHaveLength(0);
-    expect((await new Agent(app).post("/api/v1/auth/reset", { token: "x".repeat(40), password: "a brand new password" })).statusCode).toBe(400);
+    expect((await new Agent(app).post("/api/v1/auth/reset", { token: "x".repeat(40), password: secret("new") })).statusCode).toBe(400);
   });
 });
 
@@ -72,13 +73,13 @@ describe("changing your own password", () => {
     const { app, admin } = await setup(false);
     const a = await userAgent(app, admin, "kim@example.com", "member");
     const b = new Agent(app);
-    await b.post("/api/v1/auth/login", { username: "kim@example.com", password: "a long enough password" });
+    await b.post("/api/v1/auth/login", { username: "kim@example.com", password: secret("user") });
 
-    expect((await a.post("/api/v1/me/password", { current: "wrong password here", next: "a brand new password" })).statusCode).toBe(422);
-    expect((await a.post("/api/v1/me/password", { current: "a long enough password", next: "short" })).statusCode).toBe(422);
-    expect((await a.post("/api/v1/me/password", { current: "a long enough password", next: "a brand new password" })).statusCode).toBe(200);
+    expect((await a.post("/api/v1/me/password", { current: "wrong password here", next: secret("new") })).statusCode).toBe(422);
+    expect((await a.post("/api/v1/me/password", { current: secret("user"), next: "short" })).statusCode).toBe(422);
+    expect((await a.post("/api/v1/me/password", { current: secret("user"), next: secret("new") })).statusCode).toBe(200);
     expect((await a.get("/api/v1/me")).statusCode).toBe(200);
     expect((await b.get("/api/v1/me")).statusCode).toBe(401);
-    expect((await new Agent(app).post("/api/v1/auth/login", { username: "kim@example.com", password: "a brand new password" })).statusCode).toBe(200);
+    expect((await new Agent(app).post("/api/v1/auth/login", { username: "kim@example.com", password: secret("new") })).statusCode).toBe(200);
   });
 });

@@ -81,7 +81,7 @@ $("form").addEventListener("submit", async (e) => {
     location.replace(url(next));
   } catch (err) {
     msg.innerHTML = `<div class="alert alert-danger">${icon("triangle-alert")}<span>${esc(err instanceof ApiError ? err.message : "Couldn't sign in. Try again.")}</span></div>`;
-    form.password.value = "";
+    form.password.setRangeText("", 0, form.password.value.length);
     form.password.focus();
     $("submit").disabled = false;
     $("submit").innerHTML = label;

@@ -278,7 +278,11 @@ export async function loadInstalled() {
 export function toast(kind, title, text = "") {
   const el = document.createElement("div");
   el.className = `toast ${kind}`;
-  el.innerHTML = `${icon(kind === "ok" ? "circle-check" : kind === "err" ? "circle-x" : "info")}<div><b>${esc(title)}</b>${text ? `<small>${esc(text)}</small>` : ""}</div>`;
+  // The icon is the app's own drawing; the words are set as plain text, so a message can never become markup.
+  el.innerHTML = icon(kind === "ok" ? "circle-check" : kind === "err" ? "circle-x" : "info");
+  const body = el.appendChild(document.createElement("div"));
+  body.appendChild(document.createElement("b")).textContent = title;
+  if (text) body.appendChild(document.createElement("small")).textContent = text;
   document.getElementById("toasts").appendChild(el);
   setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, kind === "err" ? 7000 : 4500);
 }

@@ -6,6 +6,10 @@ const Module = require("node:module");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+
+// Made fresh for each run, so no password is written in the test code.
+const RIGHT = randomUUID(), WRONG = randomUUID();
 
 function fakeVscode({ serverUrl = "", installed = {}, version = "1.90.0" } = {}) {
   const commands = new Map(), contexts = {}, messages = [], executed = [];
@@ -226,7 +230,7 @@ function storeWithSignIn({ requireSignIn = true, ldap = null, oidc = null, appro
     if (u.endsWith("/api/v1/store")) return json(200, { name: "Acme Tools", tagline: "Our tools", requireSignIn, logo: null });
     if (u.endsWith("/api/v1/auth/methods")) return json(200, { password: true, ldap: ldap && { label: ldap }, oidc: oidc && { label: oidc } });
     if (u.endsWith("/api/v1/auth/token")) {
-      return body.password === "right" ? json(201, { token: "kfr_fromPassword", tokenId: "t1", expiresAt: "2027-06-01T00:00:00Z", user: { name: "Ada", email: "ada@example.com" } })
+      return body.password === RIGHT ? json(201, { token: "kfr_fromPassword", tokenId: "t1", expiresAt: "2027-06-01T00:00:00Z", user: { name: "Ada", email: "ada@example.com" } })
         : json(401, { title: "Unauthorized", status: 401, detail: "Wrong username or password" });
     }
     if (u.endsWith("/api/v1/auth/device")) return json(201, { deviceCode: "d".repeat(43), userCode: "BCDF-GHJK", verificationPath: "/connect", interval: 0.01, expiresIn: 60 });
@@ -248,7 +252,7 @@ test("connecting asks for the address, shows the store's name and its sign-in ch
   const fake = fakeVscode();
   const s = storeWithSignIn({ ldap: "Company directory" });
   await run(fake, s.fetchImpl, async ({ secrets, globalState }) => {
-    fake.vscode.window.answers.push("https://s.example.com/store/", "password", "ada", "wrong", "right");
+    fake.vscode.window.answers.push("https://s.example.com/store/", "password", "ada", WRONG, RIGHT);
     await fake.commands.get("kofra.connect")();
     const pick = fake.vscode.picked[0];
     assert.equal(pick.o.title, "Connect to Acme Tools");
@@ -258,7 +262,7 @@ test("connecting asks for the address, shows the store's name and its sign-in ch
     assert.match(fake.vscode.asked.at(-1).prompt, /Wrong username or password/);
     const tokenCall = s.calls.filter((c) => c.url.endsWith("/api/v1/auth/token")).at(-1);
     assert.equal(tokenCall.url, "https://s.example.com/store/api/v1/auth/token", "keeps the store's path");
-    assert.deepEqual({ u: tokenCall.body.username, p: tokenCall.body.password }, { u: "ada", p: "right" });
+    assert.deepEqual({ u: tokenCall.body.username, p: tokenCall.body.password }, { u: "ada", p: RIGHT });
     assert.match(tokenCall.body.client, /^VS Code on /);
     assert.equal(secrets.get("kofra.token"), "kfr_fromPassword");
     assert.equal(fake.config.serverUrl, "https://s.example.com/store");

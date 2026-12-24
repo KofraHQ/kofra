@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { SamlConfig } from "../src/config.js";
 import { validate } from "../src/server-settings.js";
 import { Agent, freshApp, setupStore, TOKEN } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 const PUBLIC = "https://apps.example.com";
 const IDP = "https://idp.example.com/saml";
@@ -105,7 +106,7 @@ describe("SAML single sign-on", () => {
 
   it("links an existing account with the same email", async () => {
     const { app, admin } = await boot();
-    const made = (await admin.post("/api/v1/users", { email: "sam@acme.com", name: "Sam", role: "publisher", password: "a long enough password" })).json();
+    const made = (await admin.post("/api/v1/users", { email: "sam@acme.com", name: "Sam", role: "publisher", password: secret("user") })).json();
     const { agent } = await signIn(app, (id) => response({ inResponseTo: id, nameId: "sam@acme.com" }));
     expect((await agent.get("/api/v1/auth/session")).json().user).toMatchObject({ id: made.user?.id ?? made.id, role: "publisher" });
   });

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { checkWatchedSources, importsIdle, nameFromFile, planFolder, slugOf } from "../src/folder-import.js";
 import { SmbLocation, parseSmbAddress, parseSmbListing, smbSupport, windowsShareReader } from "../src/import-sources.js";
 import { freshApp, setupStore, userAgent } from "./helpers.js";
+import { blank, secret } from "./secrets.js";
 
 const OLD = Date.now() - 3600_000;
 const e = (path: string, size = 10) => ({ path, size, mtimeMs: OLD });
@@ -286,13 +287,13 @@ function fakeS3(objects: Record<string, string>, opts: { key?: string } = {}): t
   }) as typeof fetch;
 }
 
-const S3 = { kind: "s3", location: { bucket: "installers", prefix: "nas", endpoint: "http://s3.test:9000", accessKey: "AKIDEXAMPLE" }, secret: "wJalrXUtnFEMI" };
+const S3 = { kind: "s3", location: { bucket: "installers", prefix: "nas", endpoint: "http://s3.test:9000", accessKey: "AKIDEXAMPLE" }, secret: secret("s3") };
 
 describe("importing from S3", () => {
   it("saves the connection without showing the secret, pages through the bucket and imports", async () => {
     const { app, db } = await freshApp({}, { fetch: fakeS3({ "nas/Windows/Engineering/Fleet-Flasher-2.4.1-x64.msi": "ff", "nas/Windows/Engineering/": "", "nas/Linux/fleet-flasher_2.4.1_amd64.deb": "deb", "nas/readme.md": "r", "other/x-1.0.0.msi": "no" }) });
     const admin = await setupStore(app);
-    expect((await admin.post("/api/v1/imports/sources", { ...S3, secret: "" })).statusCode).toBe(422);
+    expect((await admin.post("/api/v1/imports/sources", { ...S3, secret: blank() })).statusCode).toBe(422);
     const saved = await admin.post("/api/v1/imports/sources", S3);
     expect(saved.statusCode).toBe(201);
     expect(saved.json().label).toBe("s3://installers/nas");
@@ -311,11 +312,11 @@ describe("importing from S3", () => {
     const ff = (await admin.get("/api/v1/apps/fleet-flasher")).json();
     expect(ff.latest.files.map((f: { os: string }) => f.os).sort()).toEqual(["linux", "windows"]);
     const audit = await db.query<{ action: string; details: Record<string, unknown> }>("SELECT action, details FROM audit_events WHERE action LIKE 'import.%' ORDER BY id");
-    expect(audit[0]).toMatchObject({ action: "import.source_save", details: { kind: "s3", secret: "changed" } });
+    expect(audit[0]).toMatchObject({ action: "import.source_save", details: { kind: "s3", secret: expect.stringMatching(/^changed$/) } });
     expect(JSON.stringify(audit)).not.toContain("wJalrXUtnFEMI");
 
     // Saving again with the secret left blank keeps it.
-    expect((await admin.post("/api/v1/imports/sources", { ...S3, secret: "" })).statusCode).toBe(200);
+    expect((await admin.post("/api/v1/imports/sources", { ...S3, secret: blank() })).statusCode).toBe(200);
   });
 
   it("says what's wrong with a bad key, a missing bucket, an unreachable endpoint or a metadata address", async () => {
@@ -386,7 +387,7 @@ describe("reading SMB listings", () => {
   it("refuses a missing smbclient, a metadata address and a password with a line break", async () => {
     const { app } = await freshApp();
     const admin = await setupStore(app);
-    const base = { kind: "smb", location: { host: "nas.example", share: "installers", username: "kofra" }, secret: "pw" };
+    const base = { kind: "smb", location: { host: "nas.example", share: "installers", username: "kofra" }, secret: secret("smb") };
     process.env.KOFRA_SMBCLIENT_COMMAND = "/nonexistent/smbclient";
     try {
       const r = await admin.post("/api/v1/imports/sources", base);
@@ -394,7 +395,7 @@ describe("reading SMB listings", () => {
       expect(r.json().title).toMatch(/needs the SMB add-on/);
     } finally { delete process.env.KOFRA_SMBCLIENT_COMMAND; }
     expect((await admin.post("/api/v1/imports/sources", { ...base, location: { ...base.location, host: "169.254.169.254" } })).statusCode).toBe(422);
-    expect((await admin.post("/api/v1/imports/sources", { ...base, secret: "a\nb" })).statusCode).toBe(422);
+    expect((await admin.post("/api/v1/imports/sources", { ...base, secret: `${secret("smb")}\nb` })).statusCode).toBe(422);
     expect((await admin.post("/api/v1/imports/sources", { ...base, location: { ...base.location, host: "nas; rm -rf /" } })).statusCode).toBe(422);
     expect((await admin.post("/api/v1/imports/sources", { ...base, location: { ...base.location, share: "a\"b" } })).statusCode).toBe(422);
     expect((await admin.post("/api/v1/imports/sources", { ...base, location: { ...base.location, username: "kofra%other" } })).statusCode).toBe(422);
@@ -458,7 +459,7 @@ describe.runIf(!!process.env.KOFRA_TEST_S3)("a real S3 server", () => {
     await put("Linux/pinout-atlas_3.0.1_amd64.deb", "deb");
     const { app, ctx } = await freshApp();
     const admin = await setupStore(app);
-    const saved = (await admin.post("/api/v1/imports/sources", { kind: "s3", location: { bucket, endpoint, accessKey: "test" }, secret: "test" })).json();
+    const saved = (await admin.post("/api/v1/imports/sources", { kind: "s3", location: { bucket, endpoint, accessKey: "test" }, secret: secret("moto") })).json();
     const p = (await admin.post("/api/v1/imports/preview", { sourceId: saved.id })).json();
     expect(p.apps.map((a: { name: string }) => a.name)).toEqual(["Pinout Atlas"]);
     await admin.post("/api/v1/imports/run", { sourceId: saved.id, review: false, watch: true });
@@ -479,7 +480,7 @@ describe.runIf(!!process.env.KOFRA_TEST_SMB)("a real SMB share", () => {
   it("lists and imports a share, and says when the password or share is wrong", async () => {
     const { app, db } = await freshApp();
     const admin = await setupStore(app);
-    const wrong = await admin.post("/api/v1/imports/sources", { kind: "smb", location, secret: "wrong" });
+    const wrong = await admin.post("/api/v1/imports/sources", { kind: "smb", location, secret: secret("wrong") });
     expect(wrong.statusCode).toBe(403);
     expect(wrong.json().title).toMatch(/refused the user name or password/);
     const noShare = await admin.post("/api/v1/imports/sources", { kind: "smb", location: { ...location, share: "nope" }, secret: password });

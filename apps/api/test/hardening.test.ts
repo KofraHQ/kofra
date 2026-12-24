@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { askNewPassword } from "../src/prompt.js";
 import { looksLikeEmail, trimChar, trimEndChar } from "../src/text.js";
 import { Agent, freshApp, setupStore } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 describe("linear-time string helpers", () => {
   it("trims a character from the ends", () => {
@@ -42,9 +43,9 @@ describe("request limits", () => {
     await setupStore(app);
     const a = new Agent(app);
     const codes: number[] = [];
-    for (let i = 0; i < 31; i++) codes.push((await a.post("/api/v1/auth/login", { username: `nobody${i}@example.com`, password: "wrong password!" })).statusCode);
+    for (let i = 0; i < 31; i++) codes.push((await a.post("/api/v1/auth/login", { username: `nobody${i}@example.com`, password: secret("wrong") })).statusCode);
     expect(codes.slice(0, 30).every((c) => c !== 429)).toBe(true);
-    const last = await a.post("/api/v1/auth/login", { username: "admin@example.com", password: "wrong password!" });
+    const last = await a.post("/api/v1/auth/login", { username: "admin@example.com", password: secret("wrong") });
     expect(last.statusCode).toBe(429);
     expect(JSON.stringify(last.json())).toMatch(/Too many/);
   });

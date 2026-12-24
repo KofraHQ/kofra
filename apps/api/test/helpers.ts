@@ -8,6 +8,7 @@ import { type Config, loadConfig } from "../src/config.js";
 import { type Db, migrate, openDb } from "../src/db.js";
 import { mailIdle } from "../src/mail.js";
 import { sbomsIdle } from "../src/sbom.js";
+import { secret } from "./secrets.js";
 
 export const TOKEN = "test-setup-token";
 export const ORIGIN = "http://localhost:80";
@@ -66,7 +67,7 @@ export class Agent {
 }
 
 export const SETUP = {
-  admin: { email: "admin@example.com", password: "correct horse battery", name: "Ada Admin" },
+  admin: { email: "admin@example.com", password: secret("admin"), name: "Ada Admin" },
   store: { name: "Acme Tools" },
 };
 
@@ -79,7 +80,7 @@ export async function setupStore(app: FastifyInstance, policy?: Record<string, u
 }
 
 export async function userAgent(app: FastifyInstance, admin: Agent, email: string, role: "admin" | "publisher" | "member") {
-  const password = "a long enough password";
+  const password = secret("user");
   const r = await admin.post("/api/v1/users", { email, password, role });
   if (r.statusCode !== 201) throw new Error(r.body);
   const a = new Agent(app);

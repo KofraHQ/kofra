@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AUDITED, NOT_AUDITED_HERE, REGISTERED, isMutating } from "../src/audit.js";
 import { Agent, freshApp, setupStore, userAgent } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 type Item = { id: number; action: string; target: string | null; source: string; details: Record<string, unknown>; actor: { email: string } | null };
 const log = async (admin: Agent, q = "") => (await admin.get(`/api/v1/audit${q}`)).json() as { items: Item[]; next: number | null };
@@ -10,7 +11,7 @@ describe("audit log", () => {
     // Every feature is switched on, so every route is registered.
     const { app } = await freshApp({
       publicUrl: "https://apps.example.com",
-      oidc: { issuer: "https://idp.example.com", clientId: "c", clientSecret: "s", label: "SSO", scopes: "openid", groupsClaim: "groups", allowedDomains: [] },
+      oidc: { issuer: "https://idp.example.com", clientId: "c", clientSecret: secret("oidc"), label: "SSO", scopes: "openid", groupsClaim: "groups", allowedDomains: [] },
       saml: { entryPoint: "https://idp.example.com/sso", idpCerts: ["x"], label: "SAML", groupsAttribute: "groups", allowedDomains: [] },
     });
     const routes = [...new Set(REGISTERED.get(app) ?? [])].filter((r) => { const [m, u] = r.split(" "); return isMutating(m!, u!); });
@@ -27,8 +28,8 @@ describe("audit log", () => {
     const { app } = await freshApp();
     const admin = await setupStore(app);
     const anon = new Agent(app);
-    expect((await anon.post("/api/v1/auth/login", { username: "admin@example.com", password: "not the password" })).statusCode).toBe(401);
-    expect((await anon.post("/api/v1/auth/login", { username: "nobody@example.com", password: "whatever it is" })).statusCode).toBe(401);
+    expect((await anon.post("/api/v1/auth/login", { username: "admin@example.com", password: secret("wrong") })).statusCode).toBe(401);
+    expect((await anon.post("/api/v1/auth/login", { username: "nobody@example.com", password: secret("guess") })).statusCode).toBe(401);
     const team = (await admin.post("/api/v1/teams", { name: "Firmware" })).json();
     await admin.patch(`/api/v1/teams/${team.team?.id ?? team.id}`, { name: "Firmware & IoT" });
     await admin.del(`/api/v1/teams/${team.team?.id ?? team.id}`);
@@ -39,7 +40,7 @@ describe("audit log", () => {
     expect(by("auth.sign_in")[0]).toMatchObject({ target: "admin@example.com", details: { method: "setup" } });
     const failed = by("auth.sign_in_failed");
     expect(failed.map((f) => [f.target, f.details.reason])).toEqual([["nobody@example.com", "unknown-name"], ["admin@example.com", "wrong-password"]]);
-    expect(JSON.stringify(items)).not.toContain("not the password");
+    expect(JSON.stringify(items)).not.toContain(secret("wrong"));
     expect(by("team.create")[0]?.target).toBe("Firmware");
     expect(by("team.update")[0]).toMatchObject({ target: "Firmware", details: { name: "Firmware & IoT" } });
     // A deleted team is still named: the name is read before it goes.
