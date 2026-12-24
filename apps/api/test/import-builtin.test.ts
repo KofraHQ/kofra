@@ -8,6 +8,7 @@ import { loadConfig } from "../src/config.js";
 import { type Db, migrate, openDb } from "../src/db.js";
 import { importBuiltIn } from "../src/import-builtin.js";
 import { Agent, SETUP, TOKEN, releaseForm } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../db/migrations/", import.meta.url));
 const quiet = { info: () => {}, warn: () => {} };
@@ -22,7 +23,7 @@ async function builtInStore() {
   await app.ready();
   const admin = new Agent(app);
   expect((await admin.post("/api/v1/setup", SETUP, { "x-setup-token": TOKEN })).statusCode).toBe(201);
-  await admin.post("/api/v1/users", { email: "dev@example.com", password: "a long enough password", role: "publisher" });
+  await admin.post("/api/v1/users", { email: "dev@example.com", password: secret("user"), role: "publisher" });
   await admin.post("/api/v1/apps", { slug: "tool", name: "Tool", type: "windows", summary: "A tool" });
   expect((await admin.post("/api/v1/apps/tool/releases", releaseForm("1.0.0", { "tool-1.0.0-x64.msi": "msi bytes" }))).statusCode).toBe(201);
   await admin.post("/api/v1/tokens", { name: "CI" }); // text[] column

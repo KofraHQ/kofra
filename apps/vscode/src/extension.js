@@ -9,7 +9,7 @@ const account = require("./account.js");
 const { page, placeholder } = require("./html.js");
 const { brandColors } = require("./brand.js");
 
-const SECRET = "kofra.token";
+const TOKEN_KEY = "kofra.token";
 /** What we know about the connected store and who is signed in: { server, storeName, tagline, logoUrl, brand, user, method, expiresAt }. */
 const ACCOUNT = "kofra.account";
 
@@ -25,7 +25,7 @@ function activate(context) {
     const s = vscode.workspace.getConfiguration("kofra").get("serverUrl");
     return s ? normalizeServer(s) : "";
   };
-  const token = () => context.secrets.get(SECRET);
+  const token = () => context.secrets.get(TOKEN_KEY);
   // Only trust what was saved for the address that is configured now (someone may have edited the setting).
   const who = () => { const a = context.globalState.get(ACCOUNT); return a && a.server === server() ? a : null; };
   const clientName = () => `VS Code on ${os.hostname().replace(/[^\w.-]/g, "").slice(0, 40) || "this computer"}`;
@@ -260,7 +260,7 @@ function activate(context) {
     // Replacing an earlier sign-in to the same store: delete its token so tokens don't pile up.
     const before = context.globalState.get(ACCOUNT), oldToken = await token();
     if (before && oldToken && oldToken !== result.token && (before.method === "password" || before.method === "browser")) await account.signOut(before.server, oldToken);
-    if (result.token) await context.secrets.store(SECRET, result.token); else await context.secrets.delete(SECRET);
+    if (result.token) await context.secrets.store(TOKEN_KEY, result.token); else await context.secrets.delete(TOKEN_KEY);
     await context.globalState.update(ACCOUNT, {
       server: info.server, storeName: info.name, tagline: info.tagline, logoUrl: info.logoUrl, brand: info.brand,
       user: result.user ? { name: result.user.name ?? null, email: result.user.email } : null, method: choice.id, expiresAt: result.expiresAt ?? null,
@@ -336,7 +336,7 @@ function activate(context) {
       const url = server(), a = who(), t = await token();
       // A token this extension got by signing in is ours to delete; one the person pasted is theirs to keep.
       if (url && t && a && (a.method === "password" || a.method === "browser")) await account.signOut(url, t);
-      await context.secrets.delete(SECRET);
+      await context.secrets.delete(TOKEN_KEY);
       await context.globalState.update(ACCOUNT, undefined);
       await vscode.workspace.getConfiguration("kofra").update("serverUrl", "", vscode.ConfigurationTarget.Global);
       state.filter = ""; state.items = []; state.error = null; state.needsSignIn = false;

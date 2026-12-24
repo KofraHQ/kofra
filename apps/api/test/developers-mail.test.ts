@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mailIdle } from "../src/mail.js";
 import { freshApp, setupStore, userAgent } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 interface Sent { from: string; to: string; subject: string; text: string; html?: string }
 function inbox() {
@@ -14,7 +15,7 @@ function inbox() {
 }
 /** A full application with the standard questions, `reason` being the long answer. */
 const ans = (reason: string) => ({ answers: { appName: "Flash Tool", reason, team: "Firmware", platforms: ["Windows"], sourceUrl: "https://git.example.com/fw/tool" } });
-const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", password: "s3cret-pass", from: "Acme Apps <apps@example.com>" };
+const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", password: secret("smtp"), from: "Acme Apps <apps@example.com>" };
 
 describe("developer access", () => {
   it("starts everyone as a member who can't publish, then promotes on approval", async () => {
@@ -80,17 +81,17 @@ describe("email", () => {
     expect(saved).toMatchObject({ host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", hasPassword: true });
     expect(JSON.stringify(saved)).not.toContain("s3cret");
     const stored = JSON.stringify((await db.one("SELECT settings FROM stores"))!);
-    expect(stored).not.toContain("s3cret-pass");
+    expect(stored).not.toContain(secret("smtp"));
 
     const test = (await admin.post("/api/v1/admin/smtp/test", {})).json();
     expect(test).toMatchObject({ ok: true, to: "admin@example.com" });
     expect(mail.sent.at(-1)).toMatchObject({ to: "admin@example.com", from: SMTP.from });
-    expect(mail.seen.at(-1)!.password).toBe("s3cret-pass"); // decrypted only to talk to the server
+    expect(mail.seen.at(-1)!.password).toBe(secret("smtp")); // decrypted only to talk to the server
 
     // Saving again without a password keeps it.
     await admin.put("/api/v1/admin/smtp", { ...SMTP, password: undefined, port: 465, security: "tls" });
     await admin.post("/api/v1/admin/smtp/test", {});
-    expect(mail.seen.at(-1)!.password).toBe("s3cret-pass");
+    expect(mail.seen.at(-1)!.password).toBe(secret("smtp"));
 
     expect((await admin.del("/api/v1/admin/smtp")).statusCode).toBe(200);
     expect((await admin.post("/api/v1/admin/smtp/test", {})).statusCode).toBe(422);

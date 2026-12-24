@@ -16,16 +16,18 @@ $("kofra-mark").innerHTML = crateMark;
 $("host").textContent = location.host;
 
 /* ---------- setup token from the link printed at first start ---------- */
+/* The token stays out of later links: it is kept for this tab only and the server settings page reads it from there. */
 const urlToken = new URLSearchParams(location.search).get("token");
-if (urlToken) {
-  form.token.value = urlToken;
-  history.replaceState(null, "", "/setup");
+if (urlToken) history.replaceState(null, "", url("/setup"));
+const setupToken = urlToken || sessionStorage.getItem("kofra-setup-token");
+if (setupToken) {
+  form.token.value = setupToken;
   $("token-field").hidden = true;
   $("token-ok").hidden = false;
-  $("token-ok").innerHTML = `${icon("circle-check")}<span>Setup token detected from your link</span>`;
-  sessionStorage.setItem("kofra-setup-token", urlToken);
+  $("token-ok").innerHTML = `${icon("circle-check")}<span>${urlToken ? "Setup token detected from your link" : "Using the setup token you entered"}</span>`;
+  sessionStorage.setItem("kofra-setup-token", setupToken);
 }
-$("server-link").href = `${url("/setup/server")}${urlToken ? `?token=${encodeURIComponent(urlToken)}` : ""}`;
+$("server-link").href = url("/setup/server");
 
 /* ---------- step 1: name and short name ---------- */
 const slugify = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);

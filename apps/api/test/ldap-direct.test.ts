@@ -5,6 +5,7 @@ import {
   bindNameFor, clearLdapCache, describeBindError, escapeDn, escapeLdap, filterFor, type LdapClientLike, ldapProbe, ldapSignIn, parseLogin, roleFromGroups, useLdapConnectForTests,
 } from "../src/ldap.js";
 import { Agent, freshApp, setupStore } from "./helpers.js";
+import { blank, secret } from "./secrets.js";
 
 /*
  * Directory sign-in against a pretend Active Directory: a stand-in for the ldapts Client that answers binds and
@@ -17,11 +18,11 @@ const PUBLISHERS = `CN=Store Publishers,OU=Groups,${BASE}`;
 
 interface Person { sam: string; upn: string; dn: string; password: string; mail?: string; name?: string; memberOf?: string[]; nestedIn?: string[]; adCode?: string }
 const people: Person[] = [
-  { sam: "jdoe", upn: "jdoe@corp.example.com", dn: `CN=John Doe,OU=Staff,${BASE}`, password: "jdoe-pass-1", mail: "John.Doe@corp.example.com", name: "John Doe", memberOf: [PUBLISHERS] },
-  { sam: "boss", upn: "boss@corp.example.com", dn: `CN=The Boss,OU=Staff,${BASE}`, password: "boss-pass-1", name: "The Boss", nestedIn: [ADMINS] },
-  { sam: "ann", upn: "ann@corp.example.com", dn: `CN=Ann Example,OU=Staff,${BASE}`, password: "ann-pass-1", mail: "ann@corp.example.com", name: "Ann Example" },
-  { sam: "locked", upn: "locked@corp.example.com", dn: `CN=Locked Out,OU=Staff,${BASE}`, password: "locked-pass-1", adCode: "775" },
-  { sam: "expired", upn: "expired@corp.example.com", dn: `CN=Old Password,OU=Staff,${BASE}`, password: "expired-pass-1", adCode: "532" },
+  { sam: "jdoe", upn: "jdoe@corp.example.com", dn: `CN=John Doe,OU=Staff,${BASE}`, password: secret("jdoe"), mail: "John.Doe@corp.example.com", name: "John Doe", memberOf: [PUBLISHERS] },
+  { sam: "boss", upn: "boss@corp.example.com", dn: `CN=The Boss,OU=Staff,${BASE}`, password: secret("boss"), name: "The Boss", nestedIn: [ADMINS] },
+  { sam: "ann", upn: "ann@corp.example.com", dn: `CN=Ann Example,OU=Staff,${BASE}`, password: secret("ann"), mail: "ann@corp.example.com", name: "Ann Example" },
+  { sam: "locked", upn: "locked@corp.example.com", dn: `CN=Locked Out,OU=Staff,${BASE}`, password: secret("locked"), adCode: "775" },
+  { sam: "expired", upn: "expired@corp.example.com", dn: `CN=Old Password,OU=Staff,${BASE}`, password: secret("expired"), adCode: "532" },
 ];
 
 interface Calls { binds: Array<{ dn: string; password?: string }>; searches: Array<{ base: string; filter?: string; scope?: string }>; unbinds: number; startTls: number; connects: number }
@@ -44,7 +45,7 @@ function fakeDirectory(opts: { anonymousSearch?: boolean; referral?: string[]; r
     return {
       async bind(dn, password) {
         calls.binds.push({ dn, password });
-        if (dn === "CN=svc,OU=Service,DC=corp,DC=example,DC=com" && password === "svc-pass") { who = "service"; return; }
+        if (dn === "CN=svc,OU=Service,DC=corp,DC=example,DC=com" && password === secret("svc")) { who = "service"; return; }
         const p = people.find((x) => [x.upn.toLowerCase(), `corp\\${x.sam}`, x.dn.toLowerCase()].includes(dn.toLowerCase()));
         if (!p) throw adError("525");
         if (password !== p.password) throw adError("52e");
@@ -147,9 +148,9 @@ describe("direct sign-in", () => {
   it("signs in from a bare name, a UPN or DOMAIN\\name, with no service account", async () => {
     for (const typed of ["jdoe", "jdoe@corp.example.com", "CORP\\jdoe"]) {
       const { calls, deps } = fakeDirectory();
-      const r = await ldapSignIn(direct(), typed, "jdoe-pass-1", deps);
+      const r = await ldapSignIn(direct(), typed, secret("jdoe"), deps);
       expect(r, typed).toMatchObject({ ok: true, identity: { dn: `CN=John Doe,OU=Staff,${BASE}`, email: "john.doe@corp.example.com", name: "John Doe", groups: [PUBLISHERS] } });
-      expect(calls.binds).toEqual([{ dn: "jdoe@corp.example.com", password: "jdoe-pass-1" }]); // one bind, as the person
+      expect(calls.binds).toEqual([{ dn: "jdoe@corp.example.com", password: secret("jdoe") }]); // one bind, as the person
       expect(calls.connects).toBe(1);
       expect(calls.unbinds).toBe(1);
       // The user search runs on the person's own connection, under the base read from the root DSE.
@@ -161,14 +162,14 @@ describe("direct sign-in", () => {
 
   it("works with a DOMAIN\\name template", async () => {
     const { calls, deps } = fakeDirectory();
-    const r = await ldapSignIn(direct({ bindTemplate: "CORP\\{{username}}", defaultDomain: "corp.example.com" }), "jdoe", "jdoe-pass-1", deps);
+    const r = await ldapSignIn(direct({ bindTemplate: "CORP\\{{username}}", defaultDomain: "corp.example.com" }), "jdoe", secret("jdoe"), deps);
     expect(r.ok).toBe(true);
     expect(calls.binds[0]!.dn).toBe("CORP\\jdoe");
   });
 
   it("refuses a wrong password (52e)", async () => {
     const { calls, deps } = fakeDirectory();
-    const r = await ldapSignIn(direct(), "jdoe", "wrong-pass", deps);
+    const r = await ldapSignIn(direct(), "jdoe", secret("wrong"), deps);
     expect(r).toMatchObject({ ok: false, reason: "credentials" });
     expect(r.ok === false && r.userMessage).toBeFalsy();
     expect(calls.searches).toHaveLength(0);
@@ -177,8 +178,8 @@ describe("direct sign-in", () => {
 
   it("says when the account is locked (775) or the password has expired (532)", async () => {
     const { deps } = fakeDirectory();
-    expect(await ldapSignIn(direct(), "locked", "locked-pass-1", deps)).toMatchObject({ ok: false, reason: "account", userMessage: expect.stringMatching(/locked/) });
-    expect(await ldapSignIn(direct(), "expired", "expired-pass-1", deps)).toMatchObject({ ok: false, reason: "account", userMessage: expect.stringMatching(/expired/) });
+    expect(await ldapSignIn(direct(), "locked", secret("locked"), deps)).toMatchObject({ ok: false, reason: "account", userMessage: expect.stringMatching(/locked/) });
+    expect(await ldapSignIn(direct(), "expired", secret("expired"), deps)).toMatchObject({ ok: false, reason: "account", userMessage: expect.stringMatching(/expired/) });
   });
 
   it("never binds with an empty password", async () => {
@@ -197,35 +198,35 @@ describe("direct sign-in", () => {
 
   it("falls back to the userPrincipalName for the email, never @ldap.local", async () => {
     const { deps } = fakeDirectory();
-    const r = await ldapSignIn(direct(), "boss", "boss-pass-1", deps);
+    const r = await ldapSignIn(direct(), "boss", secret("boss"), deps);
     expect(r).toMatchObject({ ok: true, identity: { email: "boss@corp.example.com" } });
   });
 
   it("finds nested group membership with the in-chain rule", async () => {
     const { calls, deps } = fakeDirectory();
     const cfg = direct({ adminGroup: ADMINS, publisherGroup: PUBLISHERS });
-    const r = await ldapSignIn(cfg, "boss", "boss-pass-1", deps);
+    const r = await ldapSignIn(cfg, "boss", secret("boss"), deps);
     expect(r.ok && r.identity.groups).toEqual([ADMINS]);
     expect(r.ok && roleFromGroups(cfg, r.identity.groups, undefined)).toBe("admin");
     expect(calls.searches.some((s) => s.filter === `(&(distinguishedName=CN=The Boss,OU=Staff,${BASE})(memberOf:1.2.840.113556.1.4.1941:=${ADMINS}))`)).toBe(true);
     // memberOf already says jdoe is a publisher: no extra lookup for that group.
     const j = fakeDirectory();
-    const rj = await ldapSignIn(cfg, "jdoe", "jdoe-pass-1", j.deps);
+    const rj = await ldapSignIn(cfg, "jdoe", secret("jdoe"), j.deps);
     expect(rj.ok && roleFromGroups(cfg, rj.identity.groups, undefined)).toBe("publisher");
     expect(j.calls.searches.filter((s) => s.filter?.includes(PUBLISHERS))).toHaveLength(0);
   });
 
   it("reads the base DN from the root DSE once per server", async () => {
     const { calls, deps } = fakeDirectory({ root: { namingContexts: [BASE] } });
-    expect((await ldapSignIn(direct(), "jdoe", "jdoe-pass-1", deps)).ok).toBe(true);
-    expect((await ldapSignIn(direct(), "jdoe", "jdoe-pass-1", deps)).ok).toBe(true);
+    expect((await ldapSignIn(direct(), "jdoe", secret("jdoe"), deps)).ok).toBe(true);
+    expect((await ldapSignIn(direct(), "jdoe", secret("jdoe"), deps)).ok).toBe(true);
     expect(calls.searches.filter((s) => s.base === "")).toHaveLength(1);
     expect(calls.searches.filter((s) => s.scope === "sub").map((s) => s.base)).toEqual([BASE, BASE]);
   });
 
   it("explains a referral with the naming contexts the server really holds", async () => {
     const { deps } = fakeDirectory({ referral: ["DC=other,DC=example,DC=org"] });
-    const r = await ldapSignIn(direct({ baseDn: "OU=Staff,DC=other,DC=example,DC=org" }), "jdoe", "jdoe-pass-1", deps);
+    const r = await ldapSignIn(direct({ baseDn: "OU=Staff,DC=other,DC=example,DC=org" }), "jdoe", secret("jdoe"), deps);
     expect(r).toMatchObject({ ok: false, reason: "config" });
     const message = r.ok ? "" : r.message;
     expect(message).toContain('The search base "OU=Staff,DC=other,DC=example,DC=org" is on another server or domain');
@@ -235,14 +236,14 @@ describe("direct sign-in", () => {
 
   it("upgrades ldap:// with StartTLS when asked", async () => {
     const { calls, deps } = fakeDirectory();
-    expect((await ldapSignIn(direct({ startTls: true }), "jdoe", "jdoe-pass-1", deps)).ok).toBe(true);
+    expect((await ldapSignIn(direct({ startTls: true }), "jdoe", secret("jdoe"), deps)).ok).toBe(true);
     expect(calls.startTls).toBe(1);
   });
 });
 
 describe("search sign-in (unchanged)", () => {
   const search = (over: Partial<LdapConfig> = {}): LdapConfig => ({
-    ...ldapFromSettings((k) => ({ KOFRA_LDAP_URL: "ldap://dc.corp.example.com", KOFRA_LDAP_BASE_DN: BASE, KOFRA_LDAP_BIND_DN: "CN=svc,OU=Service,DC=corp,DC=example,DC=com", KOFRA_LDAP_BIND_PASSWORD: "svc-pass" } as Record<string, string>)[k])!,
+    ...ldapFromSettings((k) => ({ KOFRA_LDAP_URL: "ldap://dc.corp.example.com", KOFRA_LDAP_BASE_DN: BASE, KOFRA_LDAP_BIND_DN: "CN=svc,OU=Service,DC=corp,DC=example,DC=com", KOFRA_LDAP_BIND_PASSWORD: secret("svc") } as Record<string, string>)[k])!,
     ...over,
   });
 
@@ -253,36 +254,36 @@ describe("search sign-in (unchanged)", () => {
 
   it("finds the person with the service account, then binds as their DN", async () => {
     const { calls, deps } = fakeDirectory();
-    const r = await ldapSignIn(search(), "jdoe", "jdoe-pass-1", deps);
+    const r = await ldapSignIn(search(), "jdoe", secret("jdoe"), deps);
     expect(r).toMatchObject({ ok: true, identity: { email: "john.doe@corp.example.com" } });
     expect(calls.binds.map((b) => b.dn)).toEqual(["CN=svc,OU=Service,DC=corp,DC=example,DC=com", `CN=John Doe,OU=Staff,${BASE}`]);
     expect(calls.searches.find((s) => s.scope === "sub")).toEqual({ base: BASE, scope: "sub", filter: "(|(uid=jdoe)(sAMAccountName=jdoe)(mail=jdoe))" });
     expect(calls.unbinds).toBe(2);
-    expect((await ldapSignIn(search(), "jdoe", "wrong-pass", deps)).ok).toBe(false);
-    expect((await ldapSignIn(search(), "*", "jdoe-pass-1", deps)).ok).toBe(false);
+    expect((await ldapSignIn(search(), "jdoe", secret("wrong"), deps)).ok).toBe(false);
+    expect((await ldapSignIn(search(), "*", secret("jdoe"), deps)).ok).toBe(false);
   });
 
   it("still falls back to @ldap.local when the entry has no email", async () => {
     const { deps } = fakeDirectory();
-    const r = await ldapSignIn(search({ emailAttribute: "nosuchattr" }), "boss", "boss-pass-1", deps);
+    const r = await ldapSignIn(search({ emailAttribute: "nosuchattr" }), "boss", secret("boss"), deps);
     expect(r).toMatchObject({ ok: true, identity: { email: "boss@ldap.local" } });
   });
 
   it("reports a refused service account as a settings problem", async () => {
     const { deps } = fakeDirectory();
-    expect(await ldapSignIn(search({ bindPassword: "wrong" }), "jdoe", "jdoe-pass-1", deps)).toMatchObject({ ok: false, reason: "config" });
+    expect(await ldapSignIn(search({ bindPassword: "wrong" }), "jdoe", secret("jdoe"), deps)).toMatchObject({ ok: false, reason: "config" });
   });
 });
 
 describe("settings test", () => {
   it("with a test sign-in, reports what the person would get", async () => {
     const { deps } = fakeDirectory();
-    const msg = await ldapProbe(direct({ adminGroup: ADMINS, publisherGroup: PUBLISHERS }), { username: "CORP\\boss", password: "boss-pass-1" }, deps);
+    const msg = await ldapProbe(direct({ adminGroup: ADMINS, publisherGroup: PUBLISHERS }), { username: "CORP\\boss", password: secret("boss") }, deps);
     expect(msg).toContain("boss@corp.example.com");
     expect(msg).toContain(`In ${ADMINS}`);
     expect(msg).toContain("would be an admin");
-    expect(msg).not.toContain("boss-pass-1");
-    await expect(ldapProbe(direct(), { username: "jdoe", password: "nope-nope" }, deps)).rejects.toThrow(/Wrong password/);
+    expect(msg).not.toContain(secret("boss"));
+    await expect(ldapProbe(direct(), { username: "jdoe", password: secret("wrong") }, deps)).rejects.toThrow(/Wrong password/);
   });
 
   it("without one, in direct mode, reports the naming contexts and checks the base", async () => {
@@ -299,7 +300,7 @@ describe("settings test", () => {
     const refused = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:1"), { code: "ECONNREFUSED" });
     const down: LdapClientLike = { bind: async () => { throw refused; }, search: async () => { throw refused; }, startTLS: async () => { throw refused; }, unbind: async () => {} };
     await expect(ldapProbe(direct(), {}, { connect: () => down })).rejects.toThrow(/ECONNREFUSED/);
-    expect(await ldapSignIn(direct(), "jdoe", "jdoe-pass-1", { connect: () => down })).toMatchObject({ ok: false, reason: "unavailable" });
+    expect(await ldapSignIn(direct(), "jdoe", secret("jdoe"), { connect: () => down })).toMatchObject({ ok: false, reason: "unavailable" });
   });
 });
 
@@ -310,25 +311,25 @@ describe("directory sign-in in the store", () => {
     const { app } = await freshApp({ ldap: direct() });
     const admin = await setupStore(app);
     // A local publisher whose email matches the directory's.
-    const made = await admin.post("/api/v1/users", { email: "john.doe@corp.example.com", name: "Johnny", role: "publisher", password: "local-pass-12345" });
+    const made = await admin.post("/api/v1/users", { email: "john.doe@corp.example.com", name: "Johnny", role: "publisher", password: secret("local-1") });
     expect(made.statusCode).toBe(201);
 
     for (const typed of ["jdoe", "jdoe@corp.example.com", "CORP\\jdoe"]) {
-      const res = await new Agent(app).post("/api/v1/auth/login", { username: typed, password: "jdoe-pass-1" });
+      const res = await new Agent(app).post("/api/v1/auth/login", { username: typed, password: secret("jdoe") });
       expect(res.statusCode, typed).toBe(200);
       expect(res.json().user).toMatchObject({ email: "john.doe@corp.example.com", role: "publisher", authSource: "ldap" });
     }
     // Typing an email that is also a local account's: the local password doesn't match, so the directory is tried.
-    expect((await admin.post("/api/v1/users", { email: "ann@corp.example.com", role: "publisher", password: "local-pass-67890" })).statusCode).toBe(201);
-    const ann = await new Agent(app).post("/api/v1/auth/login", { username: "ann@corp.example.com", password: "ann-pass-1" });
+    expect((await admin.post("/api/v1/users", { email: "ann@corp.example.com", role: "publisher", password: secret("local-2") })).statusCode).toBe(201);
+    const ann = await new Agent(app).post("/api/v1/auth/login", { username: "ann@corp.example.com", password: secret("ann") });
     expect(ann.json().user).toMatchObject({ email: "ann@corp.example.com", role: "publisher", authSource: "ldap" });
-    const wrong = await new Agent(app).post("/api/v1/auth/login", { username: "jdoe", password: "wrong-pass" });
+    const wrong = await new Agent(app).post("/api/v1/auth/login", { username: "jdoe", password: secret("wrong") });
     expect(wrong.statusCode).toBe(401);
     expect(wrong.json().title).toBe("Wrong username or password");
-    const locked = await new Agent(app).post("/api/v1/auth/login", { username: "locked", password: "locked-pass-1" });
+    const locked = await new Agent(app).post("/api/v1/auth/login", { username: "locked", password: secret("locked") });
     expect(locked.statusCode).toBe(401);
     expect(locked.json().title).toMatch(/Your account is locked/);
-    expect((await new Agent(app).post("/api/v1/auth/login", { username: "jdoe", password: "" })).statusCode).toBeGreaterThanOrEqual(400);
+    expect((await new Agent(app).post("/api/v1/auth/login", { username: "jdoe", password: blank() })).statusCode).toBeGreaterThanOrEqual(400);
   });
 
   it("uses the directory account ID as the username, fixed, and asks only for name and team", async () => {
@@ -337,14 +338,14 @@ describe("directory sign-in in the store", () => {
     const { app } = await freshApp({ ldap: direct() });
     const admin = await setupStore(app);
     // A store account that happens to have the name already gives it up to the directory account.
-    const other = await admin.post("/api/v1/users", { email: "jdoe@elsewhere.example", role: "member", password: "local-pass-12345" });
+    const other = await admin.post("/api/v1/users", { email: "jdoe@elsewhere.example", role: "member", password: secret("local-1") });
     expect(other.statusCode).toBe(201);
     const local = new Agent(app);
-    await local.post("/api/v1/auth/login", { username: "jdoe@elsewhere.example", password: "local-pass-12345" });
+    await local.post("/api/v1/auth/login", { username: "jdoe@elsewhere.example", password: secret("local-1") });
     expect((await local.get("/api/v1/auth/session")).json().user.username).toBe("jdoe");
 
     const jdoe = new Agent(app);
-    expect((await jdoe.post("/api/v1/auth/login", { username: "CORP\\jdoe", password: "jdoe-pass-1" })).statusCode).toBe(200);
+    expect((await jdoe.post("/api/v1/auth/login", { username: "CORP\\jdoe", password: secret("jdoe") })).statusCode).toBe(200);
     expect((await jdoe.get("/api/v1/auth/session")).json().user).toMatchObject({ username: "jdoe", email: "john.doe@corp.example.com", name: "John Doe", profileComplete: false });
     expect((await local.get("/api/v1/auth/session")).json().user.username).toBe("jdoe2");
 
@@ -352,7 +353,7 @@ describe("directory sign-in in the store", () => {
     const saved = await jdoe.put("/api/v1/me/profile", { name: "Johnny Doe", team: "Firmware", username: "johnny", email: "x@y.z" });
     expect(saved.json()).toMatchObject({ name: "Johnny Doe", username: "jdoe", team: "Firmware" });
     // Signing in again keeps the name they chose rather than the directory's.
-    await new Agent(app).post("/api/v1/auth/login", { username: "jdoe", password: "jdoe-pass-1" });
+    await new Agent(app).post("/api/v1/auth/login", { username: "jdoe", password: secret("jdoe") });
     expect((await jdoe.get("/api/v1/me/profile")).json()).toMatchObject({ name: "Johnny Doe", username: "jdoe", email: "john.doe@corp.example.com", completed: true });
   });
 });

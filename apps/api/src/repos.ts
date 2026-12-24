@@ -116,7 +116,7 @@ function repoScope(app: FastifyInstance, ctx: Ctx) {
 
   /** The name in a pool address is for people reading logs; the id decides what is served. */
   const plain = (n: string) => n.replace(/[^A-Za-z0-9._+~-]/g, "_");
-  const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+  const sha256hex = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
   /* ---------- APT: a flat repository at /apt/ ---------- */
 
@@ -146,7 +146,7 @@ function repoScope(app: FastifyInstance, ctx: Ctx) {
     const { user, store } = await aptAuth(req, reply);
     const { text, archs } = await packagesFile(user, store);
     const gz = gzipSync(text);
-    const line = (b: Buffer | string, n: string) => ` ${sha(b)} ${Buffer.byteLength(b)} ${n}`;
+    const line = (b: Buffer | string, n: string) => ` ${sha256hex(b)} ${Buffer.byteLength(b)} ${n}`;
     const release = [
       `Origin: ${store.name}`, `Label: ${store.name}`, "Suite: stable", `Architectures: ${archs.length ? archs.join(" ") : "all"}`,
       `Date: ${new Date().toUTCString().replace("GMT", "UTC")}`, "SHA256:", line(text, "Packages"), line(gz, "Packages.gz"),
@@ -181,9 +181,9 @@ function repoScope(app: FastifyInstance, ctx: Ctx) {
     const { user, store } = await who(req, reply);
     const { raw, gz } = await primary(user, store);
     const ts = Math.floor(Date.now() / 1000);
-    const name = `${sha(gz)}-primary.xml.gz`;
+    const name = `${sha256hex(gz)}-primary.xml.gz`;
     return reply.type("application/xml").header("cache-control", "private, no-cache").send(
-      `<?xml version="1.0" encoding="UTF-8"?>\n<repomd xmlns="http://linux.duke.edu/metadata/repo" xmlns:rpm="http://linux.duke.edu/metadata/rpm">\n<revision>${ts}</revision>\n<data type="primary"><checksum type="sha256">${sha(gz)}</checksum><open-checksum type="sha256">${sha(raw)}</open-checksum><location href="repodata/${name}"/><timestamp>${ts}</timestamp><size>${gz.length}</size><open-size>${raw.length}</open-size></data>\n</repomd>\n`);
+      `<?xml version="1.0" encoding="UTF-8"?>\n<repomd xmlns="http://linux.duke.edu/metadata/repo" xmlns:rpm="http://linux.duke.edu/metadata/rpm">\n<revision>${ts}</revision>\n<data type="primary"><checksum type="sha256">${sha256hex(gz)}</checksum><open-checksum type="sha256">${sha256hex(raw)}</open-checksum><location href="repodata/${name}"/><timestamp>${ts}</timestamp><size>${gz.length}</size><open-size>${raw.length}</open-size></data>\n</repomd>\n`);
   });
   // The file name carries its checksum, so a client that fetched the index a moment ago and the files changed since gets a clean "not found".
   app.get<{ Params: { file: string } }>("/rpm/repodata/:file", limit, async (req, reply) => {
@@ -191,7 +191,7 @@ function repoScope(app: FastifyInstance, ctx: Ctx) {
     const m = /^([0-9a-f]{64})-primary\.xml\.gz$/.exec(req.params.file);
     if (!m) throw new HttpError(404, "Not found");
     const { gz } = await primary(user, store);
-    if (sha(gz) !== m[1]) throw new HttpError(404, "The repository changed. Run the command again.");
+    if (sha256hex(gz) !== m[1]) throw new HttpError(404, "The repository changed. Run the command again.");
     return reply.type("application/gzip").header("cache-control", "private, no-cache").send(gz);
   });
   app.get<{ Params: { id: string } }>("/rpm/pool/:id/:name", limit, async (req, reply) => { await who(req, reply); return serveArtifact(ctx, req, reply, req.params.id); });

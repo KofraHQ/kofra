@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Agent, freshApp, SETUP, setupStore } from "./helpers.js";
+import { secret } from "./secrets.js";
 
 const bearer = (t: string) => ({ authorization: `Bearer ${t}` });
 const gallery = { filters: [{ criteria: [], pageNumber: 1, pageSize: 10 }], flags: 914 };
@@ -33,8 +34,8 @@ describe("app sign-in with a username and password", () => {
     await setupStore(app);
     const a = new Agent(app);
     // A name of its own, because the lockout is kept per address and name for the whole process.
-    for (let i = 0; i < 10; i++) expect((await a.post("/api/v1/auth/token", { username: "guesser@example.com", password: "wrong" })).statusCode).toBe(401);
-    expect((await a.post("/api/v1/auth/token", { username: "guesser@example.com", password: "maybe this" })).statusCode).toBe(429);
+    for (let i = 0; i < 10; i++) expect((await a.post("/api/v1/auth/token", { username: "guesser@example.com", password: secret("wrong") })).statusCode).toBe(401);
+    expect((await a.post("/api/v1/auth/token", { username: "guesser@example.com", password: secret("guess") })).statusCode).toBe(429);
   });
 
   it("signing out deletes the token that made the request, and only that one", async () => {

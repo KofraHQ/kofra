@@ -13,7 +13,7 @@ const SCHEMA = "1.12.0";
 const UPGRADE_CODE = "{6F1F4A76-8A0C-4F8E-9F55-1C2C6E7D9A31}";
 
 export function manifests(version, sums) {
-  const sha = (name) => {
+  const sha256hex = (name) => {
     const hit = sums.split("\n").map((l) => l.trim().split(/\s+\*?/)).find(([, f]) => f === name);
     if (!hit) throw new Error(`${name} isn't in SHA256SUMS`);
     return hit[0].toUpperCase();
@@ -26,7 +26,7 @@ export function manifests(version, sums) {
     InstallerType: nullsoft
     Scope: user
     InstallerUrl: ${url(name)}
-    InstallerSha256: ${sha(name)}
+    InstallerSha256: ${sha256hex(name)}
     UpgradeBehavior: install
 ${entry("nullsoft")}`;
   const installer = `${head.replace("TYPE", "installer")}InstallerLocale: en-US
@@ -37,7 +37,7 @@ ${nsis("x64", file("win-x64.exe"))}${nsis("arm64", file("win-arm64.exe"))}  - Ar
     InstallerType: wix
     Scope: machine
     InstallerUrl: ${url(file("win-x64.msi"))}
-    InstallerSha256: ${sha(file("win-x64.msi"))}
+    InstallerSha256: ${sha256hex(file("win-x64.msi"))}
     UpgradeBehavior: install
 ${entry("msi")}ManifestType: installer
 ManifestVersion: ${SCHEMA}

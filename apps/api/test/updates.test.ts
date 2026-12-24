@@ -118,7 +118,7 @@ describe("update strip API", () => {
 });
 
 describe("apply-update", () => {
-  const sha = (b: string) => createHash("sha256").update(b).digest("hex");
+  const sha256hex = (b: string) => createHash("sha256").update(b).digest("hex");
   const BODY = "pretend this is a .deb";
   const FILE = process.arch === "arm64" ? "kofra_0.2.0_arm64.deb" : "kofra_0.2.0_amd64.deb";
   const BASE = "https://github.com/kofrahq/kofra/releases/download/v0.2.0/";
@@ -135,7 +135,7 @@ describe("apply-update", () => {
     const fetcher = (async (url: string | URL | Request) => {
       const u = String(url);
       if (u.startsWith("https://api.github.com/")) return json(rel);
-      if (u.endsWith("SHA256SUMS")) return new Response(opts.sums ?? `${sha(BODY)}  ${FILE}\n`);
+      if (u.endsWith("SHA256SUMS")) return new Response(opts.sums ?? `${sha256hex(BODY)}  ${FILE}\n`);
       return new Response(BODY, { headers: { "content-length": String(BODY.length) } });
     }) as typeof fetch;
     const calls: string[][] = [];
@@ -164,7 +164,7 @@ describe("apply-update", () => {
   });
 
   it("refuses a download whose checksum differs, and installs nothing", async () => {
-    const t = setup({ sums: `${sha("something else")}  ${FILE}\n` });
+    const t = setup({ sums: `${sha256hex("something else")}  ${FILE}\n` });
     expect(await applyUpdate({ config: t.config, currentVersion: "0.1.0", fetch: t.fetcher, runner: t.runner })).toBe(false);
     expect(t.calls).toHaveLength(0);
     expect(await readStatus(t.config)).toMatchObject({ state: "failed" });

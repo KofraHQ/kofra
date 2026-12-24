@@ -101,8 +101,14 @@ function renderSelfUpdate(u) {
 const history = [];
 let current = "";
 
+/* Only addresses this app builds are followed: plain path characters and percent-encoded query values, and app names
+   in the form the store gives them. Anything else goes back home. */
+const SAFE_HASH = /^#\/[A-Za-z0-9\-._~!$'()*+,;=:@/?&%]*$/;
+const SAFE_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+
 async function route() {
   const hash = location.hash || "#/";
+  if (!SAFE_HASH.test(hash)) { location.replace("#/"); return; }
   if (current && current !== hash && history.at(-1) !== hash) history.push(current);
   current = hash;
   $("#back").disabled = history.length === 0;
@@ -131,7 +137,12 @@ async function route() {
         $("#search-input").value = params.get("q") ?? "";
         await pages.search(page, params);
         break;
-      case "app": await pages.detail(page, decodeURIComponent(parts[1] ?? "")); break;
+      case "app": {
+        const slug = decodeURIComponent(parts[1] ?? "");
+        if (!SAFE_SLUG.test(slug)) { location.replace("#/"); return; }
+        await pages.detail(page, slug);
+        break;
+      }
       case "library": await pages.library(page, params); break;
       case "settings": pages.settings(page, { signIn, signOut, changeStore: showConnect }); break;
       default: location.hash = "#/";
